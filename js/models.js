@@ -6,20 +6,35 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Target length (meters along the car) so every model matches the physics size.
-const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.1, monster: 5.6, supercar: 4.5, diablo: 4.5 };
+const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.1, monster: 5.6, supercar: 4.5, diablo: 4.5, yukon: 5.35, velar: 4.8, stradale: 4.0, humvee: 4.9, vision: 5.3 };
 
 export const MODELS = {};   // key -> { scene, credit, paintable }
 export const CREDITS = [];  // [{ car, title, author, url, license }]
 
+// Big models marked "lazy" in the manifest only download when someone owns that car.
+let MANIFEST = null, LOADER = null, BASE = 'models/cars/';
+const PENDING = {};
 export async function loadCarModels(base = 'models/cars/') {
-  let manifest;
+  BASE = base;
   try {
     const res = await fetch(base + 'manifest.json', { cache: 'no-cache' });
     if (!res.ok) return;
-    manifest = await res.json();
+    MANIFEST = await res.json();
   } catch (e) { return; }
-  const loader = new GLTFLoader();
-  await Promise.all(Object.entries(manifest).map(async ([key, entry]) => {
+  LOADER = new GLTFLoader();
+  await Promise.all(Object.keys(MANIFEST).filter((k) => !MANIFEST[k].lazy).map((k) => loadOne(k)));
+  for (const [k, e] of Object.entries(MANIFEST)) if (e.lazy && e.credit) CREDITS.push({ car: k, ...e.credit });
+}
+// True when a car has a model that hasn't downloaded yet.
+export function modelPending(key) { return !!(MANIFEST && MANIFEST[key] && MANIFEST[key].lazy && !MODELS[key] && !PENDING[key]?.failed); }
+export function ensureCarModel(key) {
+  if (!MANIFEST || !MANIFEST[key] || MODELS[key]) return Promise.resolve(false);
+  if (!PENDING[key]) PENDING[key] = loadOne(key).then(() => !!MODELS[key]);
+  return PENDING[key];
+}
+async function loadOne(key) {
+  const entry = MANIFEST[key], base = BASE, loader = LOADER;
+  {
     if (!entry || !entry.file || !(LENGTH[key] || (entry.npc && entry.length))) return;
     try {
       const gltf = await loader.loadAsync(base + entry.file);
@@ -33,7 +48,7 @@ export async function loadCarModels(base = 'models/cars/') {
       const boxes = new Map(meshes.map((m) => [m, new THREE.Box3().setFromObject(m)]));
       const drop = [];
       for (const m of meshes) {
-        const name = (m.name || '').toLowerCase();
+        const name = ((m.name || '') + ' ' + (m.parent ? m.parent.name || '' : '')).toLowerCase();
         if (hide.some((h) => name.includes(h))) { drop.push(m); continue; }
         const b = boxes.get(m), sz = b.getSize(new THREE.Vector3());
         const flat = sz.y < Math.max(sz.x, sz.z) * 0.01;
@@ -72,12 +87,14 @@ export async function loadCarModels(base = 'models/cars/') {
       });
       root.position.y += entry.lift || 0;
       MODELS[key] = { npc: !!entry.npc, scene: wrap, wheels: entry.wheels || null, paintable: new Set(paintable), spin: entry.spin ? new RegExp(entry.spin, 'i') : null, steer: entry.steer ? new RegExp(entry.steer, 'i') : null };
-      if (entry.credit) CREDITS.push({ car: key, ...entry.credit });
+      if (entry.credit && !entry.lazy) CREDITS.push({ car: key, ...entry.credit });
     } catch (e) {
       console.warn(`Could not load model for ${key}:`, e.message);
+      PENDING[key] = PENDING[key] || {}; PENDING[key].failed = true;
     }
-  }));
+  }
 }
+
 
 // Join all meshes that share a material (and the same vertex layout) into one mesh each,
 // so a model made of hundreds of parts draws quickly.

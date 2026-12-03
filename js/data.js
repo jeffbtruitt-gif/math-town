@@ -26,11 +26,41 @@ export const CARS = {
     stats: { speed: 5, accel: 5, handling: 3, offroad: 10 },
     color: '#38c172',
   },
+  yukon: {
+    name: 'Glacier Yukon', brand: 'Glacier', price: 2500, unlockLevel: 3, shape: 'pickup',
+    strength: 'Big family SUV: tough off-road',
+    stats: { speed: 5, accel: 4, handling: 4, offroad: 8 },
+    color: '#2b2f36',
+  },
+  humvee: {
+    name: 'Sarge Trailblazer', brand: 'Sarge', price: 4500, unlockLevel: 4, shape: 'pickup',
+    strength: 'Army truck: the best off-road car',
+    stats: { speed: 5, accel: 5, handling: 5, offroad: 10 },
+    color: '#6b7a4f',
+  },
+  velar: {
+    name: 'Highland Velar', brand: 'Highland', price: 5000, unlockLevel: 4, shape: 'pickup',
+    strength: 'Fast SUV that can go anywhere',
+    stats: { speed: 7, accel: 6, handling: 6, offroad: 7 },
+    color: '#8a9096',
+  },
   supercar: {
     name: 'Falcon 4S', brand: 'Falcon', price: 8000, unlockLevel: 6,
     strength: 'Top speed',
     stats: { speed: 10, accel: 8, handling: 8, offroad: 1 },
     color: '#9b5de5',
+  },
+  stradale: {
+    name: 'Classico Stradale \'67', brand: 'Classico', price: 11000, unlockLevel: 6,
+    strength: 'A classic racer: best handling in town',
+    stats: { speed: 9, accel: 8, handling: 10, offroad: 1 },
+    color: '#c8102e',
+  },
+  vision: {
+    name: 'Regal Vision 6', brand: 'Regal', price: 13000, unlockLevel: 6,
+    strength: 'A fancy concept car: super smooth and fast',
+    stats: { speed: 9, accel: 9, handling: 8, offroad: 1 },
+    color: '#5b1e4a',
   },
   diablo: {
     name: 'Toro SV', brand: 'Toro', price: 15000, unlockLevel: 6,
@@ -39,7 +69,7 @@ export const CARS = {
     color: '#ffd400', topBonus: 3,
   },
 };
-export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'monster', 'supercar', 'diablo'];
+export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'yukon', 'monster', 'humvee', 'velar', 'supercar', 'stradale', 'vision', 'diablo'];
 
 // Each upgrade has 3 stages: cost and minimum equation level for each stage.
 export const UPGRADES = {
@@ -83,7 +113,7 @@ export const SELL_BACK = 0.5;
 
 // Repairs: coins per 1% of damage, and real seconds in the shop per 1% of damage.
 export const REPAIR = {
-  coinsPerPct: { compact: 0.75, pickup: 1.5, muscle: 2.25, monster: 3, supercar: 4.5, diablo: 6 }, // 25% cheaper than launch
+  coinsPerPct: { compact: 0.75, pickup: 1.5, muscle: 2.25, yukon: 2.5, monster: 3, humvee: 3.5, velar: 4, supercar: 4.5, stradale: 5.5, vision: 5.75, diablo: 6 }, // 25% cheaper than launch
   secondsPerPct: 1.2,   // 100% damage = 2 minutes in the shop
   tow: 20,
 };

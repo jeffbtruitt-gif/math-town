@@ -15,7 +15,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
-import { loadCarModels, loadHouseModels, loadPlants, CREDITS } from './models.js';
+import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
 import { Mood } from './mood.js';
@@ -24,7 +24,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 22'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 23'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -164,8 +164,14 @@ const game = {
     else { car.setModel(k, c.paint, c); car.damage = c.damage || 0; }
     if (keepPos) car.place(pos.x, pos.z, pos.h);
     updateHud();
+    // a big model downloads the first time it's needed; swap it in when it arrives
+    if (!this.loaner && modelPending(k)) ensureCarModel(k).then((ok) => { if (ok && this.save.activeCar === k && !this.loaner) this.refreshCar(true); });
   },
-  refreshHouse() { rebuildHome(); updateHud(); },
+  refreshHouse() {
+    rebuildHome(); updateHud();
+    const waits = Object.keys(this.save.cars || {}).filter((k) => modelPending(k)).map((k) => ensureCarModel(k));
+    if (waits.length) Promise.all(waits).then((r) => { if (r.some(Boolean)) { rebuildHome(); } });
+  },
   switchCar(k) {
     if (this.inShop(k) || k === this.save.activeCar) return;
     this.save.activeCar = k; this.refreshCar(true); this.refreshHouse(); this.persist();

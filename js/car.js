@@ -97,7 +97,7 @@ function wheel(r, w, rimColor = '#d7dbe0') {
 // Returns a group facing +z, plus its wheels so they can spin and steer.
 export function buildCarMesh(key, paint, { builtin = false } = {}) {
   if (MODELS[key] && !builtin) return buildFromModel(key, paint);
-  if (!SHAPES[key]) key = 'supercar'; // cars without a built-in shape fall back to the supercar body
+  if (!SHAPES[key]) key = (CARS[key] && CARS[key].shape) || 'supercar'; // cars without a built-in shape borrow one (shown while their model loads)
   const S = SHAPES[key];
   const color = paint || (CARS[key] ? CARS[key].color : '#ffd400');
   const bodyM = paintMat(color);
@@ -264,7 +264,7 @@ export function carTuning(key, up) {
     turn: 1.5 + s.handling * 0.1 + t * 0.14,
     offroad: s.offroad,
     nitro: n,
-    radius: key === 'monster' ? 2.7 : key === 'pickup' ? 2.3 : 2.0,
+    radius: key === 'monster' ? 2.7 : key === 'pickup' || key === 'yukon' || key === 'humvee' ? 2.3 : key === 'velar' ? 2.15 : 2.0,
     crusher: key === 'monster',
   };
 }
