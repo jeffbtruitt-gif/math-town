@@ -26,7 +26,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 33'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 34'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -268,7 +268,8 @@ function award(id) {
   game.save.stunts[id] = Date.now();
   game.addCoins(st.reward); sfx('win');
   const done = Object.keys(game.save.stunts).length;
-  setTimeout(() => UI.toast(`🏆 Stunt challenge: ${st.icon} ${st.name}! +${st.reward} coins (${done}/${STUNTS.length})`), 1200);
+  const at = Math.max(performance.now() + 1200, award.next || 0); award.next = at + 2200; // one at a time
+  setTimeout(() => UI.toast(`🏆 Stunt challenge: ${st.icon} ${st.name}! +${st.reward} coins (${done}/${STUNTS.length})`), at - performance.now());
   game.persist();
 }
 function sfx(name) {
