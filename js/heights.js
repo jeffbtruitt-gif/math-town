@@ -9,22 +9,27 @@ const LIFT = 0.07; // road surface sits just above the levelled ground
 
 // A strip that follows a list of centerline samples, from offset a to offset b across the road.
 function strip(samples, a, b, lift, closed, uvScale = 14) {
+  // several vertices across (not just the two edges), so a crowned or tilted ground can't poke through
+  const across = Math.max(1, Math.round(Math.abs(b - a) / 2.5));
   const P = [], U = [], I = [];
   const n = samples.length;
   for (let i = 0; i < n; i++) {
     const s = samples[i];
     const nx = -s.tz, nz = s.tx; // left of travel
-    for (const [k, off] of [[0, a], [1, b]]) {
+    for (let k = 0; k <= across; k++) {
+      const off = a + (b - a) * (k / across);
       const x = s.x + nx * off, z = s.z + nz * off;
-      P.push(x, terrainY(x, z) + (x > GRID_WEST - 14 ? lift - 0.04 * smooth(GRID_WEST - 14, GRID_WEST, x) : lift), z);
-      U.push(k, s.d / uvScale);
+      P.push(x, terrainY(x, z) + (x > GRID_WEST - 14 && z < 160 ? lift - 0.04 * smooth(GRID_WEST - 14, GRID_WEST, x) : lift), z);
+      U.push(k / across, s.d / uvScale);
     }
   }
-  const last = closed ? n : n - 1;
+  const W = across + 1, last = closed ? n : n - 1;
   for (let i = 0; i < last; i++) {
     const j = (i + 1) % n;
-    const p0 = i * 2, p1 = i * 2 + 1, q0 = j * 2, q1 = j * 2 + 1;
-    I.push(p0, q0, p1, p1, q0, q1);
+    for (let k = 0; k < across; k++) {
+      const p0 = i * W + k, p1 = p0 + 1, q0 = j * W + k, q1 = q0 + 1;
+      I.push(p0, q0, p1, p1, q0, q1);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -34,15 +39,6 @@ function strip(samples, a, b, lift, closed, uvScale = 14) {
   // make sure the strip faces up whichever way the road was drawn
   const nrm = g.attributes.normal;
   if (nrm.getY(0) < 0) { const idx = g.index.array; for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } g.computeVertexNormals(); }
-  return g;
-}
-// A round pad (turning circle, clearing) that follows the ground. It needs rings of vertices
-// between the middle and the edge, or the ground pokes through it.
-function disc(cx, cz, R, lift, uvScale) {
-  const g = new THREE.RingGeometry(0.001, R, 48, 12); g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position, uv = g.attributes.uv;
-  for (let k = 0; k < p.count; k++) { const x = p.getX(k) + cx, z = p.getZ(k) + cz; p.setXYZ(k, x, terrainY(x, z) + lift, z); uv.setXY(k, x / uvScale, z / uvScale); }
-  g.computeVertexNormals();
   return g;
 }
 const nearJunction = (x, z, r) => JUNCTIONS.some(([jx, jz]) => Math.hypot(x - jx, z - jz) < r);
