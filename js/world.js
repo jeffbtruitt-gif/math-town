@@ -13,7 +13,7 @@ import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway } from './terrain.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -47,7 +47,7 @@ function sandAt(x, z, y) {
 }
 
 export function isRoad(x, z) {
-  if (rampAt(x, z)) return true; // full grip and speed on the jumps
+  if (rampAt(x, z) || onRunway(x, z)) return true; // full grip and speed on the jumps
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
   const edge = ROAD_HALF + SIDEWALK;
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
@@ -1001,6 +1001,18 @@ function buildRamps(scene, B) {
     // fix winding if the normals point down
     if (tg.attributes.normal.getY(2) < 0) { tg.setIndex(idx.map((_, k) => idx[k - (k % 3) + [0, 2, 1][k % 3]])); tg.computeVertexNormals(); }
     const tm = new THREE.Mesh(tg, top); tm.castShadow = true; tm.receiveShadow = true; scene.add(tm);
+    if (r.runway) { // a concrete run-up with yellow edge lines
+      const rp = [], ri = [], ruv = [];
+      for (let i = 0, n = Math.ceil(r.runway / 3); i <= n; i++) {
+        const u = -r.runway + i * r.runway / n;
+        for (const v of [-r.w / 2, r.w / 2]) { const [x, z] = at(u, v); rp.push(x, groundAt(x, z) + 0.05, z); ruv.push((v + r.w / 2) / 3, u / 3); }
+        if (i) { const a = (i - 1) * 2; ri.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      }
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(ruv, 2)); rg.setIndex(ri); rg.computeVertexNormals();
+      if (rg.attributes.normal.getY(0) < 0) { rg.setIndex(ri.map((_, k) => ri[k - (k % 3) + [0, 2, 1][k % 3]])); rg.computeVertexNormals(); }
+      const rm = new THREE.Mesh(rg, pbrMat('brushed_concrete', 1, 1, { color: '#bdb9b0' })); rm.material.map.wrapS = rm.material.map.wrapT = THREE.RepeatWrapping; rm.material.normalMap.wrapS = rm.material.normalMap.wrapT = THREE.RepeatWrapping; rm.receiveShadow = true; scene.add(rm);
+      for (const v of [-r.w / 2 + 0.4, r.w / 2 - 0.4]) for (let u = -r.runway + 2; u < -1; u += 4) { const [x, z] = at(u, v); B.box(0.25, 0.02, 2.2, 'dash', M.dash, { x, y: groundAt(x, z) + 0.08, z, ry: r.a }); }
+    }
     // two sides
     for (const v of [-r.w / 2, r.w / 2]) {
       const sp = [], su = [], si = [];
@@ -1030,7 +1042,7 @@ function buildRamps(scene, B) {
     lip.position.set(ex, groundAt(ex, ez) + r.H + 0.06, ez); lip.rotation.y = r.a; scene.add(lip);
     const [sx, sz] = at(-2.5, r.w / 2 + 1.6), sgY = groundAt(sx, sz);
     B.add(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 6), 'metal', M.metal, { x: sx, y: sgY + 1.1, z: sz });
-    const sign = signMesh('JUMP!', '#f5c518', '#1d1d1d', 2.6); sign.position.set(sx, sgY + 2.3, sz); sign.rotation.y = r.a + Math.PI; scene.add(sign);
+    const sign = signMesh(r.mega ? 'MEGA JUMP!' : 'JUMP!', r.mega ? '#e53935' : '#f5c518', r.mega ? '#ffffff' : '#1d1d1d', r.mega ? 5 : 2.6); sign.position.set(sx, sgY + 2.3, sz); sign.rotation.y = r.a + Math.PI; scene.add(sign);
     const back = sign.clone(); back.rotation.y = r.a; back.position.x += r.s * 0.01; back.position.z += r.c * 0.01; scene.add(back);
   }
 }
@@ -1839,7 +1851,8 @@ export function buildPickups(scene, count = 30) {
   };
   for (const r of RAMPS) {
     const [lx, lz] = [r.x0 + r.s * r.L, r.z0 + r.c * r.L], g0 = groundAt(lx, lz);
-    for (let k = 0; k < 5; k++) { const d = 3 + k * 4.5; sky(lx + r.s * d, lz + r.c * d, g0 + r.H + 1.2 + 3.2 * Math.sin(Math.PI * (d + 2) / 26)); }
+    const span = 8 + r.H * 7, n = r.mega ? 8 : 5;
+    for (let k = 0; k < n; k++) { const d = 3 + k * (span / n); sky(lx + r.s * d, lz + r.c * d, g0 + r.H + 1.2 + r.H * 1.3 * Math.sin(Math.PI * (d + 2) / (span + 4))); }
   }
   const hops = [[0, -150], [60, -90], [120, -30], [-60, 30], [0, 90], [60, 150], [120, 90], [-60, -90]];
   hops.forEach(([x, z], i) => {
