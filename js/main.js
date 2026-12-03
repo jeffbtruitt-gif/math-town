@@ -9,7 +9,7 @@ import { People } from './people.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
-import { loadCarModels, loadHouseModels, CREDITS } from './models.js';
+import { loadCarModels, loadHouseModels, loadPlants, CREDITS } from './models.js';
 import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
 import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
@@ -64,6 +64,7 @@ $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1>
 $('#start').classList.add('open');
 await Promise.all([loadCarModels(), loadHouseModels()]);
 const world = buildWorld(scene);
+loadPlants(scene, world.plantSpots); // loads in the background
 const traffic = new Traffic(scene);
 const people = new People(scene);
 const baseColliders = world.colliders;
@@ -442,6 +443,7 @@ function frame(now) {
     if (playAcc > 10) { game.save.stats.playSeconds += Math.round(playAcc); playAcc = 0; }
     for (const c of world.clouds) { c.position.x += dt * 2; if (c.position.x > 380) c.position.x = -380; }
     world.signals.set(now / 1000);
+    world.grassTime.value = now / 1000;
     world.water.material.map.offset.x += dt * 0.02;
     world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
     for (const b of world.beacons) b.label.position.y = (b.st.type === 'home' ? 16 : 18) + Math.sin(now / 600) * 0.4;
@@ -525,6 +527,7 @@ if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
     tune: () => car.tune,
     crash: (v) => onCrash(v),
     carObj: () => car,
+    heavy: () => { const out = []; scene.traverse((o) => { if (o.isMesh && o.geometry) { const g = o.geometry; const tri = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); out.push([o.name || o.parent?.name || o.type, Math.round(tri)]); } }); return out.sort((a, b) => b[1] - a[1]).slice(0, 12); },
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }),
     fps: () => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }),
     view(x, z, h, lx, ly, lz) { game.freezeCam = { x, z, h, lx, ly, lz }; },

@@ -51,18 +51,32 @@ export function hillAt(x, z) {
   const bumps = 0.7 * (Math.sin(dx * 0.55) * Math.sin(dz * 0.5) + 1);
   return (big + bumps) * fade;
 }
+// The town sits on a tropical island: beaches all around, then the ocean. A lush peak rises to the north.
+export const ISLAND = { town: 180, beachEnd: 212, sea: 236, peak: { x: 40, z: 330, r: 150, h: 70 } };
+const roundedD = (x, z) => { const p = 6; return Math.pow(Math.pow(Math.abs(x), p) + Math.pow(Math.abs(z), p), 1 / p); };
 // Ground height where cars drive.
 export function heightAt(x, z) {
   if (z > BRIDGE.z0 && z < BRIDGE.z1) for (const l of ROAD_LINES) if (Math.abs(x - l) <= BRIDGE.half + 1) return hump(z);
+  if (roundedD(x, z) > ISLAND.town - 2 && Math.abs(z - RIVER.z) > RIVER.bank) return Math.max(0, terrainY(x, z));
   return hillAt(x, z);
 }
-// Terrain mesh height: flat town, river valley, rolling hills outside the town.
-function terrainY(x, z) {
+// Terrain height: flat town, river valley, beaches sloping into the sea, and the island's peak.
+export function terrainY(x, z) {
   const dz = Math.abs(z - RIVER.z);
   const river = dz < RIVER.bed ? -RIVER.depth : dz < RIVER.bank ? -RIVER.depth * (1 - smooth(RIVER.bed, RIVER.bank, dz)) : 0;
-  const d = Math.max(Math.abs(x), Math.abs(z));
-  const hills = smooth(192, 290, d) * (14 + 9 * Math.sin(x * 0.013) * Math.cos(z * 0.011) + 5 * Math.sin(x * 0.031 + z * 0.02));
-  return river + hills * smooth(RIVER.bank, 45, dz);
+  const d = roundedD(x, z);
+  const wobble = 6 * Math.sin(Math.atan2(z, x) * 5) + 4 * Math.sin(Math.atan2(z, x) * 11 + 1);
+  const beach = -3.2 * smooth(ISLAND.beachEnd + wobble, ISLAND.sea + 14 + wobble, d) - 0.25 * smooth(ISLAND.town, ISLAND.beachEnd, d);
+  const pk = ISLAND.peak, pd = Math.hypot(x - pk.x, z - pk.z);
+  const peak = pk.h * Math.exp(-(pd * pd) / (2 * (pk.r * 0.42) ** 2)) * smooth(150, 230, z) * (1 + 0.08 * Math.sin(x * 0.05) * Math.cos(z * 0.04));
+  const far = -6 * smooth(420, 560, Math.hypot(x, z));
+  return river * smooth(ISLAND.beachEnd + 30, ISLAND.beachEnd, d) + Math.max(beach + far, peak > 1 ? peak - 0.5 : beach + far) ;
+}
+// 0 = grass, 1 = sand
+function sandAt(x, z, y) {
+  const d = roundedD(x, z);
+  if (y > 4) return 0;
+  return Math.max(smooth(ISLAND.town + 4, ISLAND.town + 14, d), smooth(RIVER.bank + 6, RIVER.bank, Math.abs(z - RIVER.z)) * 0.8);
 }
 
 export function isRoad(x, z) {
@@ -148,10 +162,10 @@ function stopTex() {
 function grassTile() {
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
   const x = c.getContext('2d'); const r = seeded(3);
-  x.fillStyle = '#4f8f3c'; x.fillRect(0, 0, N, N);
-  for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(${60 + r() * 40},${110 + r() * 40},${40 + r() * 20},0.35)`; x.beginPath(); x.arc(r() * N, r() * N, 10 + r() * 30, 0, 7); x.fill(); }
+  x.fillStyle = '#4a9a3a'; x.fillRect(0, 0, N, N);
+  for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(${50 + r() * 40},${120 + r() * 45},${35 + r() * 20},0.35)`; x.beginPath(); x.arc(r() * N, r() * N, 10 + r() * 30, 0, 7); x.fill(); }
   for (let i = 0; i < 6000; i++) { const g = 100 + r() * 70; x.fillStyle = `rgba(${g * 0.5},${g},${g * 0.35},0.55)`; x.fillRect(r() * N, r() * N, 1, 2 + r() * 2); }
-  for (let i = 0; i < 6; i++) { x.fillStyle = 'rgba(140,120,70,0.18)'; x.beginPath(); x.arc(r() * N, r() * N, 6 + r() * 12, 0, 7); x.fill(); }
+  for (let i = 0; i < 3; i++) { x.fillStyle = 'rgba(140,120,70,0.1)'; x.beginPath(); x.arc(r() * N, r() * N, 6 + r() * 12, 0, 7); x.fill(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 // Wall textures are grey-scale so each building can tint them with its own color.
@@ -177,8 +191,17 @@ function wallTile(kind) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 const TEX = {};
+// Poly Haven photo textures (CC0); fall back to the drawn texture if the file can't load.
+function photoTex(file, fallback) {
+  const loader = new THREE.TextureLoader();
+  const t = loader.load(file, undefined, undefined, () => { t.source.data = fallback().image; t.source.needsUpdate = true; });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
 function tex(name) {
   if (TEX[name]) return TEX[name];
+  if (name === 'grassPhoto') TEX[name] = photoTex('textures/leafy_grass_diffuse_1k.jpg', grassTile);
+  if (name === 'sandPhoto') TEX[name] = photoTex('textures/coast_sand_01_diffuse_1k.jpg', () => noiseTex('#d9c49a', ['#cbb184', '#e6d5ad'], { count: 1500 }));
   if (name === 'asphalt') TEX[name] = noiseTex('#4b5058', ['#3c4047', '#5c616a', '#6b7079', '#353840'], { count: 1400 });
   if (name === 'grass') TEX[name] = grassTile();
   if (name === 'brick') TEX[name] = wallTile('brick');
@@ -193,7 +216,8 @@ function tex(name) {
   return TEX[name];
 }
 function texMat(name, repeatX, repeatY = repeatX, extra = {}) {
-  const t = tex(name).clone(); t.needsUpdate = true; t.repeat.set(repeatX, repeatY);
+  const base = tex(name);
+  const t = base.clone(); t.repeat.set(repeatX, repeatY); // clones share the image, so they update when it loads
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0, ...extra });
 }
 
@@ -226,11 +250,11 @@ class Batcher {
     });
   }
   flush(scene) {
-    for (const { mat: m, geos } of this.groups.values()) {
+    for (const [key, { mat: m, geos }] of this.groups.entries()) {
       for (let i = 0; i < geos.length; i += 4000) {
         const merged = mergeGeometries(geos.slice(i, i + 4000), false);
         if (!merged) continue;
-        const mesh = new THREE.Mesh(merged, m);
+        const mesh = new THREE.Mesh(merged, m); mesh.name = 'batch:' + key;
         mesh.castShadow = true; mesh.receiveShadow = true;
         scene.add(mesh);
       }
@@ -302,10 +326,90 @@ function makeTree(rng) {
   return g;
 }
 
+// ---------- 3D grass tufts (lightweight: 4 triangles each, thousands of them) ----------
+function bladeTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const x = c.getContext('2d'); x.clearRect(0, 0, 128, 128);
+  const r = seeded(5);
+  for (let i = 0; i < 38; i++) {
+    const bx = 8 + r() * 112, h = 50 + r() * 76, lean = (r() - 0.5) * 30;
+    const g = 125 + r() * 45;
+    x.strokeStyle = `rgb(${Math.round(g * 0.5)},${Math.round(g)},${Math.round(g * 0.33)})`;
+    x.lineWidth = 2 + r() * 2.5; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(bx, 128); x.quadraticCurveTo(bx + lean * 0.3, 128 - h * 0.6, bx + lean, 128 - h); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+export function buildGrass(scene, spots) {
+  const geo = new THREE.BufferGeometry();
+  const w = 0.9, h = 0.42;
+  const pos = [], uv = [];
+  for (const a of [0, Math.PI / 2]) {
+    const cx = Math.cos(a) * w / 2, cz = Math.sin(a) * w / 2;
+    pos.push(-cx, 0, -cz, cx, 0, cz, cx, h, cz, -cx, 0, -cz, cx, h, cz, -cx, h, -cz);
+    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  const n = new Float32Array(pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; // light them like the ground
+  geo.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  const mat = new THREE.MeshStandardMaterial({ map: bladeTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 });
+  const uTime = { value: 0 };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = uTime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        float sway = sin(uTime * 1.8 + wp.x * 0.35 + wp.z * 0.27) * 0.18 * position.y;
+        transformed.x += sway; transformed.z += sway * 0.6;`);
+  };
+  const inst = new THREE.InstancedMesh(geo, mat, spots.length);
+  inst.name = 'grassTufts';
+  const d = new THREE.Object3D();
+  spots.forEach(([x, z, y, s], i) => { d.position.set(x, y, z); d.rotation.set(0, (i * 2.399) % 6.283, 0); d.scale.set(s, s * (0.8 + ((i * 7) % 5) * 0.1), s); d.updateMatrix(); inst.setMatrixAt(i, d.matrix); });
+  inst.receiveShadow = true; inst.frustumCulled = false;
+  scene.add(inst);
+  return uTime;
+}
+
+// A feather-shaped palm frond: a textured strip that arches up and droops at the tip.
+let FROND_TEX = null;
+function frondTexture() {
+  if (FROND_TEX) return FROND_TEX;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 512;
+  const x = c.getContext('2d');
+  x.clearRect(0, 0, 128, 512);
+  x.strokeStyle = '#4b6b2a'; x.lineWidth = 5; x.beginPath(); x.moveTo(64, 512); x.lineTo(64, 0); x.stroke();
+  for (let y = 500; y > 8; y -= 9) {
+    const t = y / 512, len = 58 * Math.sin(Math.PI * Math.min(1, (1 - t) * 1.1 + 0.08));
+    for (const sd of [-1, 1]) {
+      x.strokeStyle = `rgb(${50 + Math.random() * 30},${120 + Math.random() * 40},${40 + Math.random() * 20})`;
+      x.lineWidth = 4; x.beginPath(); x.moveTo(64, y); x.quadraticCurveTo(64 + sd * len * 0.6, y - 6, 64 + sd * len, y - 22); x.stroke();
+    }
+  }
+  FROND_TEX = new THREE.CanvasTexture(c); FROND_TEX.colorSpace = THREE.SRGBColorSpace;
+  return FROND_TEX;
+}
+const frondMat = () => new THREE.MeshStandardMaterial({ map: frondTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8 });
+function frondGeo(len, droop) {
+  const g = new THREE.PlaneGeometry(1.6, len, 1, 8);
+  g.translate(0, len / 2, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / len;           // 0 at the trunk, 1 at the tip
+    const along = t * len * Math.cos(droop * t);
+    const height = Math.sin(0.6 - droop * 1.8 * t) * t * len * 0.55;
+    p.setXYZ(i, p.getX(i) * (1 - t * 0.5), height, along); // lie it out along +z, arching then drooping
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 // Palm tree: a gently curving trunk and drooping fronds (static, baked)
-function addPalm(B, rng, x, z, colliders) {
+function addPalm(B, rng, x, z, colliders, baseY = 0) {
   const lean = (rng() - 0.5) * 0.5, dir = rng() * Math.PI * 2, segs = 6, segH = 1.5 + rng() * 0.3;
-  let px = x, py = 0, pz = z;
+  let px = x, py = baseY, pz = z;
   for (let i = 0; i < segs; i++) {
     const t = i / segs, off = lean * t * t * 3;
     const nx = x + Math.cos(dir) * off, nz = z + Math.sin(dir) * off;
@@ -313,10 +417,9 @@ function addPalm(B, rng, x, z, colliders) {
     B.add(new THREE.TorusGeometry(0.27 - t * 0.06, 0.05, 4, 8), 'palmTrunk', () => mat('#8a7354'), { x: nx, y: py + segH, z: nz, rx: Math.PI / 2 });
     px = nx; pz = nz; py += segH;
   }
-  const leaf = () => mat('#3d8b3d', { side: THREE.DoubleSide });
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + rng() * 0.3, len = 3.6 + rng() * 1.2, droop = 0.35 + rng() * 0.35;
-    B.add(new THREE.BoxGeometry(1.0, 0.05, len), 'palmLeaf', leaf, { x: px + Math.sin(a) * len * 0.45, y: py - Math.sin(droop) * len * 0.45 + 0.2, z: pz + Math.cos(a) * len * 0.45, rx: droop, ry: a, order: 'YXZ' });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + rng() * 0.25, len = 4 + rng() * 1.4, droop = 0.25 + rng() * 0.5;
+    B.add(frondGeo(len, droop), 'frond', frondMat, { x: px, y: py + 0.1, z: pz, ry: a });
   }
   B.add(new THREE.SphereGeometry(0.45, 8, 6), 'coco', () => mat('#5a4326'), { x: px, y: py - 0.2, z: pz });
   colliders.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4 });
@@ -540,22 +643,36 @@ export function buildWorld(scene) {
   const smalls = [];
   const boats = [];
   const wires = [];
+  const plantSpots = []; // [x, z, y] where tropical undergrowth goes
 
   // Ground and far mountains
-  const tgeo = new THREE.PlaneGeometry(1600, 1600, 220, 220);
+  const tgeo = new THREE.PlaneGeometry(1400, 1400, 240, 240);
   tgeo.rotateX(-Math.PI / 2);
   const tp = tgeo.attributes.position;
-  for (let i = 0; i < tp.count; i++) tp.setY(i, terrainY(tp.getX(i), tp.getZ(i)));
+  const sandA = new Float32Array(tp.count);
+  for (let i = 0; i < tp.count; i++) { const x = tp.getX(i), z = tp.getZ(i), y = terrainY(x, z); tp.setY(i, y); sandA[i] = sandAt(x, z, y); }
+  tgeo.setAttribute('sand', new THREE.BufferAttribute(sandA, 1));
   tgeo.computeVertexNormals();
-  const ground = new THREE.Mesh(tgeo, texMat('grass', 200, 200));
+  // Grass and sand photo textures, blended per vertex
+  const groundMat = texMat('grass', 160, 160);
+  const sandTex = tex('sandPhoto');
+  groundMat.onBeforeCompile = (sh) => {
+    sh.uniforms.sandMap = { value: sandTex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sand;\nvarying float vSand;\nvarying vec2 vWorldXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = sand;\nvWorldXZ = (modelMatrix * vec4(position,1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D sandMap;\nvarying float vSand;\nvarying vec2 vWorldXZ;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));');
+  };
+  const ground = new THREE.Mesh(tgeo, groundMat);
   ground.receiveShadow = true;
   scene.add(ground);
-  const waterTex = noiseTex('#3d9fd6', ['#5bb6e6', '#2f8cc4', '#7cc9ee'], { count: 700, seed: 21 });
-  waterTex.repeat.set(160, 3);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, RIVER.bank * 2 + 4), new THREE.MeshStandardMaterial({ map: waterTex, color: '#ffffff', transparent: true, opacity: 0.92, roughness: 0.08, metalness: 0.35 }));
-  water.rotation.x = -Math.PI / 2; water.position.set(0, RIVER.water, RIVER.z); scene.add(water);
+  // One big sea: the river and the ocean are the same water
+  const waterTex = noiseTex('#2aa8c4', ['#46c3d8', '#1f8fb0', '#7fdcea', '#1a7fa3'], { count: 900, seed: 21 });
+  waterTex.repeat.set(220, 220);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: waterTex, color: '#ffffff', transparent: true, opacity: 0.93, roughness: 0.06, metalness: 0.3 }));
+  water.rotation.x = -Math.PI / 2; water.position.set(0, RIVER.water, 0); scene.add(water);
   // River banks block cars except on bridges
-  const xs = [-200, ...ROAD_LINES, 200];
+  const xs = [-ISLAND.town - 30, ...ROAD_LINES, ISLAND.town + 30];
   for (let i = 0; i < xs.length - 1; i++) {
     const a = xs[i] + (i === 0 ? 0 : BRIDGE.half), b = xs[i + 1] - (i === xs.length - 2 ? 0 : BRIDGE.half);
     colliders.push({ minX: a, maxX: b, minZ: RIVER.z - RIVER.bank, maxZ: RIVER.z + RIVER.bank, soft: true });
@@ -563,12 +680,12 @@ export function buildWorld(scene) {
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rng() * 0.2;
     const r = 470 + rng() * 120, h = 60 + rng() * 90, rad = 70 + rng() * 50;
-    const mtn = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 6), mat(['#6f8f6a', '#7d9a74', '#86a37c'][i % 3], { flatShading: true }));
-    mtn.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r); scene.add(mtn);
-    if (h > 110) {
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.3, h * 0.3, 6), mat('#ffffff', { flatShading: true }));
-      cap.position.set(mtn.position.x, h - h * 0.15 - 2, mtn.position.z); scene.add(cap);
-    }
+    if (i % 2) continue; // fewer, distant islands
+    const ih = h * 0.6, ir = rad * 1.1, ix = Math.cos(a) * (r + 200), iz = Math.sin(a) * (r + 200);
+    const isle = new THREE.Mesh(new THREE.ConeGeometry(ir, ih, 9), mat(['#3f7f45', '#4d8f4a', '#3a7040'][i % 3], { flatShading: true }));
+    isle.position.set(ix, ih / 2 - 3, iz); scene.add(isle);
+    const shore = new THREE.Mesh(new THREE.CylinderGeometry(ir * 1.08, ir * 1.15, 3, 18), mat('#e3cf9f'));
+    shore.position.set(ix, -1.6, iz); scene.add(shore);
   }
 
   // Roads with dashed center lines and crosswalks
@@ -769,6 +886,7 @@ export function buildWorld(scene) {
         const gm = new THREE.Mesh(new THREE.PlaneGeometry(inner * 2 + SIDEWALK * 2, inner - RIVER.bank), texMat('grass', 5, 1));
         gm.rotation.x = -Math.PI / 2; gm.position.set(cx, 0.1, gz); gm.receiveShadow = true; scene.add(gm);
         for (let i = 0; i < 3; i++) { const tx = cx - 15 + i * 15 + (rng() - 0.5) * 4, tz = gz + (rng() - 0.5) * 3; if (i === 1) addTree(tx, tz); else addPalm(B, rng, tx, tz, colliders); }
+        for (let i = 0; i < 4; i++) plantSpots.push([cx - 20 + rng() * 40, gz + (rng() - 0.5) * 4, 0.1]);
         B.box(2.6, 0.15, 0.8, 'bench', M.bench, { x: cx + 7, y: 0.65, z: gz - sz * 1.5 });
         B.box(2.6, 0.6, 0.12, 'bench', M.bench, { x: cx + 7, y: 1.0, z: gz - sz * 1.1 });
       }
@@ -869,6 +987,7 @@ export function buildWorld(scene) {
           B.add(new THREE.IcosahedronGeometry(0.35, 0), 'fl' + c, flower(c), { x: cx + fx + Math.cos(a) * r, y: 0.7, z: cz + fz + Math.sin(a) * r });
         }
       }
+      for (const [ox, oz] of [[-6, 9], [6, -9], [9, 6], [-9, -6], [-18, 5], [18, -5], [5, 18], [-5, -18], [-17, -17], [17, 17]]) plantSpots.push([cx + ox, cz + oz, 0.12]);
       for (let i = 0; i < 14; i++) {
         const x = cx - 18 + rng() * 36, z = cz - 18 + rng() * 36;
         if (Math.abs(x - cx) < 3 || Math.abs(z - cz) < 3 || Math.hypot(x - cx, z - cz) < 10) continue;
@@ -887,6 +1006,7 @@ export function buildWorld(scene) {
       }
       addTree(cx, cz);
       for (const [ox, oz] of [[-16, 15], [16, 15], [-16, -15], [16, -15], [0, 17]]) addPalm(B, rng, cx + ox, cz + oz, colliders);
+      for (const [ox, oz] of [[-15, 4], [-5, 4], [5, 4], [15, 4], [-15, -4], [-5, -4], [5, -4], [15, -4], [-18, 12], [18, 12], [-18, -12], [18, -12]]) plantSpots.push([cx + ox + (rng() - 0.5) * 2, cz + oz + (rng() - 0.5) * 2, 0.12]);
       // hedges between the yards and along the back
       B.box(36, 1.2, 0.9, 'hedge', () => mat('#2f6f34', { flatShading: true }), { x: cx, y: 0.6, z: cz });
       // utility poles + wires along the north side
@@ -905,24 +1025,69 @@ export function buildWorld(scene) {
       if (rng() < 0.12) { addTree(cx + ox, cz + oz); continue; }
       const w = 10 + Math.floor(rng() * 6), d = 10 + Math.floor(rng() * 6);
       const h = 6 + Math.floor(rng() * 4) * 3.2 + (Math.abs(cx) + Math.abs(cz) <= 120 ? 6.4 : 0);
+      plantSpots.push([cx + ox - 5, cz + oz + faceFor(oz) * (8.5), 0.12], [cx + ox + 5, cz + oz + faceFor(oz) * 8.5, 0.12]);
       const isShop = rng() < 0.55;
       makeBuilding(scene, B, rng, cx + ox, cz + oz, w, d, h, faceFor(oz), isShop ? SHOPS[shopI++ % SHOPS.length] : null);
       addBox(cx + ox, cz + oz, w, d);
     }
   }
 
-  for (let p = -150; p <= 150; p += 30) {
-    for (const [x, z] of [[p + 15, -WORLD_HALF - 16], [p + 15, WORLD_HALF + 16], [-WORLD_HALF - 16, p + 15], [WORLD_HALF + 16, p + 15]]) addTree(x, z);
+  // Palms all along the beach
+  for (let i = 0; i < 90; i++) {
+    const a = (i / 90) * Math.PI * 2 + rng() * 0.03;
+    const rr = ISLAND.town + 8 + rng() * 20;
+    // place along the rounded-square island shape
+    const cx0 = Math.cos(a), sz0 = Math.sin(a);
+    const k = rr / Math.pow(Math.pow(Math.abs(cx0), 6) + Math.pow(Math.abs(sz0), 6), 1 / 6);
+    const x = cx0 * k, z = sz0 * k;
+    if (Math.abs(z - RIVER.z) < RIVER.bank + 6) continue;
+    if (terrainY(x, z) < 0.1 && terrainY(x, z) > -0.5 || terrainY(x, z) >= -0.5) addPalm(B, rng, x, z, colliders, Math.max(0, terrainY(x, z)));
+  }
+  // undergrowth along the top of the beach
+  for (let i = 0; i < 70; i++) {
+    const a = rng() * Math.PI * 2, cx0 = Math.cos(a), sz0 = Math.sin(a);
+    const k = (ISLAND.town + 2 + rng() * 6) / Math.pow(Math.pow(Math.abs(cx0), 6) + Math.pow(Math.abs(sz0), 6), 1 / 6);
+    const x = cx0 * k, z = sz0 * k; if (Math.abs(z - RIVER.z) < RIVER.bank + 4) continue;
+    plantSpots.push([x, z, Math.max(0, terrainY(x, z))]);
+  }
+  // beach umbrellas and towels
+  for (let i = 0; i < 14; i++) {
+    const a = rng() * Math.PI * 2, cx0 = Math.cos(a), sz0 = Math.sin(a);
+    const k = (ISLAND.town + 22) / Math.pow(Math.pow(Math.abs(cx0), 6) + Math.pow(Math.abs(sz0), 6), 1 / 6);
+    const x = cx0 * k, z = sz0 * k; if (Math.abs(z - RIVER.z) < RIVER.bank + 6) continue;
+    const y = Math.max(0, terrainY(x, z)), col = ['#e53935', '#fdd835', '#1e88e5', '#ff7043', '#ab47bc'][i % 5];
+    B.add(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6), 'metal', M.metal, { x, y: y + 1.3, z });
+    B.add(new THREE.ConeGeometry(1.8, 0.7, 10), 'umb' + col, () => mat(col, { side: THREE.DoubleSide }), { x, y: y + 2.6, z });
+    B.box(1.0, 0.04, 2.0, 'towel' + col, () => mat(col), { x: x + 1.4, y: y + 0.05, z: z + 0.4, ry: a });
   }
 
-  // Downtown skyline in the distance (beyond the hills to the northwest)
-  for (let i = 0; i < 16; i++) {
-    const w = 16 + rng() * 18, d = 16 + rng() * 18, h = 45 + rng() * 90;
-    const x = -520 + (i % 8) * 40 + rng() * 10, z = 540 + Math.floor(i / 8) * 44 + rng() * 10;
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: ['#6e8ca8', '#8fa6b8', '#5d7a91', '#a3b4c2'][i % 4], roughness: 0.15, metalness: 0.75 }));
-    tower.position.set(x, h / 2 + terrainY(x, z) - 4, z); scene.add(tower);
-    if (i % 3 === 0) { const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.2, 18, 6), mat('#cfd8dc')); spire.position.set(x, h + terrainY(x, z) + 5, z); scene.add(spire); }
+  // Grass tufts on every lawn (not on roads, lots, paths or inside buildings)
+  const grassSpots = [];
+  const blocked = (x, z) => colliders.some((b) => !b.soft && x > b.minX - 0.6 && x < b.maxX + 0.6 && z > b.minZ - 0.6 && z < b.maxZ + 0.6);
+  for (const cx of BLOCK_CENTERS) for (const cz of BLOCK_CENTERS) {
+    if (has(DIRT, cx, cz)) continue;
+    const st = stationAt(cx, cz);
+    if (st && st.type === 'home') continue; // the house changes size, so its lawn stays plain
+    const park = has(PARKS, cx, cz);
+    for (let i = 0; i < 520; i++) {
+      const x = cx - inner + 0.6 + rng() * (inner * 2 - 1.2), z = cz - inner + 0.6 + rng() * (inner * 2 - 1.2);
+      if (riverside(cz) && Math.abs(z - RIVER.z) < RIVER.bank + 0.5) continue;
+      if (st && Math.abs(x - st.pad.x) < (st.type === 'home' ? 22 : 10) && z > cz + 3) continue;
+      if (st && st.type !== 'home' && Math.abs(x - cx) < 13 && Math.abs(z - (cz - 6)) < 9) continue;
+      if (park && (Math.abs(x - cx) < 2.2 || Math.abs(z - cz) < 2.2 || Math.hypot(x - cx, z - cz) < 5.5)) continue;
+      if (blocked(x, z)) continue;
+      grassSpots.push([x, z, 0.12, 0.6 + rng() * 0.5]);
+    }
   }
+  for (let i = 0; i < 2600; i++) { // the grassy edge of the island before the sand
+    const a = rng() * Math.PI * 2, c0 = Math.cos(a), s0 = Math.sin(a);
+    const k = (ISLAND.town - 12 + rng() * 18) / Math.pow(Math.pow(Math.abs(c0), 6) + Math.pow(Math.abs(s0), 6), 1 / 6);
+    const x = c0 * k, z = s0 * k;
+    if (isRoad(x, z) || Math.abs(z - RIVER.z) < RIVER.bank + 2 || blocked(x, z)) continue;
+    const y = Math.max(0, terrainY(x, z)); if (sandAt(x, z, y) > 0.5) continue;
+    grassSpots.push([x, z, y + 0.02, 0.7 + rng() * 0.6]);
+  }
+  const grassTime = buildGrass(scene, grassSpots);
 
   B.flush(scene);
 
@@ -956,13 +1121,13 @@ export function buildWorld(scene) {
   }
 
   // World edge walls (invisible) so cars stay in town
-  const E = WORLD_HALF + 10;
+  const E = ISLAND.beachEnd + 6;
   colliders.push({ minX: -E - 5, maxX: -E, minZ: -E - 5, maxZ: E + 5 });
   colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: E + 5 });
   colliders.push({ minX: -E - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
   colliders.push({ minX: -E - 5, maxX: E + 5, minZ: E, maxZ: E + 5 });
 
-  return { colliders, smalls, beacons, clouds, boats, water, signals };
+  return { colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime };
 }
 
 // ---------- Coin pickups ----------

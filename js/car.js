@@ -1,7 +1,7 @@
 // Car models (built from simple shapes) and arcade driving physics.
 import * as THREE from 'three';
 import { CARS } from './data.js';
-import { isRoad, heightAt } from './world.js';
+import { isRoad, heightAt, terrainY, ISLAND } from './world.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -349,8 +349,13 @@ export class Car {
     this.vx = nfx * vF + nrx * vL;
     this.vz = nfz * vF + nrz * vL;
 
+    const ox = this.x, oz = this.z;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
+    // The ocean: you can drive on the sand, but not into the water
+    if (Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0) {
+      this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3;
+    }
 
     this.collide(colliders, smalls, now, movers);
     this.syncMesh(dt, vF);

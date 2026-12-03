@@ -202,3 +202,44 @@ export async function loadHouseModels(base = 'models/houses/') {
   }));
 }
 export function cloneHouse(key) { const M = HOUSE_MODELS[key]; return M ? { group: M.scene.clone(true), size: M.size } : null; }
+
+// ---------- Tropical undergrowth (Poly Haven, CC0), drawn with instancing ----------
+const PLANTS = [
+  { dir: 'fern_02', scale: 1.1 },
+];
+export async function loadPlants(scene, spots, base = 'models/plants/') {
+  const loader = new GLTFLoader();
+  const loaded = [];
+  for (const P of PLANTS) {
+    try { const g = await loader.loadAsync(`${base}${P.dir}/${P.dir}.gltf`); loaded.push({ ...P, scene: g.scene }); } catch (e) { console.warn('plant', P.dir, e.message); }
+  }
+  if (!loaded.length) return;
+  CREDITS.push({ car: 'plants', title: 'Fern 02 and Coast Sand 01 texture', author: 'Poly Haven', url: 'https://polyhaven.com', license: 'CC0' });
+  // split the spots between the plant kinds
+  const per = loaded.map(() => []);
+  spots.filter((_, i) => i % 2 === 0).forEach((s, i) => per[i % loaded.length].push(s)); // half the spots: keeps it fast (a fern is ~6k triangles)
+  const dummy = new THREE.Object3D();
+  loaded.forEach((P, k) => {
+    const list = per[k];
+    P.scene.updateMatrixWorld(true);
+    P.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const mat = o.material;
+      if (mat.map) mat.alphaTest = Math.max(mat.alphaTest || 0, 0.5);
+      mat.side = THREE.DoubleSide;
+      const inst = new THREE.InstancedMesh(o.geometry, mat, list.length); inst.name = 'plant:' + P.dir;
+      list.forEach(([x, z, y], i) => {
+        const r = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; const f = r - Math.floor(r);
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, f * Math.PI * 2, 0);
+        dummy.scale.setScalar(P.scale * (0.8 + f * 0.5));
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix.clone().multiply(o.matrixWorld));
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      inst.castShadow = false; inst.receiveShadow = true;
+      inst.computeBoundingSphere();
+      scene.add(inst);
+    });
+  });
+}
