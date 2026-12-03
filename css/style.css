@@ -28,6 +28,13 @@ kbd { background: #fff; border: 1px solid #c8d0dc; border-bottom-width: 3px; bor
 .nitro { background: rgba(20,24,33,0.82); color: #7fd3ff; border-radius: 10px; padding: 6px 10px; font: 800 11px system-ui; display: flex; gap: 8px; align-items: center; }
 .nitro div { width: 120px; height: 8px; background: #233; border-radius: 4px; overflow: hidden; }
 .nitro i { display: block; height: 100%; background: linear-gradient(90deg, #1e88e5, #7fd3ff); }
+.cond { background: rgba(20,24,33,0.82); color: #fff; border-radius: 10px; padding: 6px 10px; font: 800 11px system-ui; display: flex; gap: 8px; align-items: center; }
+.cond div { width: 120px; height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+.cond i { display: block; height: 100%; width: 100%; background: #22c55e; transition: width 0.3s; }
+.toast.bad { background: linear-gradient(90deg, #dc2626, #b91c1c); }
+.cond-big { width: 140px; height: 12px; background: #eef2f7; border-radius: 6px; overflow: hidden; }
+.cond-big i { display: block; height: 100%; }
+.credits li { margin-bottom: 8px; }
 #minimap { position: absolute; right: 14px; bottom: 14px; width: 180px; height: 180px; border-radius: 16px; border: 3px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
 #prompt { position: absolute; left: 50%; bottom: 90px; transform: translate(-50%, 20px); background: rgba(20,24,33,0.88); color: #fff; padding: 12px 22px; border-radius: 999px; font-size: 18px; opacity: 0; transition: 0.2s; }
 #prompt.show { opacity: 1; transform: translate(-50%, 0); }

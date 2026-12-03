@@ -65,7 +65,6 @@ export const PAYOUT = {
   equationBase: 10,      // + 4 per equation level
   equationPerLevel: 4,
   otherSkill: 8,
-  checkBonus: 5,
   streakEvery: 5,
   streakBonus: 15,
   hintPenalty: 0.5,       // multiplier on base when the hint was used
@@ -73,3 +72,11 @@ export const PAYOUT = {
 };
 
 export const SELL_BACK = 0.5;
+
+// Repairs: coins per 1% of damage, and real seconds in the shop per 1% of damage.
+export const REPAIR = {
+  coinsPerPct: { compact: 1, pickup: 2, muscle: 3, monster: 4, supercar: 6 },
+  secondsPerPct: 1.2,   // 100% damage = 2 minutes in the shop
+  tow: 20,
+};
+export const LOANER = { name: 'Loaner Car', paint: '#9e9e9e' };

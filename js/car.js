@@ -2,17 +2,56 @@
 import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad } from './world.js';
+import { MODELS, cloneModel } from './models.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+const phong = (color, extra = {}) => new THREE.MeshPhongMaterial({ color, shininess: 80, specular: '#666666', ...extra });
 
-function wheel(radius, width) {
-  const g = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 14), lam('#1e1e1e'));
-  tire.rotation.z = Math.PI / 2; tire.castShadow = true;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, width + 0.05, 8), lam('#c0c0c0'));
-  hub.rotation.z = Math.PI / 2;
-  g.add(tire, hub);
-  return g;
+// Side profiles (z = along the car, y = height). Body = below the beltline incl. hood/trunk.
+// Cabin = the greenhouse above the beltline: [windshield base, windshield top, roof back, rear window base].
+const SHAPES = {
+  compact: {
+    W: 1.9, wheelR: 0.42, wheelW: 0.34, axle: [1.28, -1.28], track: 0.82,
+    body: [[-2.0, 0.35], [2.0, 0.35], [2.08, 0.72], [1.92, 0.94], [0.75, 1.08], [-1.95, 1.14], [-2.08, 0.78]],
+    cabin: [[0.75, 1.08], [-0.15, 1.72], [-1.45, 1.72], [-1.93, 1.14]], cabinW: 1.68,
+    hl: 0.82, tl: 0.98,
+  },
+  pickup: {
+    W: 2.2, wheelR: 0.56, wheelW: 0.42, axle: [1.65, -1.65], track: 0.98,
+    body: [[-2.65, 0.6], [2.6, 0.6], [2.68, 1.12], [2.5, 1.42], [1.05, 1.52], [-2.65, 1.52]],
+    cabin: [[1.05, 1.52], [0.55, 2.32], [-0.65, 2.32], [-0.75, 1.52]], cabinW: 2.0,
+    hl: 1.2, tl: 1.25, bed: [-0.95, -2.5],
+  },
+  muscle: {
+    W: 2.15, wheelR: 0.5, wheelW: 0.44, axle: [1.6, -1.6], track: 0.94,
+    body: [[-2.5, 0.35], [2.5, 0.35], [2.58, 0.72], [2.42, 0.94], [0.45, 1.04], [-2.42, 1.06], [-2.56, 0.72]],
+    cabin: [[0.45, 1.04], [-0.3, 1.58], [-1.05, 1.58], [-2.25, 1.07]], cabinW: 1.86,
+    hl: 0.8, tl: 0.88,
+  },
+  monster: {
+    W: 2.4, wheelR: 1.25, wheelW: 0.95, axle: [1.7, -1.7], track: 1.55, lift: 1.45,
+    body: [[-2.55, 0.6], [2.5, 0.6], [2.58, 1.1], [2.42, 1.4], [1.0, 1.5], [-2.55, 1.5]],
+    cabin: [[1.0, 1.5], [0.5, 2.3], [-0.6, 2.3], [-0.7, 1.5]], cabinW: 2.2,
+    hl: 1.15, tl: 1.2, bed: [-0.9, -2.4],
+  },
+  supercar: {
+    W: 2.1, wheelR: 0.46, wheelW: 0.46, axle: [1.45, -1.5], track: 0.92,
+    body: [[-2.35, 0.25], [2.35, 0.25], [2.45, 0.42], [2.22, 0.58], [0.55, 0.84], [-2.25, 0.96], [-2.4, 0.62]],
+    cabin: [[0.55, 0.84], [-0.45, 1.3], [-1.05, 1.3], [-2.05, 0.95]], cabinW: 1.6,
+    hl: 0.5, tl: 0.72,
+  },
+};
+
+function extrudeProfile(points, width, material, bevel = 0.07) {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
+  const depth = Math.max(0.01, width - bevel * 2);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 4 });
+  geo.translate(0, 0, -depth / 2);
+  geo.rotateY(-Math.PI / 2); // shape x -> car z, extrusion -> across the car
+  const m = new THREE.Mesh(geo, material);
+  m.castShadow = true;
+  return m;
 }
 
 function box(w, h, d, m, x = 0, y = 0, z = 0) {
@@ -21,71 +60,179 @@ function box(w, h, d, m, x = 0, y = 0, z = 0) {
   return mesh;
 }
 
-// Returns a group facing +z, plus its wheels so they can spin.
-export function buildCarMesh(key, paint) {
-  const color = paint || CARS[key].color;
-  const body = lam(color);
-  const glass = lam('#9cc9e8');
-  const dark = lam('#2b2b2b');
-  const g = new THREE.Group();
-  const wheels = [];
-  const addWheels = (r, w, xOff, zF, zB, y = r) => {
-    for (const [x, z] of [[xOff, zF], [-xOff, zF], [xOff, zB], [-xOff, zB]]) {
-      const wh = wheel(r, w); wh.position.set(x, y, z); g.add(wh); wheels.push(wh);
-    }
-  };
-  if (key === 'compact') {
-    g.add(box(2.2, 0.9, 3.8, body, 0, 0.9, 0));
-    g.add(box(1.9, 0.8, 2.0, body, 0, 1.75, -0.2));
-    g.add(box(1.95, 0.6, 0.1, glass, 0, 1.8, 0.82));
-    g.add(box(2.25, 0.3, 0.3, dark, 0, 0.6, 1.95));
-    addWheels(0.45, 0.4, 1.1, 1.25, -1.25);
-  } else if (key === 'pickup') {
-    g.add(box(2.4, 1.0, 5.0, body, 0, 1.2, 0));
-    g.add(box(2.2, 1.0, 1.9, body, 0, 2.2, 0.9));
-    g.add(box(2.1, 0.7, 0.1, glass, 0, 2.3, 1.86));
-    g.add(box(2.2, 0.5, 2.1, dark, 0, 1.75, -1.3));
-    g.add(box(2.5, 0.3, 0.3, dark, 0, 0.8, 2.55));
-    addWheels(0.6, 0.5, 1.2, 1.6, -1.6);
-  } else if (key === 'muscle') {
-    g.add(box(2.4, 0.8, 5.0, body, 0, 0.85, 0));
-    g.add(box(2.0, 0.7, 2.2, body, 0, 1.6, -0.5));
-    g.add(box(1.95, 0.5, 0.1, glass, 0, 1.65, 0.62));
-    g.add(box(0.5, 0.82, 4.9, lam('#ffffff'), 0.45, 0.87, 0));
-    g.add(box(0.5, 0.82, 4.9, lam('#ffffff'), -0.45, 0.87, 0));
-    g.add(box(0.9, 0.35, 1.2, dark, 0, 1.4, 1.4)); // hood scoop
-    g.add(box(2.4, 0.15, 0.5, dark, 0, 1.6, -2.4)); // spoiler
-    addWheels(0.55, 0.55, 1.2, 1.6, -1.6);
-  } else if (key === 'monster') {
-    g.add(box(2.6, 1.2, 4.6, body, 0, 2.6, 0));
-    g.add(box(2.2, 1.0, 1.8, body, 0, 3.7, -0.2));
-    g.add(box(2.1, 0.7, 0.1, glass, 0, 3.8, 0.72));
-    g.add(box(1.6, 0.4, 3.6, dark, 0, 1.7, 0)); // frame
-    g.add(box(3.2, 0.25, 0.4, lam('#ffeb3b'), 0, 4.3, 0.2)); // light bar
-    addWheels(1.3, 1.0, 1.7, 1.6, -1.6, 1.3);
-  } else if (key === 'supercar') {
-    g.add(box(2.4, 0.6, 4.8, body, 0, 0.65, 0));
-    g.add(box(1.8, 0.5, 1.8, body, 0, 1.2, -0.4));
-    g.add(box(1.75, 0.4, 0.1, glass, 0, 1.25, 0.52));
-    const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 1.2, 1.2, 4), body);
-    nose.rotation.set(Math.PI / 2, Math.PI / 4, 0); nose.scale.set(1.4, 1, 0.35); nose.position.set(0, 0.55, 2.6); g.add(nose);
-    g.add(box(2.6, 0.12, 0.6, dark, 0, 1.45, -2.2));
-    g.add(box(0.15, 0.5, 0.15, dark, 0.8, 1.15, -2.2));
-    g.add(box(0.15, 0.5, 0.15, dark, -0.8, 1.15, -2.2));
-    addWheels(0.5, 0.5, 1.2, 1.5, -1.5);
+// A thin bar between two side-profile points (for window pillars).
+function pillar(a, b, x, thick, m) {
+  const dz = b[0] - a[0], dy = b[1] - a[1];
+  const len = Math.hypot(dz, dy);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(thick, len + 0.05, thick), m);
+  mesh.position.set(x, (a[1] + b[1]) / 2, (a[0] + b[0]) / 2);
+  mesh.rotation.x = Math.atan2(dz, dy);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+function wheel(r, w, rimColor = '#d7dbe0') {
+  const outer = new THREE.Group();
+  const spin = new THREE.Group();
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 18), lam('#1c1c1c'));
+  tire.rotation.z = Math.PI / 2; tire.castShadow = true;
+  const rimM = phong(rimColor);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w + 0.04, 14), lam('#3a3a3a'));
+  rim.rotation.z = Math.PI / 2;
+  spin.add(tire, rim);
+  for (let i = 0; i < 5; i++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, r * 0.14, r * 1.15), rimM);
+    spoke.rotation.x = (i / 5) * Math.PI;
+    spin.add(spoke);
   }
-  // headlights
-  const hl = lam('#fff8d6', { emissive: '#665e30' });
-  const front = { compact: 1.95, pickup: 2.55, muscle: 2.55, monster: 2.35, supercar: 2.45 }[key];
-  const hy = { compact: 1.0, pickup: 1.3, muscle: 0.95, monster: 2.7, supercar: 0.7 }[key];
-  g.add(box(0.5, 0.25, 0.1, hl, 0.7, hy, front), box(0.5, 0.25, 0.1, hl, -0.7, hy, front));
-  // nitro flame (hidden until boosting)
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 8), lam('#4fc3ff', { emissive: '#1e88e5', transparent: true, opacity: 0.85 }));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.18, r * 0.18, w + 0.1, 8), rimM);
+  hub.rotation.z = Math.PI / 2; spin.add(hub);
+  outer.add(spin);
+  return outer;
+}
+
+// Returns a group facing +z, plus its wheels so they can spin and steer.
+export function buildCarMesh(key, paint) {
+  if (MODELS[key]) return buildFromModel(key, paint);
+  const S = SHAPES[key];
+  const color = paint || CARS[key].color;
+  const bodyM = phong(color);
+  const glassM = phong('#1f3446', { shininess: 120, specular: '#9fc6e6' });
+  const trimM = lam('#202227');
+  const chromeM = phong('#e3e6ea', { shininess: 140 });
+  const headM = lam('#fffbe6', { emissive: '#8a8450' });
+  const tailM = lam('#ff2a2a', { emissive: '#5a0000' });
+  const g = new THREE.Group();
+  const lift = S.lift || 0;
+  const body = new THREE.Group();
+  body.position.y = lift;
+  g.add(body);
+
+  const zs = S.body.map((p) => p[0]);
+  const front = Math.max(...zs), rear = Math.min(...zs);
+  const bottom = Math.min(...S.body.map((p) => p[1]));
+
+  // Main body, cabin glass, roof and pillars
+  body.add(extrudeProfile(S.body, S.W, bodyM, 0.09));
+  body.add(extrudeProfile(S.cabin, S.cabinW, glassM, 0.05));
+  const [c0, c1, c2, c3] = S.cabin;
+  const roofLen = c1[0] - c2[0];
+  body.add(box(S.cabinW + 0.04, 0.09, roofLen + 0.1, bodyM, 0, c1[1] + 0.06, (c1[0] + c2[0]) / 2));
+  for (const sx of [1, -1]) {
+    const x = sx * (S.cabinW / 2 + 0.02);
+    body.add(pillar(c0, c1, x, 0.13, bodyM));
+    body.add(pillar(c2, c3, x, 0.16, bodyM));
+    const bz = (c0[0] + c3[0]) / 2 - 0.1;
+    body.add(box(0.1, c1[1] - c0[1], 0.18, bodyM, x, (c0[1] + c1[1]) / 2, bz));
+    // mirror
+    body.add(box(0.22, 0.16, 0.26, bodyM, sx * (S.W / 2 + 0.12), c0[1] + 0.12, c0[0] - 0.15));
+    // door line + handle
+    body.add(box(0.02, (c0[1] - bottom) * 0.7, 0.03, trimM, sx * (S.W / 2 + 0.05), bottom + (c0[1] - bottom) * 0.55, bz));
+    body.add(box(0.04, 0.05, 0.22, chromeM, sx * (S.W / 2 + 0.07), c0[1] - 0.18, bz - 0.35));
+    // side skirt
+    body.add(box(0.06, 0.16, front - rear - 1.2, trimM, sx * (S.W / 2 + 0.03), bottom + 0.1, (front + rear) / 2));
+  }
+
+  // Bumpers, grille, lights, plate
+  body.add(box(S.W + 0.1, 0.24, 0.3, trimM, 0, bottom + 0.14, front + 0.02));
+  body.add(box(S.W + 0.1, 0.24, 0.3, trimM, 0, bottom + 0.14, rear - 0.02));
+  body.add(box(S.W * 0.42, Math.max(0.16, S.hl - bottom - 0.32), 0.08, trimM, 0, (S.hl + bottom + 0.28) / 2 - 0.02, front + 0.08));
+  for (const sx of [1, -1]) {
+    body.add(box(0.46, 0.17, 0.08, headM, sx * (S.W / 2 - 0.36), S.hl, front + 0.06));
+    body.add(box(0.44, 0.15, 0.08, tailM, sx * (S.W / 2 - 0.34), S.tl, rear - 0.06));
+  }
+  body.add(box(0.62, 0.22, 0.04, lam('#f4f4f4'), 0, bottom + 0.42, rear - 0.07));
+
+  // Per-class details
+  if (S.bed) {
+    const [b0, b1] = S.bed;
+    body.add(box(S.W - 0.36, 0.06, b0 - b1, trimM, 0, S.body[4][1] + 0.005, (b0 + b1) / 2));
+  }
+  if (key === 'muscle') {
+    for (const sx of [0.32, -0.32]) {
+      body.add(box(0.3, 0.02, front - rear - 0.3, lam('#ffffff'), sx, 1.09, 0.05));
+    }
+    body.add(box(0.85, 0.24, 1.0, trimM, 0, 1.12, 1.4)); // hood scoop
+    body.add(box(S.W, 0.08, 0.42, bodyM, 0, 1.36, rear + 0.3)); // spoiler
+    for (const sx of [0.8, -0.8]) body.add(box(0.08, 0.28, 0.08, trimM, sx, 1.2, rear + 0.3));
+    for (const sx of [0.35, -0.35]) { const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), chromeM); ex.rotation.x = Math.PI / 2; ex.position.set(sx, 0.36, rear - 0.12); body.add(ex); }
+  }
+  if (key === 'supercar') {
+    body.add(box(S.W + 0.2, 0.06, 0.55, trimM, 0, 1.32, rear + 0.35)); // rear wing
+    for (const sx of [0.7, -0.7]) body.add(box(0.07, 0.38, 0.22, trimM, sx, 1.12, rear + 0.35));
+    for (const sx of [1, -1]) body.add(box(0.05, 0.22, 0.8, trimM, sx * (S.W / 2 + 0.04), 0.6, -0.9)); // side intakes
+    body.add(box(S.W * 0.7, 0.12, 0.2, trimM, 0, 0.3, rear + 0.05)); // diffuser
+  }
+  if (key === 'pickup' || key === 'monster') {
+    for (const sx of [1, -1]) body.add(box(0.1, 0.1, S.bed[0] - S.bed[1], chromeM, sx * (S.W / 2 - 0.08), S.body[4][1] + 0.06, (S.bed[0] + S.bed[1]) / 2));
+  }
+  if (key === 'monster') {
+    body.add(box(S.W + 0.5, 0.16, 0.36, lam('#fff59d', { emissive: '#7a7020' }), 0, 2.42, 0.1)); // light bar
+    // frame and shocks (in the outer group, below the lifted body)
+    g.add(box(1.5, 0.35, 4.2, trimM, 0, 1.55, 0));
+    for (const z of S.axle) {
+      g.add(box(S.track * 2, 0.24, 0.3, trimM, 0, S.wheelR, z));
+      for (const sx of [1, -1]) {
+        const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 8), lam('#ffcc00'));
+        shock.position.set(sx * 0.7, S.wheelR + 0.6, z); shock.rotation.z = sx * 0.35; shock.castShadow = true; g.add(shock);
+      }
+    }
+  }
+
+  mergeByMaterial(body, [tailM]);
+  if (key === 'monster') mergeByMaterial(g, [], (o) => o !== body);
+
+  // Wheels
+  const wheels = [], frontWheels = [];
+  for (const z of S.axle) for (const sx of [1, -1]) {
+    const w = wheel(S.wheelR, S.wheelW, key === 'monster' ? '#ffcc00' : key === 'supercar' ? '#2b2b2b' : '#d7dbe0');
+    w.position.set(sx * S.track, S.wheelR, z);
+    if (key !== 'monster') w.position.x = sx * (S.W / 2 - S.wheelW / 2 + 0.06);
+    g.add(w); wheels.push(w);
+    if (z > 0) frontWheels.push(w);
+  }
+
+  // Nitro flame (hidden until boosting)
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.6, 10), lam('#4fc3ff', { emissive: '#1e88e5', transparent: true, opacity: 0.85 }));
   flame.rotation.x = -Math.PI / 2;
-  flame.position.set(0, hy, -front - 0.9);
+  flame.position.set(0, lift + bottom + 0.3, rear - 0.95);
   flame.visible = false;
   g.add(flame);
-  return { group: g, wheels, flame };
+  return { group: g, wheels, frontWheels, flame, tailM };
+}
+
+// Merge a group's direct mesh children that share a material into one mesh each (fewer draw calls).
+function mergeByMaterial(group, keepSeparate = [], filter = () => true) {
+  const byMat = new Map();
+  for (const o of [...group.children]) {
+    if (!o.isMesh || !filter(o) || keepSeparate.includes(o.material)) continue;
+    o.updateMatrix();
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    geo.applyMatrix4(o.matrix);
+    for (const n of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(n)) geo.deleteAttribute(n);
+    if (!geo.attributes.uv) continue;
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(geo);
+    group.remove(o);
+  }
+  for (const [m, geos] of byMat) {
+    const merged = mergeGeometries(geos, false);
+    const mesh = new THREE.Mesh(merged, m);
+    mesh.castShadow = true;
+    group.add(mesh);
+  }
+}
+
+function buildFromModel(key, paint) {
+  const g = new THREE.Group();
+  g.add(cloneModel(key, paint));
+  const box = new THREE.Box3().setFromObject(g);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.6, 10), lam('#4fc3ff', { emissive: '#1e88e5', transparent: true, opacity: 0.85 }));
+  flame.rotation.x = -Math.PI / 2;
+  flame.position.set(0, box.min.y + (box.max.y - box.min.y) * 0.3, box.min.z - 0.9);
+  flame.visible = false;
+  g.add(flame);
+  return { group: g, wheels: [], frontWheels: [], flame, tailM: lam('#000000') };
 }
 
 // Turn a car's stats and upgrades into physics numbers.
@@ -130,8 +277,12 @@ export class Car {
   get speed() { return Math.hypot(this.vx, this.vz); }
   get forwardSpeed() { return this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading); }
 
-  update(dt, input, colliders, smalls, now) {
+  update(dt, input, colliders, smalls, now, movers = []) {
     const T = this.tune;
+    this.hit = 0;
+    // Damage: 0-100. Worse damage = slower; at 100 the car limps along.
+    const dmg = this.damage || 0;
+    const perf = dmg >= 100 ? 0.22 : 1 - dmg * 0.004;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const rx = fz, rz = -fx;
     let vF = this.vx * fx + this.vz * fz;
@@ -139,8 +290,8 @@ export class Car {
 
     const onRoad = isRoad(this.x, this.z);
     const terrain = onRoad ? 1 : 0.45 + T.offroad * 0.055;
-    let maxF = T.maxSpeed * terrain;
-    let accel = T.accel * (onRoad ? 1 : 0.6 + T.offroad * 0.04);
+    let maxF = T.maxSpeed * terrain * perf;
+    let accel = T.accel * (onRoad ? 1 : 0.6 + T.offroad * 0.04) * Math.max(0.35, perf);
 
     // Nitro
     this.boosting = false;
@@ -163,6 +314,8 @@ export class Car {
 
     // Steering scales with speed so you can't spin in place
     const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    this.steer = steer;
+    this.braking = input.brake || (input.down && vF > 0.5);
     const speedFactor = Math.max(-1, Math.min(1, vF / 6));
     const sharp = 1 - Math.min(0.45, Math.abs(vF) / (T.maxSpeed * 2.2));
     this.heading += steer * T.turn * sharp * speedFactor * dt * (input.brake ? 1.35 : 1);
@@ -180,12 +333,15 @@ export class Car {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
 
-    this.collide(colliders, smalls, now);
+    this.collide(colliders, smalls, now, movers);
     this.syncMesh(dt, vF);
-    return { onRoad };
+    return { onRoad, hit: this.hit };
   }
 
-  collide(colliders, smalls, now) {
+  // Record how hard we hit something (impact speed into the obstacle).
+  impact(v, factor = 1) { if (v > 7) this.hit = Math.max(this.hit, (v - 7) * 2.2 * factor); }
+
+  collide(colliders, smalls, now, movers = []) {
     const r = this.tune.radius;
     for (const b of colliders) {
       const cx = Math.max(b.minX, Math.min(this.x, b.maxX));
@@ -199,7 +355,7 @@ export class Car {
         const nz = d2 ? dz / d : 0;
         this.x += nx * (r - d); this.z += nz * (r - d);
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.vx -= vn * nx * 1.4; this.vz -= vn * nz * 1.4; this.vx *= 0.7; this.vz *= 0.7; }
+        if (vn < 0) { this.impact(-vn); this.vx -= vn * nx * 1.4; this.vz -= vn * nz * 1.4; this.vx *= 0.7; this.vz *= 0.7; }
       }
     }
     for (const s of smalls) {
@@ -217,7 +373,18 @@ export class Car {
         const nx = dx / d, nz = dz / d;
         this.x = s.x + nx * rr; this.z = s.z + nz * rr;
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.vx -= vn * nx * 1.3; this.vz -= vn * nz * 1.3; this.vx *= 0.75; this.vz *= 0.75; }
+        if (vn < 0) { this.impact(-vn, 0.6); this.vx -= vn * nx * 1.3; this.vz -= vn * nz * 1.3; this.vx *= 0.75; this.vz *= 0.75; }
+      }
+    }
+    for (const m of movers) {
+      const dx = this.x - m.x, dz = this.z - m.z;
+      const rr = r + m.r;
+      if (dx * dx + dz * dz < rr * rr) {
+        const d = Math.hypot(dx, dz) || 0.001;
+        const nx = dx / d, nz = dz / d;
+        this.x = m.x + nx * rr; this.z = m.z + nz * rr;
+        const vn = this.vx * nx + this.vz * nz;
+        if (vn < 0) { this.impact(-vn, 0.8); this.vx -= vn * nx * 1.3; this.vz -= vn * nz * 1.3; this.vx *= 0.7; this.vz *= 0.7; }
       }
     }
   }
@@ -227,7 +394,9 @@ export class Car {
     const g = this.mesh.group;
     g.position.set(this.x, 0, this.z);
     g.rotation.y = this.heading;
-    for (const w of this.mesh.wheels) w.children[0].rotation.x += vF * dt * 1.5;
+    for (const w of this.mesh.wheels) w.children[0].rotation.x += vF * dt * 1.6;
+    for (const w of this.mesh.frontWheels) w.rotation.y += ((this.steer || 0) * 0.45 - w.rotation.y) * Math.min(1, dt * 10);
+    this.mesh.tailM.emissive.set(this.braking ? '#ff1a1a' : '#5a0000');
     this.mesh.flame.visible = this.boosting;
     if (this.boosting) this.mesh.flame.scale.setScalar(0.8 + Math.random() * 0.5);
   }

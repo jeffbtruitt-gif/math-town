@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>" />
   <link rel="stylesheet" href="css/style.css" />
   <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
   </script>
 </head>
 <body>
@@ -25,6 +25,7 @@
     <div class="hud-bl">
       <div class="speedo"><span id="speed">0</span><small>mph</small></div>
       <div class="chip small" id="hudCar"></div>
+      <div class="cond"><span id="condTxt">Condition 100%</span><div><i id="condBar"></i></div></div>
       <div id="nitroWrap" class="nitro"><span>NITRO</span><div><i id="nitroBar"></i></div></div>
     </div>
     <canvas id="minimap" width="180" height="180"></canvas>

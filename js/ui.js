@@ -1,5 +1,5 @@
 // All the overlay screens: profile picker, math stations, dealership, home, parent stats.
-import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, PAINTS, HOUSES, ADDONS, HOUSE_COLORS, PAYOUT, SELL_BACK } from './data.js';
+import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, PAINTS, HOUSES, ADDONS, HOUSE_COLORS, PAYOUT, SELL_BACK, REPAIR } from './data.js';
 import { nextProblem, checkAnswer, recordResult, answerText, EQ_LEVELS, SKILLS, OTHER_SKILLS, MAX_EQ_LEVEL } from './math/generator.js';
 import { EquationScale } from './math/scale.js';
 
@@ -140,7 +140,7 @@ export function openMathStation(game, station) {
     const pay = basePay();
     box.innerHTML = `${header()}
       <div class="ms-body">
-        <div class="skill-tag">${isEq ? `Equation · Level ${problem.level}` : SKILLS[problem.skill].name} · worth ${coins(pay)}${isEq ? ` + ${PAYOUT.checkBonus} for checking` : ''}</div>
+        <div class="skill-tag">${isEq ? `Equation · Level ${problem.level}` : SKILLS[problem.skill].name} · worth ${coins(pay)}</div>
         ${isEq ? `<div class="eq-text">${esc(problem.text)}</div>` : `<div class="prompt">${esc(problem.prompt)}</div>`}
         <div id="scaleBox"></div>
         ${isEq && !problem.picture ? `<button class="link" id="hintBtn">🔍 Show it on the scale (half coins)</button>` : ''}
@@ -151,7 +151,7 @@ export function openMathStation(game, station) {
     const hintBtn = $('#hintBtn', box);
     if (hintBtn) hintBtn.onclick = () => { usedHint = true; math.misses.hint++; hintBtn.remove(); mountScale(); };
     wireAnswer();
-    const first = $('input.ans', box); if (first) first.focus();
+    const first = $('input.ans', box); if (first) setTimeout(() => { first.value = ''; first.focus(); }, 60);
   }
 
   function mountScale() {
@@ -166,7 +166,12 @@ export function openMathStation(game, station) {
       ? { q: $('#ansQ', box).value, r: $('#ansR', box).value || '0' }
       : $('#ans', box).value;
     if (submit) submit.onclick = () => grade(read());
-    box.querySelectorAll('input.ans').forEach((inp) => inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); grade(read()); } }));
+    const allowed = problem.answerType === 'money' ? /[^0-9.]/g : /[^0-9]/g;
+    box.querySelectorAll('input.ans').forEach((inp) => {
+      inp.value = '';
+      inp.addEventListener('input', () => { const v = inp.value.replace(allowed, ''); if (v !== inp.value) inp.value = v; });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); grade(read()); } });
+    });
     box.querySelectorAll('.choice').forEach((b) => b.onclick = () => grade(b.dataset.v));
   }
 
@@ -194,7 +199,7 @@ export function openMathStation(game, station) {
         fb.innerHTML += `<div class="levelup">🎉 Level up! You reached equation level ${math.eqLevel}: ${EQ_LEVELS[math.eqLevel].name}</div>`;
         toast(`🎉 Equation level ${math.eqLevel} unlocked!`, 'gold');
       }
-      if (problem.skill === 'eq') showCheck(fb); else showNext(fb);
+      showNext(fb);
     } else {
       math.streak = 0; math.misses.answer++;
       game.sfx('lose');
@@ -204,33 +209,6 @@ export function openMathStation(game, station) {
     }
     refreshMeta();
     game.persist();
-  }
-
-  function showCheck(fb) {
-    const div = document.createElement('div');
-    div.className = 'check';
-    div.innerHTML = `<p><b>Check it!</b> Put x = ${problem.x} back into <span class="mono">${esc(problem.text)}</span>. What does each side equal?</p>
-      <div class="ans-row"><input class="ans" id="chk" inputmode="numeric" placeholder="?" /><button class="btn" id="chkGo">Check</button><button class="link" id="chkSkip">Skip</button></div>`;
-    fb.appendChild(div);
-    const inp = $('#chk', div); inp.focus();
-    const done = () => { div.querySelectorAll('input,button').forEach((n) => n.disabled = true); showNext(fb); };
-    const go = () => {
-      if (inp.value.trim() === '') return;
-      if (Number(inp.value) === problem.checkValue) {
-        save.stats.checks++;
-        game.addCoins(PAYOUT.checkBonus);
-        div.insertAdjacentHTML('beforeend', `<div class="good">✅ ${problem.checkValue} = ${problem.checkValue}. Checked! +${coins(PAYOUT.checkBonus)}</div>`);
-      } else {
-        math.misses.check++;
-        div.insertAdjacentHTML('beforeend', `<div class="bad">Each side equals <b>${problem.checkValue}</b> when x = ${problem.x}.</div>`);
-      }
-      refreshMeta();
-      game.persist();
-      done();
-    };
-    $('#chkGo', div).onclick = go;
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-    $('#chkSkip', div).onclick = done;
   }
 
   function showNext(fb) {
@@ -263,8 +241,8 @@ export function openDealer(game) {
     box.innerHTML = `
       <div class="ms-head" style="--sc:#c62828"><div><span class="ms-icon">🚗</span> <b>Car Dealership</b></div>
         <div class="ms-meta">Wallet ${coins(save.coins)} · Garage ${owned}/${stalls} stalls · Equation level ${lvl}</div></div>
-      <div class="tabs"><button class="${tab === 'cars' ? 'on' : ''}" data-t="cars">Cars</button><button class="${tab === 'tune' ? 'on' : ''}" data-t="tune">Upgrade my ${esc(CARS[active].name)}</button></div>
-      <div class="dl-body">${tab === 'cars' ? carsHTML() : tuneHTML()}</div>`;
+      <div class="tabs"><button class="${tab === 'cars' ? 'on' : ''}" data-t="cars">Cars</button><button class="${tab === 'tune' ? 'on' : ''}" data-t="tune">Upgrade my ${esc(CARS[active].name)}</button><button class="${tab === 'repair' ? 'on' : ''}" data-t="repair">🔧 Repair shop</button></div>
+      <div class="dl-body">${tab === 'cars' ? carsHTML() : tab === 'tune' ? tuneHTML() : repairHTML()}</div>`;
     box.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => { tab = b.dataset.t; render(); });
 
     function carsHTML() {
@@ -273,6 +251,7 @@ export function openDealer(game) {
         const own = !!save.cars[k];
         let action;
         if (own && k === active) action = `<span class="pill on">Driving</span>`;
+        else if (own && game.inShop(k)) action = `<span class="pill lock">🔧 In the repair shop</span>`;
         else if (own) action = `<button class="btn" data-drive="${k}">Drive it</button>${k !== 'compact' ? `<button class="link" data-sell="${k}">Sell for ${Math.round(c.price * SELL_BACK)}</button>` : ''}`;
         else if (lvl < c.unlockLevel) action = `<span class="pill lock">🔒 Equation level ${c.unlockLevel}</span>`;
         else if (owned >= stalls) action = `<span class="pill lock">Garage full: upgrade your house</span>`;
@@ -283,6 +262,19 @@ export function openDealer(game) {
           ${statBar('Speed', c.stats.speed)}${statBar('Acceleration', c.stats.accel)}${statBar('Handling', c.stats.handling)}${statBar('Off-road', c.stats.offroad)}
           <div class="car-act">${action}</div></div>`;
       }).join('')}</div>`;
+    }
+    function repairHTML() {
+      const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+      return `<p class="note">Crashes damage your car and slow it down. Repairs cost coins and take time. While a car is in the shop you get a loaner.</p>
+        <div class="tune">${Object.keys(save.cars).map((k) => {
+          const c = save.cars[k]; const dmg = Math.round(c.damage || 0); const cond = 100 - dmg;
+          let act;
+          if (game.inShop(k)) act = `<span class="pill lock">In the shop: ${fmt((c.repairUntil - Date.now()) / 1000)} left</span>`;
+          else if (dmg <= 0) act = `<span class="pill on">Perfect condition</span>`;
+          else { const cost = Math.ceil(dmg * REPAIR.coinsPerPct[k]); act = `<button class="btn" data-fix="${k}" ${save.coins < cost ? 'disabled' : ''}>Fix: ${coins(cost)} · ${fmt(dmg * REPAIR.secondsPerPct)}</button>`; }
+          return `<div class="up-row"><div><b>${esc(CARS[k].name)}</b>${k === active ? ' <small>(yours now)</small>' : ''}<p>Condition ${cond}%${cond <= 0 ? ': broken down' : ''}</p></div>
+            <div class="cond-big"><i style="width:${cond}%;background:${cond > 60 ? '#22c55e' : cond > 25 ? '#f59e0b' : '#ef4444'}"></i></div><div>${act}</div></div>`;
+        }).join('')}</div>`;
     }
     function tuneHTML() {
       return `<div class="tune">${UPGRADE_ORDER.map((u) => {
@@ -308,6 +300,17 @@ export function openDealer(game) {
       toast(`🎉 You bought the ${CARS[k].name}!`, 'gold'); game.sfx('buy');
       render();
     });
+    box.querySelectorAll('[data-fix]').forEach((b) => b.onclick = () => {
+      const k = b.dataset.fix; const c = save.cars[k];
+      const dmg = c.damage || 0; const cost = Math.ceil(dmg * REPAIR.coinsPerPct[k]);
+      if (save.coins < cost) return;
+      game.spend(cost);
+      c.repairUntil = Date.now() + dmg * REPAIR.secondsPerPct * 1000;
+      if (k === save.activeCar) game.refreshCar(true);
+      toast(`🔧 Your ${CARS[k].name} is in the shop. ${k === save.activeCar ? 'Here is a loaner to drive meanwhile!' : ''}`, 'gold'); game.sfx('buy');
+      render();
+    });
+    if (tab === 'repair') { clearTimeout(box._t); box._t = setTimeout(() => { if (document.body.contains(box)) render(); }, 1000); }
     box.querySelectorAll('[data-drive]').forEach((b) => b.onclick = () => { save.activeCar = b.dataset.drive; game.refreshCar(); game.refreshHouse(); render(); });
     box.querySelectorAll('[data-sell]').forEach((b) => b.onclick = () => {
       const k = b.dataset.sell;
@@ -361,7 +364,7 @@ export function openHome(game) {
             return `<div class="up-row"><div><b>${A.name}</b>${A.max > 1 ? ` <small>(${have}/${A.max})</small>` : ''}<p>${A.desc}</p></div><div>${act}</div></div>`;
           }).join('')}
           <h3>Garage</h3>
-          <div class="garage">${Object.keys(save.cars).map((k) => `<button class="gcar ${k === save.activeCar ? 'on' : ''}" data-g="${k}" style="--cc:${save.cars[k].paint || CARS[k].color}"><i></i>${esc(CARS[k].name)}${k === save.activeCar ? ' · driving' : ''}</button>`).join('')}</div>
+          <div class="garage">${Object.keys(save.cars).map((k) => `<button class="gcar ${k === save.activeCar ? 'on' : ''}" data-g="${k}" style="--cc:${save.cars[k].paint || CARS[k].color}"><i></i>${esc(CARS[k].name)}${k === save.activeCar ? ' · driving' : ''}${game.inShop(k) ? ' · 🔧 in the shop' : save.cars[k].damage >= 100 ? ' · broken down' : ''}</button>`).join('')}</div>
         </section>
       </div>
       <div class="next-row"><button class="btn ghost" id="statsBtn">📊 Grown-up stats</button></div>`;
@@ -395,12 +398,12 @@ export function openStats(game) {
   }
   for (const k of OTHER_SKILLS) rows.push({ name: SKILLS[k].name, st: math.skills[k] });
   const misses = math.misses;
-  const missTop = Object.entries({ 'Wrong answer': misses.answer, 'Check step wrong': misses.check, 'Needed the scale hint': misses.hint })
+  const missTop = Object.entries({ 'Wrong answer': misses.answer, 'Needed the scale hint': misses.hint })
     .sort((a, b) => b[1] - a[1])[0];
   const mins = Math.round((s.playSeconds || 0) / 60);
   openModal(`
     <div class="ms-head" style="--sc:#455a64"><div><span class="ms-icon">📊</span> <b>Grown-up stats: ${esc(game.profile.name)}</b></div>
-      <div class="ms-meta">${mins} min played · ${s.questions} questions · ${pct(s.correct, s.questions)} correct · ${s.checks} checks done</div></div>
+      <div class="ms-meta">${mins} min played · ${s.questions} questions · ${pct(s.correct, s.questions)} correct</div></div>
     <div class="stats-body">
       <div class="kpis">
         <div><b>${math.eqLevel}</b><span>Equation level</span></div>
@@ -435,9 +438,17 @@ export function openHelp() {
       <ul>
         <li>🏦 <b>Math Bank</b>: mostly equations. They pay the most!</li>
         <li>❓ <b>Quiz Kiosks</b>: word problems, multiplication, fractions and more.</li>
-        <li>🚗 <b>Dealership</b>: buy cars and upgrade your engine, tires and nitro.</li>
+        <li>🚗 <b>Dealership</b>: buy cars, upgrade your engine, tires and nitro, and fix crash damage in the 🔧 Repair Shop.</li>
+        <li>💥 Crashing hurts your car's condition and makes it slower. Repairs cost coins and take a little time.</li>
         <li>🏠 <b>Home</b>: upgrade your house to get more garage stalls.</li>
         <li>● Grab gold coins on the roads, and follow the map in the corner.</li>
       </ul>
     </div>`, { wide: true });
+}
+
+export function openCredits(credits) {
+  openModal(`
+    <div class="ms-head" style="--sc:#5c6bc0"><div><span class="ms-icon">🎨</span> <b>Car model credits</b></div></div>
+    <div class="help"><ul class="credits">${credits.map((c) => `<li><b>${esc(c.title || c.car)}</b> by ${esc(c.author || 'unknown')}${c.license ? ` · ${esc(c.license)}` : ''}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul>
+    <p class="note">Models are used under their Creative Commons licenses.</p></div>`, { wide: true });
 }

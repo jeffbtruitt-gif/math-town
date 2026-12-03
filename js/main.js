@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { buildWorld, buildPickups, STATIONS, ROAD_LINES, ROAD_HALF, WORLD_HALF } from './world.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
-import { CARS, PAYOUT } from './data.js';
+import { CARS, PAYOUT, REPAIR, LOANER } from './data.js';
+import { Traffic } from './traffic.js';
+import { loadCarModels, CREDITS } from './models.js';
 import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
 import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
@@ -18,8 +20,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd8ff');
-scene.fog = new THREE.Fog('#9fd8ff', 140, 330);
-const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 900);
+scene.fog = new THREE.Fog('#9fd8ff', 180, 640);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1400);
 
 scene.add(new THREE.HemisphereLight('#ffffff', '#5a7d4a', 1.6));
 const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
@@ -35,7 +37,11 @@ function resize() {
 }
 window.addEventListener('resize', resize); resize();
 
+$('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Building the town…</p></div>';
+$('#start').classList.add('open');
+await loadCarModels();
 const world = buildWorld(scene);
+const traffic = new Traffic(scene);
 const baseColliders = world.colliders;
 let colliders = baseColliders.slice();
 const pickups = buildPickups(scene, 30);
@@ -53,10 +59,13 @@ const game = {
   },
   spend(n) { this.save.coins -= n; updateHud(); this.persist(); },
   persist: debounce(() => doSave(), 1500),
+  inShop(k) { const c = this.save.cars[k]; return !!(c && c.repairUntil && c.repairUntil > Date.now()); },
   refreshCar(keepPos) {
     const k = this.save.activeCar; const c = this.save.cars[k];
     const pos = { x: car.x, z: car.z, h: car.heading };
-    car.setModel(k, c.paint, c);
+    this.loaner = this.inShop(k);
+    if (this.loaner) { car.setModel('compact', LOANER.paint, {}); car.damage = 0; }
+    else { car.setModel(k, c.paint, c); car.damage = c.damage || 0; }
     if (keepPos) car.place(pos.x, pos.z, pos.h);
     updateHud();
   },
@@ -111,7 +120,7 @@ window.addEventListener('keydown', (e) => {
   if (!game.playing) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
-  if (e.code === 'KeyE' || e.code === 'Enter') enterStation();
+  if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); enterStation(); }
   if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
   if (e.code === 'KeyM') { muted = !muted; UI.toast(muted ? '🔇 Sound off' : '🔊 Sound on'); }
   if (e.key === 'Escape') openMenu();
@@ -135,10 +144,10 @@ function sfx(name) {
   if (muted) return;
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    const notes = { coin: [988, 1319], win: [523, 659, 784], lose: [330, 262], buy: [659, 784, 988, 1319] }[name] || [440];
+    const notes = { coin: [988, 1319], win: [523, 659, 784], lose: [330, 262], buy: [659, 784, 988, 1319], crash: [110, 80] }[name] || [440];
     notes.forEach((f, i) => {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.type = name === 'lose' ? 'triangle' : 'square';
+      o.type = name === 'lose' ? 'triangle' : name === 'crash' ? 'sawtooth' : 'square';
       o.frequency.value = f;
       const t = audio.currentTime + i * 0.08;
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
@@ -162,8 +171,16 @@ function updateHud() {
   $('#hudName').innerHTML = `<span class="av">${game.profile.avatar}</span>${escapeHtml(game.profile.name)}`;
   hudCoins(0, true);
   $('#hudLevel').innerHTML = `Equation level <b>${s.math.eqLevel}</b> <small>${EQ_LEVELS[s.math.eqLevel].name}</small> · 🔥 ${s.math.streak}`;
-  $('#hudCar').textContent = CARS[s.activeCar].name;
-  $('#nitroWrap').style.display = (s.cars[s.activeCar].nitro || 0) > 0 ? '' : 'none';
+  const ac = s.cars[s.activeCar];
+  if (game.loaner) {
+    const left = Math.max(0, Math.ceil((ac.repairUntil - Date.now()) / 1000));
+    $('#hudCar').textContent = `${LOANER.name} · ${CARS[s.activeCar].name} ready in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  } else $('#hudCar').textContent = CARS[s.activeCar].name;
+  $('#nitroWrap').style.display = !game.loaner && (ac.nitro || 0) > 0 ? '' : 'none';
+  const cond = game.loaner ? 100 : Math.round(100 - (ac.damage || 0));
+  $('#condBar').style.width = cond + '%';
+  $('#condBar').style.background = cond > 60 ? '#22c55e' : cond > 25 ? '#f59e0b' : '#ef4444';
+  $('#condTxt').textContent = cond <= 0 ? 'BROKEN DOWN' : `Condition ${cond}%`;
 }
 const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -215,6 +232,8 @@ function openMenu() {
       <button class="btn ghost" data-m="help">How to play</button>
       <button class="btn ghost" data-m="stats">Grown-up stats</button>
       <button class="btn ghost" data-m="home">Drive me home</button>
+      <button class="btn ghost" data-m="tow">🛻 Call a tow truck to the repair shop (${REPAIR.tow} coins)</button>
+      ${CREDITS.length ? '<button class="btn ghost" data-m="credits">Car model credits</button>' : ''}
       <button class="btn ghost" data-m="switch">Switch player</button>
     </div>`);
   card.querySelectorAll('[data-m]').forEach((b) => b.onclick = async () => {
@@ -223,8 +242,80 @@ function openMenu() {
     if (m === 'help') UI.openHelp();
     if (m === 'stats') UI.openStats(game);
     if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, Math.PI); }
+    if (m === 'tow') {
+      if (game.save.coins < REPAIR.tow) { UI.toast('Not enough coins for a tow. Earn some at a math station!'); return; }
+      game.spend(REPAIR.tow); UI.closeModal();
+      const d = STATIONS.find((x) => x.id === 'dealer'); car.place(d.pad.x, d.pad.z, Math.PI);
+      UI.toast('🛻 Towed to the Car Dealership. Press E and open the Repair Shop.');
+    }
+    if (m === 'credits') UI.openCredits(CREDITS);
     if (m === 'switch') { UI.closeModal(); await doSave(); game.playing = false; game.profile = null; boot(); }
   });
+}
+
+// ---------- Damage, smoke and repairs ----------
+let lastCrashToast = 0, lastRepairCheck = 0;
+function onCrash(hit) {
+  const c = game.save.cars[game.save.activeCar];
+  const before = c.damage || 0;
+  c.damage = Math.min(100, before + hit);
+  car.damage = c.damage;
+  sfx('crash');
+  const now = performance.now();
+  if (c.damage >= 100 && before < 100) {
+    UI.toast('💥 Your car broke down! Limp to the 🚗 Dealership repair shop, or call a tow from the Menu.', 'bad');
+  } else if (hit > 4 && now - lastCrashToast > 2500) {
+    lastCrashToast = now;
+    UI.toast(`💥 Crash! Condition ${Math.round(100 - c.damage)}%`);
+  }
+  updateHud(); game.persist();
+}
+function checkRepairs() {
+  const now = Date.now();
+  for (const [k, c] of Object.entries(game.save.cars)) {
+    if (c.repairUntil && c.repairUntil <= now) {
+      c.repairUntil = null; c.damage = 0;
+      UI.toast(`🔧 Your ${CARS[k].name} is fixed and good as new!`, 'gold');
+      if (k === game.save.activeCar) game.refreshCar(true);
+      game.persist();
+    }
+  }
+  if (game.loaner) updateHud();
+}
+const smokeTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 4, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const smoke = Array.from({ length: 28 }, () => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, color: '#888888' }));
+  sp.visible = false; scene.add(sp); return { sp, life: 0 };
+});
+let smokeAcc = 0;
+function updateSmoke(dt, now) {
+  const dmg = car.damage || 0;
+  smokeAcc += dt;
+  if (dmg > 35 && smokeAcc > (dmg >= 100 ? 0.05 : 0.14)) {
+    smokeAcc = 0;
+    const p = smoke.find((q) => q.life <= 0);
+    if (p) {
+      const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+      p.life = 1.6; p.sp.visible = true;
+      p.sp.position.set(car.x + fx * 1.6 + (Math.random() - 0.5) * 0.6, (car.key === 'monster' ? 3.2 : 1.4), car.z + fz * 1.6);
+      p.sp.material.color.set(dmg > 75 ? '#333333' : '#9a9a9a');
+      p.sp.scale.setScalar(1);
+    }
+  }
+  for (const p of smoke) {
+    if (p.life <= 0) continue;
+    p.life -= dt;
+    p.sp.position.y += dt * 2.2;
+    p.sp.scale.setScalar(1 + (1.6 - p.life) * 2);
+    p.sp.material.opacity = Math.max(0, p.life / 1.6) * 0.8;
+    if (p.life <= 0) p.sp.visible = false;
+  }
 }
 
 // ---------- Camera ----------
@@ -252,7 +343,11 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (game.playing && game.save) {
     readInput();
-    car.update(dt, input, colliders, world.smalls, now);
+    traffic.update(dt, car);
+    const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
+    if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
+    updateSmoke(dt, now);
+    if (now - lastRepairCheck > 1000) { lastRepairCheck = now; checkRepairs(); }
     // fallen trees pop back up
     for (const s of world.smalls) if (s.down && s.down < now) { s.down = 0; s.obj.rotation.z = 0; s.obj.position.y = s.rock ? 0.5 : 0; }
     // pickups
@@ -286,8 +381,9 @@ function frame(now) {
     $('#nitroBar').style.width = `${Math.round(car.nitroFuel * 100)}%`;
     playAcc += dt;
     if (playAcc > 10) { game.save.stats.playSeconds += Math.round(playAcc); playAcc = 0; }
+    for (const c of world.clouds) { c.position.x += dt * 2; if (c.position.x > 380) c.position.x = -380; }
     for (const b of world.beacons) b.label.position.y = (b.st.type === 'home' ? 16 : 18) + Math.sin(now / 600) * 0.4;
-    if (game.freezeCam) { const f = game.freezeCam; camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); }
+    if (game.freezeCam) { const f = game.freezeCam; if (f.lx !== undefined) { camera.position.set(f.x, f.h, f.z); camera.lookAt(f.lx, f.ly, f.lz); } else { camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); } }
     else updateCamera(dt, false);
     drawMinimap();
   } else {
@@ -308,6 +404,7 @@ async function startPlaying(profileRow) {
   game.save = game.profile.data || newSave();
   $('#start').classList.remove('open');
   $('#hud').classList.add('on');
+  checkRepairsQuiet();
   game.refreshCar();
   rebuildHome();
   car.place(home.pad.x, home.pad.z, Math.PI);
@@ -316,6 +413,10 @@ async function startPlaying(profileRow) {
   game.playing = true;
   if (!game.save.stats.questions) setTimeout(() => UI.openHelp(), 400);
   UI.toast(`Welcome, ${escapeHtml(game.profile.name)}! Drive to the 🏦 Math Bank to earn coins.`);
+}
+
+function checkRepairsQuiet() {
+  for (const c of Object.values(game.save.cars)) if (c.repairUntil && c.repairUntil <= Date.now()) { c.repairUntil = null; c.damage = 0; }
 }
 
 async function showProfiles() {
@@ -359,7 +460,11 @@ if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
     save: () => game.save,
     problem: () => game.currentProblem,
     tune: () => car.tune,
-    view(x, z, h) { game.freezeCam = { x, z, h }; },
+    crash: (v) => onCrash(v),
+    carObj: () => car,
+    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }),
+    fps: () => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }),
+    view(x, z, h, lx, ly, lz) { game.freezeCam = { x, z, h, lx, ly, lz }; },
     unview() { game.freezeCam = null; },
     refresh(carToo) { if (carToo) game.refreshCar(true); game.refreshHouse(); },
     car: () => ({ x: car.x, z: car.z, speed: car.speed }),

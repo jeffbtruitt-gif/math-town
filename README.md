@@ -13,6 +13,7 @@ A 3D browser game where kids solve equations to earn coins, then buy and upgrade
   - **Car Dealership**: 5 cars, plus engine, tires, nitro and paint upgrades.
   - **Home**: upgrade from a tent to a mansion; add-ons and garage stalls.
 - Grab gold coins on the roads. The minimap is in the bottom-right corner.
+- **Crashes damage your car.** A damaged car gets slower and smokes, and at 0% condition it breaks down and can only crawl. Fix it in the dealership's **Repair Shop**: it costs coins and takes real time (up to 2 minutes), and you drive a loaner meanwhile. If you're stuck, Menu → **Call a tow truck**.
 
 ## Math
 
@@ -28,7 +29,6 @@ Equations follow the Hands-On Equations progression. A pawn is x and a number cu
 | 6 | Parentheses | 2(3x + 1) = x + 22 |
 
 - Every problem is generated fresh, and every answer is a whole number.
-- After a correct answer, the **Check it** step (plug x back in) pays bonus coins.
 - The next level unlocks after 8 of the last 10 are right.
 - Bigger cars, upgrades and houses need higher equation levels.
 - Grown-up stats (Home → Grown-up stats) show accuracy by skill.
@@ -49,5 +49,7 @@ No build step. Three.js loads from a CDN, and the site is served by GitHub Pages
 - `js/math/scale.js`: the interactive Equation Scale
 - `js/world.js`, `js/car.js`, `js/house.js`: town, driving physics, houses
 - `js/ui.js`: stations, dealership, home, stats
-- `js/data.js`: prices, unlock levels and payouts (tune these after playtesting)
+- `js/data.js`: prices, unlock levels, payouts and repair costs (tune these after playtesting)
+- `js/traffic.js`: cars driving around town
+- `js/models.js` + `models/cars/`: optional real 3D car models (for example from Sketchfab). See `models/cars/README.md`.
 - `docs/PLAN.md`: the game plan
