@@ -223,7 +223,7 @@ export async function loadPlants(scene, spots, base = 'models/plants/') {
   CREDITS.push({ car: 'plants', title: 'Fern 02 and Coast Sand 01 texture', author: 'Poly Haven', url: 'https://polyhaven.com', license: 'CC0' });
   // split the spots between the plant kinds
   const per = loaded.map(() => []);
-  spots.filter((_, i) => i % Math.max(2, Math.ceil(spots.length / 110)) === 0).forEach((s, i) => per[i % loaded.length].push(s)); // at most ~110 ferns: each is ~6k triangles
+  spots.filter((_, i) => i % Math.max(2, Math.ceil(spots.length / 45)) === 0).forEach((s, i) => per[i % loaded.length].push(s)); // at most ~45 ferns: each is ~6k triangles
   const dummy = new THREE.Object3D();
   loaded.forEach((P, k) => {
     const list = per[k];

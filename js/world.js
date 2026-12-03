@@ -1124,9 +1124,9 @@ export function buildWorld(scene, renderer) {
           const a = rng() * Math.PI * 2, r = rng() * 2.6, c = fl[Math.floor(rng() * fl.length)];
           if (!real) B.add(new THREE.IcosahedronGeometry(0.35, 0), 'fl' + c, flower(c), { x: cx + fx + Math.cos(a) * r, y: 0.7, z: cz + fz + Math.sin(a) * r });
         }
-        if (real) for (let k = 0; k < 7; k++) { // real flowering plants (Poly Haven gazania)
-          const a = (k / 6) * Math.PI * 2 + prng() * 0.5, r = k === 6 ? 0 : 1.7;
-          prop('flowers', cx + fx + Math.cos(a) * r, 0.52, cz + fz + Math.sin(a) * r, prng() * 6.28, 1.7);
+        if (real) for (let k = 0; k < 3; k++) { // real flowering plants (Poly Haven gazania; each patch is heavy, so a few big ones)
+          const a = (k / 3) * Math.PI * 2 + prng() * 0.5, r = 1.2;
+          prop('flowers', cx + fx + Math.cos(a) * r, 0.52, cz + fz + Math.sin(a) * r, prng() * 6.28, 2.3);
         }
       }
       for (const [ox, oz] of [[-6, 9], [6, -9], [9, 6], [-9, -6], [-18, 5], [18, -5], [5, 18], [-5, -18], [-17, -17], [17, 17]]) plantSpots.push([cx + ox, cz + oz, 0.12]);
@@ -1276,7 +1276,7 @@ export function buildWorld(scene, renderer) {
         else if (frng() < 0.5) forestGrass.push([x, z, y + 0.02, 1.0 + frng() * 0.7]);
         else if (frng() < 0.35) prop('dande' + (2 + Math.floor(frng() * 3)), x, y, z, frng() * 6.28, 1.4);
         else if (frng() < 0.45 && rocks.length) prop(rocks[Math.floor(frng() * rocks.length)], x, y - 0.1, z, frng() * 6.28, 0.15 + frng() * 0.25);
-        else if (frng() < 0.3) prop('flowers', x, y, z, frng() * 6.28, 0.8);
+        else if (frng() < 0.08) prop('flowers', x, y, z, frng() * 6.28, 0.8);
       }
     }
     // the clearing at the end of the trail: picnic tables, a fire pit and a sign
