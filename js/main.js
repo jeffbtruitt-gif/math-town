@@ -23,7 +23,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 12'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 15'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -128,6 +128,7 @@ $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1>
 $('#start').classList.add('open');
 await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit(), loadStreetProps()]);
 const world = buildWorld(scene, renderer);
+world.geysers.onBurst = () => { sfx('splash'); UI.toast('💦 Whoosh! You popped a fire hydrant!'); };
 loadPlants(scene, world.plantSpots); // loads in the background
 const traffic = new Traffic(scene);
 applyQuality();
@@ -207,6 +208,8 @@ function rebuildHome() {
 }
 let homeDoor = null;
 function updateHomeDoor(dt) {
+  const fl = houseGroup && houseGroup.userData.flames;
+  if (fl) { const t = performance.now() / 1000; fl.children.forEach((f, i) => { if (f.geometry.type === 'ConeGeometry') { f.scale.set(1 + 0.12 * Math.sin(t * 13 + i), 1 + 0.25 * Math.sin(t * 9 + i * 2), 1 + 0.12 * Math.cos(t * 11 + i)); } }); }
   if (!homeDoor) return;
   const near = Math.hypot(car.x - homeDoor.x, car.z - homeDoor.z) < 16;
   homeDoor.open += ((near ? 1 : 0) - homeDoor.open) * Math.min(1, dt * 2.5);
@@ -250,6 +253,7 @@ function sfx(name) {
   if (muted) return;
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (name === 'splash') return splash();
     const notes = { coin: [988, 1319], win: [523, 659, 784], lose: [330, 262], buy: [659, 784, 988, 1319], crash: [110, 80] }[name] || [440];
     notes.forEach((f, i) => {
       const o = audio.createOscillator(), g = audio.createGain();
@@ -260,6 +264,17 @@ function sfx(name) {
       o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.16);
     });
   } catch (e) { /* audio not available */ }
+}
+
+// A whoosh of water: filtered noise that fades out.
+function splash() {
+  const len = 1.6, buf = audio.createBuffer(1, audio.sampleRate * len, audio.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  const src = audio.createBufferSource(); src.buffer = buf;
+  const f = audio.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 0.7;
+  const g = audio.createGain(); const t = audio.currentTime;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(f).connect(g).connect(audio.destination); src.start(t);
 }
 
 function toggleMute(force) {
@@ -347,6 +362,7 @@ function drawMinimap() {
 
 // ---------- Stations ----------
 let nearStation = null;
+$('#prompt').addEventListener('click', () => enterStation());
 function enterStation() {
   if (!nearStation || UI.modalOpen()) return;
   car.vx = car.vz = 0;
@@ -384,7 +400,7 @@ function openMenu() {
       UI.toast(quality === 'high' ? '🖥️ High: best look, needs a strong computer' : quality === 'low' ? '🖥️ Low: fastest' : '🖥️ Medium: balanced');
     }
     if (m === 'stats') UI.openStats(game);
-    if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, Math.PI); }
+    if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, 0); } // facing the street
     if (m === 'tow') {
       if (game.save.coins < REPAIR.tow) { UI.toast('Not enough coins for a tow. Earn some at a math station!'); return; }
       game.spend(REPAIR.tow); UI.closeModal();
@@ -514,12 +530,12 @@ function frame(now) {
     nearStation = null;
     for (const s of STATIONS) {
       const d = Math.hypot(car.x - s.pad.x, car.z - s.pad.z);
-      if (s.glow) s.glow.material.opacity = 0.18 + 0.12 * Math.sin(now / 250);
       if (d < s.pad.r) nearStation = s;
+      if (s.portal) s.portal.userData.update(now, d < s.pad.r, dt);
     }
     const prompt = $('#prompt');
     if (nearStation && !UI.modalOpen()) {
-      prompt.innerHTML = `${nearStation.icon} <b>${nearStation.name}</b>: press <kbd>E</kbd> to go in`;
+      prompt.innerHTML = `${nearStation.icon} <b>${nearStation.name}</b>: press <kbd>E</kbd> or tap here to go in`;
       prompt.classList.add('show');
     } else prompt.classList.remove('show');
     // speed + nitro
@@ -532,6 +548,8 @@ function frame(now) {
     world.grassTime.value = now / 1000;
     world.foliage.update(dt, camera, now);
     world.updateDowntown(camera, now / 1000);
+    world.geysers.update(dt);
+    world.knock.update(dt);
     world.water.material.map.offset.x += dt * 0.02;
     world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
     for (const b of world.beacons) b.label.position.y = (b.st.type === 'home' ? 16 : 18) + Math.sin(now / 600) * 0.4;
@@ -542,6 +560,8 @@ function frame(now) {
     engineSound.update(0, false, {}, false);
     world.foliage.update(dt, camera, now);
     world.updateDowntown(camera, now / 1000);
+    world.geysers.update(dt);
+    world.knock.update(dt);
     // idle orbit behind the start screen
     const t = now / 9000;
     camera.position.set(Math.sin(t) * 120, 60, Math.cos(t) * 120);
@@ -562,7 +582,7 @@ async function startPlaying(profileRow) {
   checkRepairsQuiet();
   game.refreshCar();
   rebuildHome();
-  car.place(home.pad.x, home.pad.z, Math.PI);
+  car.place(home.pad.x, home.pad.z, 0); // start facing the street, not the house
   updateCamera(0, true);
   updateHud();
   game.playing = true;
@@ -611,6 +631,7 @@ boot();
 // Test hooks for local automated checks only.
 if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
   window.__test = {
+    world: () => world,
     goto(id) { const s = STATIONS.find((x) => x.id === id); car.place(s.pad.x, s.pad.z, 0); },
     save: () => game.save,
     problem: () => game.currentProblem,

@@ -16,6 +16,9 @@ const LIST = {
   trashbag: { id: 'trashbag' },
   bench: { id: 'painted_wooden_sofa' },
   flowers: { id: 'flower_gazania' },
+  firepit: { id: 'stone_fire_pit' },
+  stool: { id: 'folding_wooden_stool' },
+  lantern: { id: 'wooden_lantern_01' },
 };
 
 export const PROPS = {}; // key -> group sitting on the ground, centered at the origin

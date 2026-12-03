@@ -4,6 +4,7 @@ import { HOUSES } from './data.js';
 import { buildCarMesh } from './car.js';
 import { cloneHouse } from './models.js';
 import { pbrMat } from './textures.js';
+import { PROPS } from './streetprops.js';
 
 const lam = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...e });
 const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; return b; };
@@ -42,6 +43,71 @@ function addAddons(g, addons, roofM, mansion) {
   }
 }
 
+// Canvas for the tent: nylon with stitched seams.
+function tentTexture(base, seam) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = base; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; x.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  x.strokeStyle = seam; x.lineWidth = 3; x.setLineDash([6, 4]);
+  for (const v of [64, 128, 192]) { x.beginPath(); x.moveTo(v, 0); x.lineTo(v, 256); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+// A ridge tent with a rain fly, open door flaps, guy ropes, and a little campsite in front.
+function buildTent(g) {
+  const W = 3.4, H = 2.3, L = 4.4;
+  const body = new THREE.MeshStandardMaterial({ map: tentTexture('#e8763c', 'rgba(120,40,10,0.6)'), roughness: 0.85, side: THREE.DoubleSide });
+  const fly = new THREE.MeshStandardMaterial({ map: tentTexture('#3d6b4f', 'rgba(10,30,15,0.6)'), roughness: 0.8, side: THREE.DoubleSide });
+  const shape = new THREE.Shape(); shape.moveTo(-W / 2, 0); shape.lineTo(W / 2, 0); shape.lineTo(0, H); shape.closePath();
+  const prism = new THREE.ExtrudeGeometry(shape, { depth: L, bevelEnabled: false }); prism.translate(0, 0, -L / 2);
+  const tent = new THREE.Mesh(prism, body); tent.castShadow = true; tent.receiveShadow = true; g.add(tent);
+  // the dark doorway on the front
+  const door = new THREE.Shape(); door.moveTo(-0.85, 0); door.lineTo(0.85, 0); door.lineTo(0, 1.7); door.closePath();
+  const dm = new THREE.Mesh(new THREE.ShapeGeometry(door), new THREE.MeshStandardMaterial({ color: '#2a1a12', roughness: 1 }));
+  dm.position.z = L / 2 + 0.01; g.add(dm);
+  // door flaps tied back
+  for (const s of [-1, 1]) {
+    const f = new THREE.Shape(); f.moveTo(0, 0); f.lineTo(s * 0.85, 0); f.lineTo(0, 1.7); f.closePath();
+    const fm = new THREE.Mesh(new THREE.ShapeGeometry(f), body); fm.position.set(s * 0.85, 0, L / 2 + 0.02); fm.rotation.y = s * 1.1; g.add(fm);
+  }
+  // rain fly over the ridge, a bit longer than the tent
+  const slope = Math.hypot(W / 2 + 0.35, H + 0.12);
+  const ang = Math.atan2(H + 0.12, W / 2 + 0.35);
+  for (const s of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(slope, 0.04, L + 0.9), fly);
+    p.position.set(s * (W / 2 + 0.35) / 2, (H + 0.12) / 2 - 0.05, 0); p.rotation.z = -s * ang; p.castShadow = true; g.add(p);
+  }
+  // poles at each end and guy ropes to stakes
+  const metal = lam('#9aa0a6', { metalness: 0.6, roughness: 0.4 }), rope = lam('#e8e2c8');
+  for (const z of [-L / 2 - 0.42, L / 2 + 0.42]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, H + 0.35, 6), metal); pole.position.set(0, (H + 0.35) / 2, z); g.add(pole);
+    const top = new THREE.Vector3(0, H + 0.3, z), stake = new THREE.Vector3(0, 0.05, z + Math.sign(z) * 1.6);
+    const len = top.distanceTo(stake), mid = top.clone().add(stake).multiplyScalar(0.5);
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, len, 4), rope); r.position.copy(mid);
+    r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stake.clone().sub(top).normalize()); g.add(r);
+  }
+  for (const s of [-1, 1]) for (const z of [-L / 3, L / 3]) {
+    const top = new THREE.Vector3(s * (W / 2 + 0.3), 0.15, z), stake = new THREE.Vector3(s * (W / 2 + 1.1), 0.05, z);
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, top.distanceTo(stake), 4), rope);
+    r.position.copy(top.clone().add(stake).multiplyScalar(0.5)); r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stake.clone().sub(top).normalize()); g.add(r);
+  }
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 0.04, L + 0.4), lam('#4a4f57')); sheet.position.y = 0.02; g.add(sheet);
+  // the campsite: fire pit with flames, folding stools and a lantern (Poly Haven), or simple stand-ins
+  const fx = 0.5, fz = L / 2 + 3.2;
+  if (PROPS.firepit) { const p = PROPS.firepit.clone(); p.position.set(fx, 0, fz); g.add(p); }
+  const flame = new THREE.Group(); flame.name = 'flames';
+  for (const [r, h, c] of [[0.35, 1.0, '#ff7a1a'], [0.22, 1.35, '#ffb020'], [0.12, 0.9, '#fff1a8']]) {
+    const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.6, transparent: true, opacity: 0.85, depthWrite: false }));
+    f.position.y = 0.25 + h / 2; flame.add(f);
+  }
+  for (let i = 0; i < 3; i++) { const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.8, 6), lam('#5b3a24')); log.rotation.set(Math.PI / 2 - 0.5, i * 2.1, 0); log.position.y = 0.3; flame.add(log); }
+  flame.position.set(fx, 0, fz); g.add(flame);
+  if (PROPS.stool) for (const [ox, oz, ry] of [[-1.5, 0.4, 0.9], [1.7, 0.9, -1.1]]) { const s = PROPS.stool.clone(); s.position.set(fx + ox, 0, fz + oz); s.rotation.y = ry; g.add(s); }
+  if (PROPS.lantern) { const l = PROPS.lantern.clone(); l.position.set(W / 2 + 0.3, 0, L / 2 + 0.6); g.add(l); }
+  g.userData.flames = flame;
+}
+
 export function buildHouse(tier, color, addons) {
   const g = new THREE.Group();
   const wall = pbrMat('weathered_plank_siding', 3, 1.5, { color: new THREE.Color(color).multiplyScalar(1.9) });
@@ -50,10 +116,7 @@ export function buildHouse(tier, color, addons) {
   const key = HOUSES[tier].key;
   let footprint = { w: 6, d: 6 };
   if (key === 'tent') {
-    const tent = new THREE.Mesh(new THREE.ConeGeometry(3.4, 3.6, 4), lam('#ef8354', { flatShading: true }));
-    tent.rotation.y = Math.PI / 4; tent.position.y = 1.8; tent.castShadow = true; g.add(tent);
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 6), lam('#ff9800', { emissive: '#ff5722' }));
-    fire.position.set(4, 0.5, 2.5); g.add(fire);
+    buildTent(g);
     footprint = { w: 6, d: 6 };
   } else if (key === 'cabin') {
     g.add(box(8, 3.4, 6, lam('#a1673f'), 0, 1.7, 0));

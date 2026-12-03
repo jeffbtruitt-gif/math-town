@@ -387,10 +387,11 @@ export class Car {
       const dx = this.x - s.x, dz = this.z - s.z;
       const rr = r + s.r;
       if (dx * dx + dz * dz < rr * rr) {
-        if (this.tune.crusher && this.speed > 4) {
+        if ((this.tune.crusher && this.speed > 4) || (s.breakable && Math.abs(this.speed) > 2)) {
           s.down = now + 20000; // knocked over; pops back up in 20 s
-          if (s.knock) s.knock(dx > 0 ? -1 : 1);
+          if (s.knock) s.knock(dx > 0 ? -1 : 1, this.vx || -dx, this.vz || -dz);
           else { s.obj.rotation.z = Math.PI / 2.2 * (dx > 0 ? -1 : 1); s.obj.position.y = s.rock ? 0.2 : 0.4; }
+          if (s.breakable && !this.tune.crusher) { this.vx *= 0.85; this.vz *= 0.85; } // bump, slow a little, keep going
           continue;
         }
         const d = Math.hypot(dx, dz) || 0.001;

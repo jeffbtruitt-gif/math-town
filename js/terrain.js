@@ -104,7 +104,7 @@ for (const r of HROADS) {
     S[i].y = sum / c;
   }
   // where the road meets the downtown grid it must be at street level
-  if (!r.closed && S[0].x > GRID_WEST - 1) for (let i = 0; i < N; i++) S[i].y *= smooth(0, 14, S[i].d);
+  if (!r.closed && S[0].x > GRID_WEST - 1) for (let i = 0; i < N; i++) S[i].y *= smooth(GRID_WEST - 3, GRID_WEST - 30, S[i].x);
   r.length = dist;
 }
 
@@ -165,7 +165,7 @@ for (let x = -20; x <= 20; x += 5) for (let z = -18; z <= 30; z += 6) flat(HOME_
 
 export function terrainY(x, z) {
   const base = baseY(x, z);
-  if (x > GRID_WEST + 4) return base;
+  if (x > GRID_WEST) return base;
   const list = cellOf(FLAT, x, z); if (!list) return base;
   let num = 0, den = 0, wmax = 0;
   for (const f of list) {
@@ -175,7 +175,8 @@ export function terrainY(x, z) {
     num += w * f.y; den += w; if (w > wmax) wmax = w;
   }
   if (!den) return base;
-  return base + (num / den - base) * wmax;
+  const y = base + (num / den - base) * wmax;
+  return y + (base - y) * smooth(GRID_WEST - 12, GRID_WEST - 4, x); // meet the grid streets exactly
 }
 
 // Ground height where cars drive.

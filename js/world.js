@@ -8,9 +8,12 @@ import { Downtown, kitReady } from './buildings.js';
 import { NearInstances } from './props.js';
 import { npcKeys } from './models.js';
 import { PROPS } from './streetprops.js';
+import { Geysers } from './geyser.js';
+import { Knockables } from './knockables.js';
+import { makePortal } from './portal.js';
 
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS } from './terrain.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -272,6 +275,31 @@ function signMesh(text, bg, fg, width) {
   ctx.fillText(text, 256, 52);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(width, width * 96 / 512), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+}
+
+// A billboard face: a joke on top and its punchline underneath, shrunk to fit.
+function jokeTexture(q, a, i) {
+  const W = 1024, H = 450, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const themes = [['#1d3557', '#ffd23f', '#ffffff'], ['#6a1b9a', '#ffe082', '#ffffff'], ['#00695c', '#fff176', '#ffffff'], ['#c62828', '#ffffff', '#ffe0b2']];
+  const [bg, top, bottom] = themes[i % themes.length];
+  x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  x.strokeStyle = 'rgba(255,255,255,0.25)'; x.lineWidth = 6;
+  // a few chalk-style math doodles in the corners
+  x.font = 'bold 60px system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,0.12)';
+  x.fillText('π', 30, 80); x.fillText('÷', W - 80, 80); x.fillText('√', 40, H - 30); x.fillText('∞', W - 100, H - 30);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  const fit = (text, size, maxW, weight) => { let s = size; do { x.font = `${weight} ${s}px system-ui, sans-serif`; s -= 2; } while (x.measureText(text).width > maxW && s > 20); };
+  const wrap = (text, maxW) => { const words = text.split(' '); const lines = ['']; for (const w of words) { const t = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (x.measureText(t).width > maxW && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = t; } return lines; };
+  x.font = 'bold 64px system-ui, sans-serif';
+  let lines = wrap(q, W - 120);
+  if (lines.length > 2) { x.font = 'bold 52px system-ui, sans-serif'; lines = wrap(q, W - 120); }
+  x.fillStyle = top;
+  lines.forEach((l, k) => x.fillText(l, W / 2, 95 + k * 72 - (lines.length - 1) * 20));
+  fit(a, 84, W - 100, '900');
+  x.fillStyle = bottom; x.fillText(a, W / 2, H - 105);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
 }
 
 function makeTree(rng) {
@@ -592,7 +620,8 @@ function makeStationBuilding(scene, B, st) {
     const glass = new THREE.Mesh(new THREE.BoxGeometry(w - 2, h - 2.5, 0.3), new THREE.MeshStandardMaterial({ color: '#7fb3d5', transparent: true, opacity: 0.6, roughness: 0.05, metalness: 0.5 }));
     glass.position.set(0, (h - 2.5) / 2 + 0.3, d / 2 + 0.1); g.add(glass);
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 1.6, d + 0.4), mat(st.color));
-    stripe.position.y = h - 0.8; g.add(stripe);
+    stripe.position.y = h - 0.86; g.add(stripe); // top sits just below the roof so the two don't flicker
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.35, d + 0.6), mat('#cfd8dc')); cap.position.y = h + 0.12; cap.castShadow = true; g.add(cap);
     const sign = signMesh('CAR DEALERSHIP', st.color, '#ffffff', 16); sign.position.set(0, h - 0.8, d / 2 + 0.22); g.add(sign);
     const show = buildCarMesh('supercar'); show.group.position.set(-4, 0, 3); show.group.rotation.y = 0.6; g.add(show.group);
     const show2 = buildCarMesh('muscle'); show2.group.position.set(4.5, 0, 3); show2.group.rotation.y = -0.6; g.add(show2.group);
@@ -681,7 +710,53 @@ export function buildWorld(scene, renderer) {
   const rng = seeded(20261202);
   const B = new Batcher();
   const colliders = [];
+  const sig = {
+    zR: mat('#5a1010'), zY: mat('#5a4a10'), zG: mat('#0f4a1a'),
+    xR: mat('#5a1010'), xY: mat('#5a4a10'), xG: mat('#0f4a1a'),
+  };
+  const sigM = (k) => () => sig[k];
   const smalls = [];
+  const geysers = new Geysers(scene);
+  // Street lamps and traffic lights can be knocked over (they stand back up after a while).
+  const knock = new Knockables(scene);
+  {
+    const poleM = M.pole(), lampM = M.lamp(), boxM = mat('#222222');
+    const at = (g, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) => { g.scale(sx, sy, sz); if (rx) g.rotateX(rx); return g.translate(x, y, z); };
+    const arm = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 6.7, 0), new THREE.Vector3(0.2, 7.6, 0), new THREE.Vector3(2.0, 7.35, 0));
+    knock.kind('lamp', [
+      { geo: at(new THREE.CylinderGeometry(0.3, 0.36, 0.7, 14), 0, 0.47, 0), mat: poleM },
+      { geo: at(new THREE.CylinderGeometry(0.1, 0.19, 6.6, 12), 0, 3.6, 0), mat: poleM },
+      { geo: new THREE.TubeGeometry(arm, 12, 0.075, 8, false), mat: poleM },
+      { geo: at(new THREE.SphereGeometry(0.5, 16, 10), 2.35, 7.33, 0, 1.5, 0.32, 0.75), mat: poleM },
+      { geo: at(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), 2.35, 7.2, 0, 1.45, 1, 0.8), mat: lampM },
+    ]);
+    const L = ROAD_HALF + 2.6 - 2.5, parts = [
+      { geo: at(new THREE.CylinderGeometry(0.18, 0.22, 6.4, 8), 0, 3.2, 0), mat: poleM },
+      { geo: at(new THREE.BoxGeometry(L, 0.2, 0.2), -L / 2, 6.2, 0), mat: poleM },
+      { geo: at(new THREE.BoxGeometry(0.9, 2.4, 0.6), -L, 5.0, 0), mat: boxM },
+      { geo: at(new THREE.BoxGeometry(0.2, 0.2, L), 0, 6.2, -L / 2), mat: poleM },
+      { geo: at(new THREE.BoxGeometry(0.6, 2.4, 0.9), 0, 5.0, -L), mat: boxM },
+    ];
+    for (const [k, y] of [['R', 5.75], ['Y', 5.0], ['G', 4.25]]) {
+      parts.push({ geo: at(new THREE.SphereGeometry(0.26, 10, 8), -L, y, 0.33), mat: sig['z' + k] });
+      parts.push({ geo: at(new THREE.SphereGeometry(0.26, 10, 8), 0.33, y, -L), mat: sig['x' + k] });
+    }
+    knock.kind('signal', parts);
+  }
+  const addLamp = (x, y, z, dx, dz) => smalls.push(knock.add('lamp', x, y, z, Math.atan2(-dz, dx), 0.35));
+  const hydrantGeo = (() => {
+    const prof = [[0, 0], [0.3, 0], [0.3, 0.08], [0.22, 0.12], [0.2, 0.7], [0.26, 0.72], [0.26, 0.8], [0.2, 0.82], [0.2, 0.9], [0.12, 1.02], [0.05, 1.06], [0.06, 1.14], [0, 1.15]].map(([r, y]) => new THREE.Vector2(r, y));
+    const parts = [new THREE.LatheGeometry(prof, 16), new THREE.CylinderGeometry(0.08, 0.08, 0.6, 10).rotateZ(Math.PI / 2).translate(0, 0.5, 0), new THREE.CylinderGeometry(0.11, 0.11, 0.18, 10).rotateX(Math.PI / 2).translate(0, 0.5, 0.25)];
+    return mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; return g; }), false);
+  })();
+  const hydrantMat = M.hydrant();
+  const addHydrant = (hx, hz) => {
+    const h = new THREE.Mesh(hydrantGeo, hydrantMat);
+    h.position.set(hx, 0.12, hz); h.castShadow = true; scene.add(h);
+    smalls.push({ x: hx, z: hz, r: 0.45, obj: h, down: 0, baseY: 0.12, breakable: true,
+      knock: (sign) => { h.rotation.z = sign * 1.45; h.position.y = 0.25; geysers.start(hx, 0.12, hz); },
+      restore: () => { h.rotation.z = 0; h.position.y = 0.12; } });
+  };
   const boats = [];
   const wires = [];
   const plantSpots = []; // [x, z, y] where tropical undergrowth goes
@@ -793,26 +868,8 @@ export function buildWorld(scene, renderer) {
 
   // Traffic lights: two poles per intersection, each with a signal for each direction.
   // The six light materials are shared, so changing them switches every signal in town at once.
-  const sig = {
-    zR: mat('#5a1010'), zY: mat('#5a4a10'), zG: mat('#0f4a1a'),
-    xR: mat('#5a1010'), xY: mat('#5a4a10'), xG: mat('#0f4a1a'),
-  };
-  const sigM = (k) => () => sig[k];
   for (const ix of GX) for (const iz of GZ) {
-    for (const s of [1, -1]) {
-      const px = ix + s * (ROAD_HALF + 2.6), pz = iz + s * (ROAD_HALF + 2.6);
-      B.add(new THREE.CylinderGeometry(0.18, 0.22, 6.4, 8), 'pole', M.pole, { x: px, y: 3.2, z: pz });
-      // arm over the north-south road (x = ix) with a head facing traffic coming toward this corner
-      B.box(ROAD_HALF + 2.6 - 2.5, 0.2, 0.2, 'pole', M.pole, { x: px - s * (ROAD_HALF + 2.6 - 2.5) / 2, y: 6.2, z: pz });
-      const hx = ix + s * 2.5;
-      B.box(0.9, 2.4, 0.6, 'sigbox', () => mat('#222222'), { x: hx, y: 5.0, z: pz });
-      for (const [k, y] of [['zR', 5.75], ['zY', 5.0], ['zG', 4.25]]) B.add(new THREE.SphereGeometry(0.26, 10, 8), k, sigM(k), { x: hx, y, z: pz + s * 0.33 });
-      // arm over the east-west road (z = iz)
-      B.box(0.2, 0.2, ROAD_HALF + 2.6 - 2.5, 'pole', M.pole, { x: px, y: 6.2, z: pz - s * (ROAD_HALF + 2.6 - 2.5) / 2 });
-      const hz = iz + s * 2.5;
-      B.box(0.6, 2.4, 0.9, 'sigbox', () => mat('#222222'), { x: px, y: 5.0, z: hz });
-      for (const [k, y] of [['xR', 5.75], ['xY', 5.0], ['xG', 4.25]]) B.add(new THREE.SphereGeometry(0.26, 10, 8), k, sigM(k), { x: px + s * 0.33, y, z: hz });
-    }
+    for (const s of [1, -1]) smalls.push(knock.add('signal', ix + s * (ROAD_HALF + 2.6), 0, iz + s * (ROAD_HALF + 2.6), s > 0 ? 0 : Math.PI, 0.3));
   }
   const signals = {
     set(t) {
@@ -865,15 +922,30 @@ export function buildWorld(scene, renderer) {
     }
   }
 
-  // Billboards with math tips
-  for (const [bx, bz, ry, text] of [[-75, -78, 0, '7 × 8 = 56'], [105, -42, Math.PI, 'Balance both sides!'], [GRID_WEST - 8, 60, Math.PI / 2, 'Check: plug x back in'], [150 + 14, -20, -Math.PI / 2, 'Math Bank pays the most!']]) {
+  // Billboards with math jokes (question on top, punchline below)
+  const JOKES = [
+    ['Why was 6 afraid of 7?', 'Because 7 8 9!'],
+    ['Why is the obtuse angle always grumpy?', "Because it's never right!"],
+    ["What's a math teacher's favorite tree?", 'GEOMETREE!'],
+    ['Why did the student wear glasses in math?', 'To improve di-VISION!'],
+    ['Parallel lines have so much in common...', "Too bad they'll never meet!"],
+    ['Why was the math book sad?', 'It had too many problems!'],
+  ];
+  const BOARDS = [[-75, -78, 0], [105, -42, Math.PI], [GRID_WEST - 8, 60, Math.PI / 2], [150 + 14, -20, -Math.PI / 2], [-128, 8, Math.PI / 2], [-178, 70, Math.PI]];
+  BOARDS.forEach(([bx, bz, ry], i) => {
+    if (bx < GRID_WEST && LOTS.some((l) => Math.hypot(l.x - bx, l.z - bz) < 15)) return;
+    const [q, a] = JOKES[i % JOKES.length];
     const g = new THREE.Group();
-    for (const ox of [-3, 3]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7, 0.4), mat('#5d5d5d')); leg.position.set(ox, 3.5, 0); g.add(leg); }
-    const board = new THREE.Mesh(new THREE.BoxGeometry(10, 4.4, 0.4), mat('#ffffff')); board.position.y = 8.6; board.castShadow = true; g.add(board);
-    const face = signMesh(text, '#1d3557', '#ffd23f', 9.4); face.scale.y = 4 / (9.4 * 96 / 512); face.position.set(0, 8.6, 0.22); g.add(face);
-    const back = face.clone(); back.rotation.y = Math.PI; back.position.z = -0.22; g.add(back);
-    g.position.set(bx, 0, bz); g.rotation.y = ry; scene.add(g);
-  }
+    for (const ox of [-3, 3]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 9, 0.4), mat('#5d5d5d')); leg.position.set(ox, 2.5, 0); leg.castShadow = true; g.add(leg); }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(10.4, 4.8, 0.4), mat('#ffffff')); board.position.y = 8.6; board.castShadow = true; g.add(board);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), new THREE.MeshStandardMaterial({ map: jokeTexture(q, a, i), roughness: 0.6 }));
+    face.position.set(0, 8.6, 0.21); g.add(face);
+    const back = face.clone(); back.rotation.y = Math.PI; back.position.z = -0.21; g.add(back);
+    const y = bx < GRID_WEST ? terrainY(bx, bz) : 0;
+    g.position.set(bx, y, bz); g.rotation.y = ry; scene.add(g);
+    const c = Math.cos(ry), sn = Math.sin(ry);
+    for (const ox of [-3, 3]) { const px = bx + ox * c, pz = bz - ox * sn; colliders.push({ minX: px - 0.35, maxX: px + 0.35, minZ: pz - 0.35, maxZ: pz + 0.35 }); }
+  });
 
   const stationAt = (cx, cz) => STATIONS.find((s) => s.block[0] === cx && s.block[1] === cz);
   const addBox = (x, z, w, d) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
@@ -902,24 +974,12 @@ export function buildWorld(scene, renderer) {
       if (riverside(cz) && sx !== 0) continue;
       if (isStation && sz === 1) continue; // keep driveways clear
       const px = cx + sx * (inner + 1.6) + (sz ? 12 : 0), pz = cz + sz * (inner + 1.6) + (sx ? -12 : 0);
-      // tapered pole on a base, a curved arm and a cobra-head lamp
-      B.add(new THREE.CylinderGeometry(0.3, 0.36, 0.7, 14), 'pole', M.pole, { x: px, y: 0.47, z: pz });
-      B.add(new THREE.CylinderGeometry(0.1, 0.19, 6.6, 12), 'pole', M.pole, { x: px, y: 3.6, z: pz });
-      const arm = new THREE.QuadraticBezierCurve3(new THREE.Vector3(px, 6.7, pz), new THREE.Vector3(px + sx * 0.2, 7.6, pz + sz * 0.2), new THREE.Vector3(px + sx * 2.0, 7.35, pz + sz * 2.0));
-      B.add(new THREE.TubeGeometry(arm, 12, 0.075, 8, false), 'pole', M.pole, {});
-      const hx = px + sx * 2.35, hz = pz + sz * 2.35, hry = sx ? 0 : Math.PI / 2;
-      B.add(new THREE.SphereGeometry(0.5, 16, 10), 'pole', M.pole, { x: hx, y: 7.33, z: hz, sx: sx ? 1.5 : 0.75, sy: 0.32, sz: sz ? 1.5 : 0.75 });
-      B.add(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), 'lamp', M.lamp, { x: hx, y: 7.2, z: hz, sx: sx ? 1.45 : 0.8, sz: sz ? 1.45 : 0.8 });
+      addLamp(px, 0, pz, sx, sz); // tapered pole, curved arm, cobra-head lamp (knockable)
     }
     // Hydrants, trash cans
     if (!isStation && Math.abs(cx * 3 + cz * 7) % 3 === 0) {
-      // fire hydrant: base flange, barrel, side nozzles and a domed cap with a nut
-      const hx = cx - 12, hz = cz + inner + 1.4;
-      const prof = [[0, 0], [0.3, 0], [0.3, 0.08], [0.22, 0.12], [0.2, 0.7], [0.26, 0.72], [0.26, 0.8], [0.2, 0.82], [0.2, 0.9], [0.12, 1.02], [0.05, 1.06], [0.06, 1.14], [0, 1.15]].map(([r, y]) => new THREE.Vector2(r, y));
-      B.add(new THREE.LatheGeometry(prof, 16), 'hydrant', M.hydrant, { x: hx, y: 0.12, z: hz });
-      B.add(new THREE.CylinderGeometry(0.08, 0.08, 0.6, 10), 'hydrant', M.hydrant, { x: hx, y: 0.62, z: hz, rz: Math.PI / 2 });
-      B.add(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 10), 'hydrant', M.hydrant, { x: hx, y: 0.62, z: hz + 0.25, rx: Math.PI / 2 });
-      for (const t of [-0.32, 0.32]) B.add(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 6), 'metal', M.metal, { x: hx + t, y: 0.62, z: hz, rz: Math.PI / 2 });
+      // fire hydrant (runs over it and it bursts into a geyser)
+      addHydrant(cx - 12, cz + inner + 1.4);
     }
     for (const sz of [1, -1]) {
       if (isStation && sz === 1) continue;
@@ -990,11 +1050,7 @@ export function buildWorld(scene, renderer) {
       grassPlane(cx, cz, st.type === 'home' ? '#f4fff0' : '#ffffff');
       const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 26), texMat('lot', 2, 3));
       lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.14, cz + 17); lot.receiveShadow = true; scene.add(lot);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(st.pad.r - 0.8, st.pad.r, 40), mat(st.color, { side: THREE.DoubleSide }));
-      ring.rotation.x = -Math.PI / 2; ring.position.set(st.pad.x, 0.17, st.pad.z); scene.add(ring);
-      const glow = new THREE.Mesh(new THREE.CircleGeometry(st.pad.r - 0.8, 40), mat(st.color, { transparent: true, opacity: 0.25 }));
-      glow.rotation.x = -Math.PI / 2; glow.position.set(st.pad.x, 0.16, st.pad.z); scene.add(glow);
-      st.glow = glow;
+      st.portal = makePortal(st.color, st.pad.r, st.pad.x, 0, st.pad.z); scene.add(st.portal);
       if (st.type !== 'home') {
         const b = makeStationBuilding(scene, B, st);
         addBox(cx, cz - 6, b.w, b.d);
@@ -1106,7 +1162,7 @@ export function buildWorld(scene, renderer) {
   }
 
   // The Heights: winding roads, cul-de-sacs, houses and the player's home up on the west plateau
-  const heights = buildHeights({ scene, B, M, mat, texMat, normalOnly, rng: seeded(777), foliage, prop, colliders, plantSpots, placeHouse, labelSprite, beacons, STATIONS });
+  const heights = buildHeights({ addLamp, scene, B, M, mat, texMat, normalOnly, rng: seeded(777), foliage, prop, colliders, plantSpots, placeHouse, labelSprite, beacons, STATIONS });
 
   // Palms all along the beach
   const nearRiver = (x, z, m) => Math.abs(z - RIVER.z) < RIVER.bank + m && x > RIVER.west - 12;
@@ -1215,7 +1271,8 @@ export function buildWorld(scene, renderer) {
   colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
   colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: E, maxZ: E + 5 });
 
-  return { colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown };
+  knock.finish();
+  return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown };
 }
 
 // ---------- Coin pickups ----------

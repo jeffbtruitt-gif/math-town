@@ -2,7 +2,8 @@
 // the ground, with cul-de-sacs, street lamps, houses on their own levelled lots, gardens and
 // trees, and the player's home lot at the top.
 import * as THREE from 'three';
-import { HROADS, JUNCTIONS, LOTS, HROAD_HALF, BULB_R, HOME_LOT, HOME_Y, terrainY, highRoadDist, islandD, ISLAND, GRID_WEST, RIVER } from './terrain.js';
+import { makePortal } from './portal.js';
+import { smooth, HROADS, JUNCTIONS, LOTS, HROAD_HALF, BULB_R, HOME_LOT, HOME_Y, terrainY, highRoadDist, islandD, ISLAND, GRID_WEST, RIVER } from './terrain.js';
 
 const LIFT = 0.07; // road surface sits just above the levelled ground
 
@@ -15,7 +16,7 @@ function strip(samples, a, b, lift, closed, uvScale = 14) {
     const nx = -s.tz, nz = s.tx; // left of travel
     for (const [k, off] of [[0, a], [1, b]]) {
       const x = s.x + nx * off, z = s.z + nz * off;
-      P.push(x, terrainY(x, z) + lift, z);
+      P.push(x, terrainY(x, z) + (x > GRID_WEST - 14 ? lift - 0.04 * smooth(GRID_WEST - 14, GRID_WEST, x) : lift), z);
       U.push(k, s.d / uvScale);
     }
   }
@@ -38,7 +39,7 @@ function strip(samples, a, b, lift, closed, uvScale = 14) {
 const nearJunction = (x, z, r) => JUNCTIONS.some(([jx, jz]) => Math.hypot(x - jx, z - jz) < r);
 
 export function buildHeights(ctx) {
-  const { scene, B, M, mat, texMat, normalOnly, rng, foliage, prop, colliders, plantSpots, placeHouse, labelSprite, beacons, STATIONS } = ctx;
+  const { addLamp, scene, B, M, mat, texMat, normalOnly, rng, foliage, prop, colliders, plantSpots, placeHouse, labelSprite, beacons, STATIONS } = ctx;
   const grassSpots = [];
 
   // ---- Road surfaces ----
@@ -106,14 +107,7 @@ export function buildHeights(ctx) {
       if (nearJunction(s.x, s.z, 16)) continue;
       const nx = -s.tz * side, nz = s.tx * side;
       const px = s.x + nx * (HROAD_HALF + 1.6), pz = s.z + nz * (HROAD_HALF + 1.6), y = terrainY(px, pz);
-      B.add(new THREE.CylinderGeometry(0.26, 0.32, 0.6, 12), 'pole', M.pole, { x: px, y: y + 0.3, z: pz });
-      B.add(new THREE.CylinderGeometry(0.09, 0.16, 6.0, 10), 'pole', M.pole, { x: px, y: y + 3.2, z: pz });
-      const arm = new THREE.QuadraticBezierCurve3(new THREE.Vector3(px, y + 6.1, pz), new THREE.Vector3(px - nx * 0.2, y + 6.9, pz - nz * 0.2), new THREE.Vector3(px - nx * 1.8, y + 6.7, pz - nz * 1.8));
-      B.add(new THREE.TubeGeometry(arm, 10, 0.07, 8, false), 'pole', M.pole, {});
-      const hx = px - nx * 2.1, hz = pz - nz * 2.1, ry = Math.atan2(nx, nz);
-      B.add(new THREE.SphereGeometry(0.5, 14, 8), 'pole', M.pole, { x: hx, y: y + 6.68, z: hz, ry, sx: 0.75, sy: 0.32, sz: 1.5 });
-      B.add(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 14), 'lamp', M.lamp, { x: hx, y: y + 6.55, z: hz, ry, sx: 0.8, sz: 1.45 });
-      colliders.push({ minX: px - 0.35, maxX: px + 0.35, minZ: pz - 0.35, maxZ: pz + 0.35 });
+      addLamp(px, y, pz, -nx, -nz);
       side = -side;
     }
   });
@@ -149,20 +143,11 @@ export function buildHeights(ctx) {
     const { x: cx, z: cz } = HOME_LOT, y = HOME_Y;
     const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 26), texMat('lot', 2, 3));
     lot.rotation.x = -Math.PI / 2; lot.position.set(home.pad.x, y + 0.14, cz + 17); lot.receiveShadow = true; scene.add(lot);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(home.pad.r - 0.8, home.pad.r, 40), mat(home.color, { side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(home.pad.x, y + 0.17, home.pad.z); scene.add(ring);
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(home.pad.r - 0.8, 40), mat(home.color, { transparent: true, opacity: 0.25 }));
-    glow.rotation.x = -Math.PI / 2; glow.position.set(home.pad.x, y + 0.16, home.pad.z); scene.add(glow);
-    home.glow = glow;
+    home.portal = makePortal(home.color, home.pad.r, home.pad.x, y, home.pad.z); scene.add(home.portal);
     const label = labelSprite(`${home.icon} ${home.name}`, '#ffffff', '#1b1b1b', 1.1);
     label.position.set(cx, y + 16, cz - 4); scene.add(label);
     beacons.push({ st: home, label });
     for (const [ox, oz] of [[-24, -18], [-24, 8], [24, -18], [24, 8], [-10, -24], [10, -24]]) foliage.add(rng() < 0.5 ? 'palm' : 'broad', cx + ox, cz + oz, y, 1);
-    // a low stone wall round the back and sides of the lot
-    for (const [x0, z0, x1, z1] of [[-22, -21, 22, -21], [-22, -21, -22, 12], [22, -21, 22, 12]]) {
-      const len = Math.hypot(x1 - x0, z1 - z0);
-      B.box(x0 === x1 ? 0.5 : len, 0.9, x0 === x1 ? len : 0.5, 'stone', M.stone, { x: cx + (x0 + x1) / 2, y: y + 0.45, z: cz + (z0 + z1) / 2 });
-    }
   }
 
   // ---- Trees, undergrowth and grass across the Heights ----
