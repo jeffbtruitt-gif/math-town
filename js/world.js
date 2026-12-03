@@ -1241,17 +1241,20 @@ export function buildWorld(scene, renderer) {
       foliage.add('pine', x, z, y - 0.2, 0.8 + frng() * 0.5); placed++;
     }
     // forest floor: mossy rocks, stumps, fallen branches, a dead trunk and ferns
-    const rocks = Object.keys(PROPS).filter((k) => /^rock[AB]\d+$/.test(k));
+    // only the lighter rocks (some in the sets are 30k+ triangles), and a budget for the heavy props
+    const tris = (g) => { let t = 0; g.traverse((o) => { if (o.isMesh) t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); return t; };
+    const rocks = Object.keys(PROPS).filter((k) => /^rock[AB]\d+$/.test(k) && tris(PROPS[k]) < 12000);
+    const budget = { rock: 70, stump: 10, branches: 18 };
     let ferns = 0;
     for (let i = 0; i < 700; i++) {
       const x = FOREST.x0 + 20 + frng() * (FOREST.x1 - FOREST.x0 - 40), z = FOREST.z0 + 6 + frng() * 120;
       const y = terrainY(x, z);
       if (y < 0.8 || !okFor(x, z, 6.5)) continue;
       const roll = frng();
-      if (roll < 0.25 && rocks.length) { const k = rocks[Math.floor(frng() * rocks.length)]; prop(k, x, y - 0.15, z, frng() * 6.28, 0.7 + frng() * 0.8); colliders.push({ minX: x - 1, maxX: x + 1, minZ: z - 1, maxZ: z + 1 }); }
-      else if (roll < 0.33) prop(frng() < 0.5 ? 'stumpA' : 'stumpB', x, y - 0.05, z, frng() * 6.28);
-      else if (roll < 0.45) prop('branches', x, y, z, frng() * 6.28);
-      else if (roll < 0.62 && ferns++ < 90) plantSpots.push([x, z, y]);
+      if (roll < 0.25 && rocks.length && budget.rock-- > 0) { const k = rocks[Math.floor(frng() * rocks.length)]; prop(k, x, y - 0.15, z, frng() * 6.28, 0.7 + frng() * 0.8); colliders.push({ minX: x - 1, maxX: x + 1, minZ: z - 1, maxZ: z + 1 }); }
+      else if (roll < 0.33 && budget.stump-- > 0) prop(frng() < 0.5 ? 'stumpA' : 'stumpB', x, y - 0.05, z, frng() * 6.28);
+      else if (roll < 0.45 && budget.branches-- > 0) prop('branches', x, y, z, frng() * 6.28);
+      else if (roll < 0.62 && ferns++ < 20) plantSpots.push([x, z, y]);
       else if (roll < 0.9) forestGrass.push([x, z, y + 0.02, 0.9 + frng() * 0.6]);
     }
     for (let i = 0; i < 4000; i++) {
@@ -1274,9 +1277,8 @@ export function buildWorld(scene, renderer) {
         if (Math.hypot(x - 152, z - 258) < BULB_R + 5) continue; // and the gravel clearing
         if (rr < LAKE.r) forestGrass.push([x, z, Math.max(y, LAKE.water - 0.3), 1.6 + frng() * 0.9]); // reeds at the water's edge
         else if (frng() < 0.5) forestGrass.push([x, z, y + 0.02, 1.0 + frng() * 0.7]);
-        else if (frng() < 0.35) prop('dande' + (2 + Math.floor(frng() * 3)), x, y, z, frng() * 6.28, 1.4);
-        else if (frng() < 0.45 && rocks.length) prop(rocks[Math.floor(frng() * rocks.length)], x, y - 0.1, z, frng() * 6.28, 0.15 + frng() * 0.25);
-        else if (frng() < 0.08) prop('flowers', x, y, z, frng() * 6.28, 0.8);
+        else if (frng() < 0.35) prop('dande' + (3 + Math.floor(frng() * 2)), x, y, z, frng() * 6.28, 1.4);
+        else if (frng() < 0.3 && rocks.length && budget.rock-- > -60) prop(rocks[Math.floor(frng() * rocks.length)], x, y - 0.1, z, frng() * 6.28, 0.15 + frng() * 0.25);
       }
     }
     // the clearing at the end of the trail: picnic tables, a fire pit and a sign
