@@ -1703,7 +1703,7 @@ export function buildWorld(scene, renderer) {
   placeChest();
   const fun = (dt, now, car, onTreasure) => {
     const t = now / 1000;
-    if (ship) { const a = t * 0.012, R = 300; ship.position.set(Math.cos(a) * R, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, Math.sin(a) * R); ship.rotation.set(Math.sin(t * 0.5) * 0.03, -a + Math.PI / 2, Math.sin(t * 0.6) * 0.04); }
+    if (ship) { const a = t * 0.012, R = 300; ship.position.set(Math.cos(a) * R, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, Math.sin(a) * R); ship.rotation.set(Math.sin(t * 0.5) * 0.03, -a - Math.PI / 2, Math.sin(t * 0.6) * 0.04); }
     buoys.forEach((b, i) => { b.position.y = RIVER.water - 0.3 + Math.sin(t * 1.3 + i) * 0.2; b.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.12; });
     for (const d of ducks) { const [x, z, ry] = d.path(t); d.o.position.set(x, d.y + Math.sin(t * 1.7) * 0.1, z); d.o.rotation.y = ry; d.o.rotation.z = Math.sin(t * 1.1) * 0.06; }
     if (chest) {

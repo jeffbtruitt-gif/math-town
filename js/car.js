@@ -380,8 +380,9 @@ export class Car {
 
   // Press J: hop into the air (only from the ground)
   jump() {
+    if (this.air && !this.flip && this.y - heightAt(this.x, this.z) > 0.9) { this.flip = { t: 0, done: false }; return 'flip'; } // J again in the air: front flip!
     if (this.air || !this.mesh) return false;
-    this.air = true; this.vy = this.tune.hop; this.airTime = 0; this.bounced = false; this.spinAcc = 0;
+    this.air = true; this.vy = this.tune.hop; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null;
     this.airPitch = this.pitch || 0; this.squash = 0.12;
     return true;
   }
@@ -454,11 +455,11 @@ export class Car {
       if (y <= ground) {
         const hitV = -this.vy; y = ground;
         if (hitV > 9 && !this.bounced) { this.vy = hitV * 0.2; this.bounced = true; y = ground + 0.01; }
-        else { this.air = false; this.vy = 0; this.landed = { t: this.airTime, v: hitV, spin: this.spinAcc || 0 }; this.squash = Math.min(0.3, hitV * 0.025); }
+        else { this.air = false; this.vy = 0; this.landed = { t: this.airTime, v: hitV, spin: this.spinAcc || 0, flip: this.flip ? (this.flip.t >= 0.8 ? 'done' : 'wobble') : null }; this.flip = null; this.squash = Math.min(0.3, hitV * 0.025); }
       }
     } else if (this.rampVy > 2.5 && ground < this.y + this.rampVy * dt * 0.5) {
       // off the lip of a ramp: launch!
-      this.air = true; this.vy = this.rampVy; this.airTime = 0; this.bounced = false; this.spinAcc = 0;
+      this.air = true; this.vy = this.rampVy; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null;
       y = this.y + this.vy * dt; this.airPitch = this.pitch;
     }
     if (!this.air) { const rp = rampAt(this.x, this.z); this.rampVy = rp ? rp.gx * this.vx + rp.gz * this.vz : 0; }
@@ -477,7 +478,13 @@ export class Car {
     this.squash = Math.max(0, (this.squash || 0) - dt * 1.2);
     g.position.set(this.x, y - this.squash * Math.sin(Math.min(1, this.squash * 8) * Math.PI) * 0.6, this.z);
     g.rotation.order = 'YXZ';
-    g.rotation.set(-this.pitch, this.heading, roll);
+    let flipA = 0;
+    if (this.flip) { this.flip.t += dt; const k = Math.min(1, this.flip.t / 0.8); flipA = Math.PI * 2 * k * k * (3 - 2 * k); }
+    g.rotation.set(-this.pitch + flipA, this.heading, roll);
+    if (flipA) { // turn around the middle of the car, not its wheels
+      const c = 0.8, dy = c - c * Math.cos(flipA), dz = -c * Math.sin(flipA);
+      g.position.x += fx * dz; g.position.z += fz * dz; g.position.y += dy;
+    }
     for (const w of this.mesh.wheels) w.children[0].rotation.x += vF * dt * 1.6;
     for (const w of this.mesh.modelSpin || []) w.node.rotation[w.axis] += w.sign * vF * dt * 1.6;
     for (const w of this.mesh.modelSteer || []) w.node.rotation[w.axis] += (w.base + (this.steer || 0) * 0.45 - w.node.rotation[w.axis]) * Math.min(1, dt * 10);

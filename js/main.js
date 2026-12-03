@@ -25,7 +25,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 25'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 26'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -240,7 +240,7 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); enterStation(); }
-  if (e.code === 'KeyJ' && !e.repeat && car.jump()) sfx('hop');
+  if (e.code === 'KeyJ' && !e.repeat) { const j = car.jump(); if (j) sfx(j === 'flip' ? 'buy' : 'hop'); }
   if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
   if (e.code === 'KeyM') toggleMute();
   if (e.key === 'Escape') openMenu();
@@ -525,14 +525,16 @@ function frame(now) {
       sfx('splash'); UI.toast('💦 SPLASH! Not quite far enough. Go faster and try again!');
     }
     if (car.landed) { // a jump just ended
-      const { t, spin } = car.landed; car.landed = null;
+      const { t, spin, flip } = car.landed; car.landed = null;
       sfx('land');
       const turns = Math.floor(Math.abs(spin) / (Math.PI * 2) + 0.15); // a 360 counts if you get most of the way round
       let bonus = t > 1.0 ? Math.floor(t * 2) : 0;
       if (turns > 0) bonus += turns * 5;
-      const trick = turns > 1 ? `${turns * 360}° SPIN! ` : turns ? '360 SPIN! ' : '';
+      let trick = turns > 1 ? `${turns * 360}° SPIN! ` : turns ? '360 SPIN! ' : '';
+      if (flip === 'done') { bonus += 8; trick = 'FRONT FLIP! ' + trick; }
+      if (flip === 'wobble') trick = 'Wobbly landing… ' + trick;
       if (bonus > 0 && !game.loaner) { game.addCoins(bonus); sfx('coin'); }
-      if (trick || t > 0.7) UI.toast(`${turns ? '🌀' : t > 1.3 ? '🚀' : '🛫'} ${trick}${t > 1.3 ? 'HUGE air' : t > 0.7 ? 'Big air' : 'Nice'}! ${t.toFixed(1)} s${bonus ? ` · +${bonus} coins` : ''}`);
+      if (trick || t > 0.7) UI.toast(`${flip === 'done' ? '🤸' : turns ? '🌀' : t > 1.3 ? '🚀' : '🛫'} ${trick}${t > 1.3 ? 'HUGE air' : t > 0.7 ? 'Big air' : 'Nice'}! ${t.toFixed(1)} s${bonus ? ` · +${bonus} coins` : ''}`);
     }
     updateSmoke(dt, now);
     updateHomeDoor(dt);
