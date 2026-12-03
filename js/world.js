@@ -4,6 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildCarMesh } from './car.js';
 import { Foliage } from './foliage.js';
 import { pbrMat, normalOnly } from './textures.js';
+import { Downtown, kitReady } from './buildings.js';
+import { NearInstances } from './props.js';
+import { npcKeys } from './models.js';
 
 export const ROAD_LINES = [-150, -90, -30, 30, 90, 150];
 export const ROAD_HALF = 7;
@@ -453,6 +456,7 @@ function addWindows(B, rng, x, z, w, d, h, startY = 2.2) {
 }
 
 function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
+  if (DT) return makeKitBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName);
   const colors = ['#e8d5b7', '#c9d6df', '#f2c6b4', '#d6e5c3', '#f0e2a8', '#d9c2e8', '#bfc9ca', '#f7f1e3', '#e3b7a0', '#a9c4d8'];
   const kind = rng() < 0.45 ? 'brick' : 'stucco';
   const tint = kind === 'brick' ? ['#b5654a', '#a0553f', '#c07a5a', '#8e4b3a', '#b88a6a'][Math.floor(rng() * 5)] : colors[Math.floor(rng() * colors.length)];
@@ -490,6 +494,39 @@ function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
   }
   // bushes along the front
   for (let i = 0; i < 3; i++) FOLIAGE.add('bush', x - w / 2 + 1 + rng() * (w - 2), z + faceZ * (d / 2 + 1.0), 0.12, 0.6);
+}
+
+
+// Realistic version: plaster facade with real windows/doors from the Poly Haven kit.
+let DT = null;
+function makeKitBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName) {
+  const faceX = Math.sign(x - Math.round(x / 60) * 60) || 1; // the side street this corner building also faces
+  const top = DT.add(x, z, w, d, h, faceZ, faceX, rng, shopName);
+  const H = top - 0.75;
+  B.box(w - 0.1, 0.5, d - 0.1, 'roofGrey', M.roofGrey, { x, y: H + 0.25, z });
+  const units = 1 + Math.floor(rng() * 3);
+  for (let i = 0; i < units; i++) {
+    const ax = x + (rng() - 0.5) * (w - 4), az = z + (rng() - 0.5) * (d - 4);
+    B.box(1.8, 1.1, 1.6, 'ac', M.ac, { x: ax, y: H + 1.05, z: az });
+    B.add(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 14), 'roofGrey', M.roofGrey, { x: ax, y: H + 1.63, z: az });
+  }
+  if (h > 14 && rng() < 0.5) {
+    const tx = x + w / 4, tz = z - d / 4;
+    for (const [ox, oz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) B.box(0.2, 2.2, 0.2, 'wood', M.wood, { x: tx + ox, y: H + 1.6, z: tz + oz });
+    B.add(new THREE.CylinderGeometry(1.4, 1.4, 2.2, 14), 'wood', M.wood, { x: tx, y: H + 3.8, z: tz });
+    B.add(new THREE.ConeGeometry(1.6, 1.2, 14), 'roofGrey', M.roofGrey, { x: tx, y: H + 5.5, z: tz });
+  }
+  if (shopName) {
+    const awn = ['#c0392b', '#1f7a6d', '#d9822b', '#2c5d87', '#5b3a8c'][Math.floor(rng() * 5)];
+    const fz = z + faceZ * (d / 2);
+    const aw = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w - 1.5, 9), 0.12, 1.6), mat(awn));
+    aw.position.set(x, 3.05, fz + faceZ * 0.8); aw.rotation.x = faceZ * 0.3; aw.castShadow = true;
+    scene.add(aw);
+    const sg = signMesh(shopName, '#fffdf5', awn, 5);
+    sg.position.set(x, 3.6, fz + faceZ * 0.1); sg.scale.setScalar(0.8); if (faceZ < 0) sg.rotation.y = Math.PI;
+    scene.add(sg);
+  }
+  for (let i = 0; i < 2; i++) FOLIAGE.add('bush', x - w / 2 + 1.5 + rng() * (w - 3), z + faceZ * (d / 2 + 0.9), 0.12, 0.5);
 }
 
 function makeSmallHouse(scene, B, rng, x, z, faceZ) {
@@ -638,6 +675,7 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
   FOLIAGE = foliage;
+  DT = kitReady() ? new Downtown() : null;
   const rng = seeded(20261202);
   const B = new Batcher();
   const colliders = [];
@@ -785,6 +823,10 @@ export function buildWorld(scene, renderer) {
   // Cars parked along the curbs (baked into a few meshes; each one is a solid obstacle)
   const PARK_KEYS = ['compact', 'pickup', 'muscle', 'compact', 'supercar'];
   const PARK_COLORS = ['#e0533d', '#f5f5f5', '#222831', '#4fa3ff', '#ffb020', '#00c2c7', '#8d6e63', '#38c172', '#9e9e9e', '#c2185b'];
+  // Realistic models are drawn up close only (instanced); built-in shapes are baked if none loaded.
+  const pool = npcKeys();
+  const parked = new NearInstances(130);
+  for (const k of pool) parked.addModel(k, buildCarMesh(k).group);
   const nearDriveway = (x, z) => STATIONS.some((st) => Math.abs(x - st.pad.x) < 14 && Math.abs(z - (st.block[1] + 30)) < 8);
   for (const l of ROAD_LINES) for (let i = 0; i < ROAD_LINES.length - 1; i++) {
     for (let p = ROAD_LINES[i] + 16; p < ROAD_LINES[i + 1] - 16; p += 11) {
@@ -796,11 +838,14 @@ export function buildWorld(scene, renderer) {
           if (z > BRIDGE.z0 - 4 && z < BRIDGE.z1 + 4 && along === 'z') continue;
           if (Math.abs(z - RIVER.z) < RIVER.bank + 4) continue;
           if (nearDriveway(x, z) || Math.abs(x) > WORLD_HALF || Math.abs(z) > WORLD_HALF) continue;
-          const key = PARK_KEYS[Math.floor(rng() * PARK_KEYS.length)];
-          const car = buildCarMesh(key, PARK_COLORS[Math.floor(rng() * PARK_COLORS.length)], { builtin: true });
-          car.group.position.set(x, 0, z);
-          car.group.rotation.y = along === 'x' ? (sd > 0 ? -Math.PI / 2 : Math.PI / 2) : (sd > 0 ? Math.PI : 0);
-          B.bake(car.group);
+          const ry = along === 'x' ? (sd > 0 ? -Math.PI / 2 : Math.PI / 2) : (sd > 0 ? Math.PI : 0);
+          if (pool.length) parked.place(pool[Math.floor(rng() * pool.length)], x, 0, z, ry);
+          else {
+            const key = PARK_KEYS[Math.floor(rng() * PARK_KEYS.length)];
+            const car = buildCarMesh(key, PARK_COLORS[Math.floor(rng() * PARK_COLORS.length)], { builtin: true });
+            car.group.position.set(x, 0, z); car.group.rotation.y = ry;
+            B.bake(car.group);
+          }
           const hw = 1.1, hl = 2.5;
           colliders.push(along === 'x' ? { minX: x - hl, maxX: x + hl, minZ: z - hw, maxZ: z + hw } : { minX: x - hw, maxX: x + hw, minZ: z - hl, maxZ: z + hl });
         }
@@ -1090,6 +1135,11 @@ export function buildWorld(scene, renderer) {
   const foliageReady = foliage.build();
 
   B.flush(scene);
+  const downtownUpdate = DT ? DT.finish(scene) : () => {};
+  const parkedUpdate = parked.finish(scene);
+  const updateDowntown = (camera, now) => { downtownUpdate(camera, now); parkedUpdate(camera, now); };
+  updateDowntown.dt = downtownUpdate.dt; updateDowntown.parked = parked;
+  DT = null;
 
   // Power lines: sagging wires between utility poles
   if (wires.length) {
@@ -1127,7 +1177,7 @@ export function buildWorld(scene, renderer) {
   colliders.push({ minX: -E - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
   colliders.push({ minX: -E - 5, maxX: E + 5, minZ: E, maxZ: E + 5 });
 
-  return { colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady };
+  return { colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown };
 }
 
 // ---------- Coin pickups ----------

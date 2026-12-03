@@ -20,7 +20,7 @@ export async function loadCarModels(base = 'models/cars/') {
   } catch (e) { return; }
   const loader = new GLTFLoader();
   await Promise.all(Object.entries(manifest).map(async ([key, entry]) => {
-    if (!LENGTH[key] || !entry || !entry.file) return;
+    if (!entry || !entry.file || !(LENGTH[key] || (entry.npc && entry.length))) return;
     try {
       const gltf = await loader.loadAsync(base + entry.file);
       const root = gltf.scene;
@@ -71,7 +71,7 @@ export async function loadCarModels(base = 'models/cars/') {
         mats.forEach((m) => { if (m && pattern.test(m.name || '')) paintable.push(m.name); });
       });
       root.position.y += entry.lift || 0;
-      MODELS[key] = { scene: wrap, wheels: entry.wheels || null, paintable: new Set(paintable), spin: entry.spin ? new RegExp(entry.spin, 'i') : null, steer: entry.steer ? new RegExp(entry.steer, 'i') : null };
+      MODELS[key] = { npc: !!entry.npc, scene: wrap, wheels: entry.wheels || null, paintable: new Set(paintable), spin: entry.spin ? new RegExp(entry.spin, 'i') : null, steer: entry.steer ? new RegExp(entry.steer, 'i') : null };
       if (entry.credit) CREDITS.push({ car: key, ...entry.credit });
     } catch (e) {
       console.warn(`Could not load model for ${key}:`, e.message);
@@ -172,6 +172,12 @@ export function cloneModel(key, paint) {
 }
 
 // True when a loaded model has materials the paint color can change.
+// Cars the town's traffic and parked cars use: models marked "npc": true in the manifest,
+// otherwise the realistic player models that look like everyday cars.
+export function npcKeys() {
+  const marked = Object.keys(MODELS).filter((k) => MODELS[k].npc);
+  return marked.length ? marked : ['pickup', 'compact'].filter((k) => MODELS[k]);
+}
 export function canPaint(key) { return !MODELS[key] || MODELS[key].paintable.size > 0; }
 
 // ---------- House models (models/houses/manifest.json) ----------

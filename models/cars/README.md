@@ -35,3 +35,17 @@ The game scales each model to the right size, sets it on the ground and centers 
 | `"paintMaterial": "Body"` | Name of the material the paint colors should change. If it's left out, the game guesses from names like "paint" or "body". |
 
 Credits show in the game under **Menu → Car model credits**. CC-BY requires crediting the creator.
+
+## Town traffic and parked cars
+
+Traffic and parked cars use every model in `manifest.json` marked `"npc": true`.
+If none is marked, they use the pickup and the old rusty car.
+To add an everyday car just for the town (not for sale), add an entry with
+`"npc": true` and `"length"` in meters, for example:
+
+```json
+"sedan": { "file": "sedan.glb", "npc": true, "length": 4.7,
+           "credit": { "title": "...", "author": "...", "url": "...", "license": "CC BY 4.0" } }
+```
+
+Keep town cars under about 50,000 triangles, because dozens of them are drawn at once.

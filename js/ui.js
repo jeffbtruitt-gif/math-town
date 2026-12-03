@@ -73,7 +73,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 3 · build 9</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 3 · build 10</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
@@ -454,7 +454,8 @@ export function openCredits(credits) {
   openModal(`
     <div class="ms-head" style="--sc:#5c6bc0"><div><span class="ms-icon">🎨</span> <b>Car model credits</b></div></div>
     <div class="help"><ul class="credits">${credits.map((c) => `<li><b>${esc(c.title || c.car)}</b> by ${esc(c.author || 'unknown')}${c.license ? ` · ${esc(c.license)}` : ''}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul>
-    <p class="note">Models are used under their Creative Commons licenses.</p></div>`, { wide: true });
+    <p class="note">Models are used under their Creative Commons licenses.</p>
+    <p class="note">Downtown buildings use the <a href="https://polyhaven.com/a/modular_urban_apartments_facade" target="_blank" rel="noopener">Modular Urban Apartments Facade</a> kit, and the sky, plants and textures come from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p></div>`, { wide: true });
 }
 
 // ================= Garages around town =================

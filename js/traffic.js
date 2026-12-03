@@ -1,8 +1,10 @@
 // Ambient traffic: cars that loop around blocks in the right-hand lane and stop for the player.
 import { buildCarMesh } from './car.js';
+import { npcKeys } from './models.js';
 import { ROAD_LINES, heightAt } from './world.js';
 
 const LANE = 3.4;
+// Built-in shapes, used only when no realistic model loaded.
 const KEYS = ['compact', 'pickup', 'muscle', 'compact', 'pickup', 'supercar', 'compact', 'muscle'];
 const PAINTS = ['#e0533d', '#f5f5f5', '#222831', '#4fa3ff', '#ffb020', '#00c2c7', '#8d6e63', '#38c172'];
 
@@ -29,14 +31,15 @@ function loopPath([x0, x1, z0, z1]) {
 export class Traffic {
   constructor(scene) {
     this.cars = [];
+    const pool = npcKeys();
     LOOPS.forEach((loop, i) => {
-      const key = KEYS[i % KEYS.length];
-      const m = buildCarMesh(key, PAINTS[i % PAINTS.length], { builtin: true });
+      const key = pool.length ? pool[i % pool.length] : KEYS[i % KEYS.length];
+      const m = buildCarMesh(key, PAINTS[i % PAINTS.length], { builtin: !pool.length });
       scene.add(m.group);
       const path = loopPath(loop);
       const start = Math.floor((i * 3) % path.length);
       const [x, z] = path[start];
-      this.cars.push({ m, path, next: (start + 1) % path.length, x, z, heading: 0, speed: 0, cruise: 9 + (i % 3) * 2, r: key === 'pickup' ? 2.3 : 2.0 });
+      this.cars.push({ m, path, next: (start + 1) % path.length, x, z, heading: 0, speed: 0, cruise: 9 + (i % 3) * 2, r: key === 'pickup' ? 2.5 : 2.0 });
     });
   }
 
@@ -64,6 +67,7 @@ export class Traffic {
       c.m.group.rotation.order = 'YXZ';
       c.m.group.rotation.set(-Math.atan2(hf - hb, 3.4), c.heading, 0);
       for (const w of c.m.wheels) w.children[0].rotation.x += c.speed * dt * 1.6;
+      for (const w of c.m.modelSpin || []) w.node.rotation[w.axis] += w.sign * c.speed * dt * 1.6;
       c.m.tailM.emissive.set(c.speed < target - 0.5 || target === 0 ? '#ff1a1a' : '#5a0000');
     }
   }

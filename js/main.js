@@ -5,7 +5,6 @@ import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
 import { CARS, PAYOUT, REPAIR, LOANER } from './data.js';
 import { Traffic } from './traffic.js';
-import { People } from './people.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -16,12 +15,13 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS } from './models.js';
+import { loadFacadeKit } from './buildings.js';
 import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
 import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 9'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 10'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -94,15 +94,15 @@ scene.add(sun, sun.target);
 let quality = localStorage.getItem('mathtown.quality') || 'medium';
 let composer = null;
 const QUALITY = {
-  low:    { ratio: 1, shadows: false, ao: false, bloom: false, trees: 70 },
-  medium: { ratio: 1.5, shadows: true, ao: false, bloom: true, trees: 120 },
-  high:   { ratio: 2, shadows: true, ao: true, bloom: true, trees: 170 },
+  low:    { ratio: 1, shadows: false, ao: false, bloom: false, trees: 70, detail: 70 },
+  medium: { ratio: 1.5, shadows: true, ao: false, bloom: true, trees: 120, detail: 110 },
+  high:   { ratio: 2, shadows: true, ao: true, bloom: true, trees: 170, detail: 160 },
 };
 function applyQuality() {
   const Q = QUALITY[quality];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.ratio));
   if (typeof sun !== 'undefined') sun.castShadow = Q.shadows;
-  if (typeof world !== 'undefined' && world) { world.foliage.nearDist = Q.trees; world.foliage.dirty = true; }
+  if (typeof world !== 'undefined' && world) { world.foliage.nearDist = Q.trees; world.foliage.dirty = true; if (world.updateDowntown.dt) world.updateDowntown.dt.range = Q.detail; world.updateDowntown.parked.range = Math.max(80, Q.detail); }
   composer = null;
   if (Q.ao || Q.bloom) {
     const w = window.innerWidth, h = window.innerHeight;
@@ -124,11 +124,10 @@ window.addEventListener('resize', resize); resize();
 
 $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Building the town…</p></div>';
 $('#start').classList.add('open');
-await Promise.all([loadCarModels(), loadHouseModels()]);
+await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit()]);
 const world = buildWorld(scene, renderer);
 loadPlants(scene, world.plantSpots); // loads in the background
 const traffic = new Traffic(scene);
-const people = new People(scene);
 applyQuality();
 function hideCartoonClouds() { for (const c of world.clouds) c.visible = false; }
 worldReady = true;
@@ -475,7 +474,6 @@ function frame(now) {
   if (game.playing && game.save) {
     readInput();
     traffic.update(dt, car);
-    people.update(dt, car);
     const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
     if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
     updateSmoke(dt, now);
@@ -519,6 +517,7 @@ function frame(now) {
     world.signals.set(now / 1000);
     world.grassTime.value = now / 1000;
     world.foliage.update(dt, camera, now);
+    world.updateDowntown(camera, now / 1000);
     world.water.material.map.offset.x += dt * 0.02;
     world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
     for (const b of world.beacons) b.label.position.y = (b.st.type === 'home' ? 16 : 18) + Math.sin(now / 600) * 0.4;
@@ -528,6 +527,7 @@ function frame(now) {
   } else {
     engineSound.update(0, false, {}, false);
     world.foliage.update(dt, camera, now);
+    world.updateDowntown(camera, now / 1000);
     // idle orbit behind the start screen
     const t = now / 9000;
     camera.position.set(Math.sin(t) * 120, 60, Math.cos(t) * 120);
