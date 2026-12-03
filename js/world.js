@@ -678,16 +678,7 @@ export function buildWorld(scene, renderer) {
     const a = xs[i] + (i === 0 ? 0 : BRIDGE.half), b = xs[i + 1] - (i === xs.length - 2 ? 0 : BRIDGE.half);
     colliders.push({ minX: a, maxX: b, minZ: RIVER.z - RIVER.bank, maxZ: RIVER.z + RIVER.bank, soft: true });
   }
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + rng() * 0.2;
-    const r = 470 + rng() * 120, h = 60 + rng() * 90, rad = 70 + rng() * 50;
-    if (i % 2) continue; // fewer, distant islands
-    const ih = h * 0.6, ir = rad * 1.1, ix = Math.cos(a) * (r + 200), iz = Math.sin(a) * (r + 200);
-    const isle = new THREE.Mesh(new THREE.ConeGeometry(ir, ih, 9), mat(['#3f7f45', '#4d8f4a', '#3a7040'][i % 3], { flatShading: true }));
-    isle.position.set(ix, ih / 2 - 3, iz); scene.add(isle);
-    const shore = new THREE.Mesh(new THREE.CylinderGeometry(ir * 1.08, ir * 1.15, 3, 18), mat('#e3cf9f'));
-    shore.position.set(ix, -1.6, iz); scene.add(shore);
-  }
+  for (let i = 0; i < 26 * 4; i++) rng(); // (distant islands removed; keep the random sequence the same)
 
   // Roads with dashed center lines and crosswalks
   const span = (WORLD_HALF + ROAD_HALF + SIDEWALK) * 2;

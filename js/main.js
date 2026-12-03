@@ -48,14 +48,17 @@ scene.fog = new THREE.Fog('#d9e6ef', 150, 650);
 }
 // Real sky: a Poly Haven HDRI (360° photo) as the background, the lighting and the reflections.
 const sunDir = new THREE.Vector3(70, 75, 45).normalize();
-new RGBELoader().load('textures/hdri/spiaggia_di_mondello_2k.hdr', (hdr) => {
+let skyPhotoLoaded = false, worldReady = false;
+new RGBELoader().load('textures/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr', (hdr) => {
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromEquirectangular(hdr).texture;
   scene.environmentIntensity = 0.75;
   scene.background = hdr;
-  scene.backgroundIntensity = 0.85;
+  scene.backgroundIntensity = 0.9;
   for (const m of window.__skyDome) m.visible = false;
+  skyPhotoLoaded = true; // the photo has real clouds, so the cartoon clouds get hidden once the town exists
+  if (worldReady) hideCartoonClouds();
   // find the sun: the brightest spot in the upper half of the photo
   const { data, width, height } = hdr.image;
   const half = data instanceof Uint16Array;
@@ -70,7 +73,7 @@ new RGBELoader().load('textures/hdri/spiaggia_di_mondello_2k.hdr', (hdr) => {
   sunDir.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
   if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows short enough to read
   // haze color from the horizon
-  scene.fog.color.setRGB(0.78, 0.86, 0.92);
+  scene.fog.color.setRGB(0.74, 0.84, 0.93);
 }, undefined, () => {});
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1400);
 
@@ -126,6 +129,9 @@ loadPlants(scene, world.plantSpots); // loads in the background
 const traffic = new Traffic(scene);
 const people = new People(scene);
 applyQuality();
+function hideCartoonClouds() { for (const c of world.clouds) c.visible = false; }
+worldReady = true;
+if (skyPhotoLoaded) hideCartoonClouds();
 const baseColliders = world.colliders;
 let colliders = baseColliders.slice();
 const pickups = buildPickups(scene, 30);
