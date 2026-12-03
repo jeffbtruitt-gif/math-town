@@ -93,7 +93,9 @@ export const store = {
         const row = await rpc('mt_load_profile', { p_code: code, p_id: id });
         if (row) {
           // Prefer whichever copy is newer (a save may not have reached the cloud).
-          if (cached && cached.savedAt && cached.savedAt > Date.parse(row.updated_at)) {
+          // ...unless a parent fix was applied in the cloud (adminRev), which always wins.
+          const fixed = (row.data?.adminRev || 0) > (cached?.data?.adminRev || 0);
+          if (!fixed && cached && cached.savedAt && cached.savedAt > Date.parse(row.updated_at)) {
             return { ...row, data: migrate(cached.data) };
           }
           return { ...row, data: migrate(row.data) };
