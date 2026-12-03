@@ -31,7 +31,7 @@ export class Traffic {
     this.cars = [];
     LOOPS.forEach((loop, i) => {
       const key = KEYS[i % KEYS.length];
-      const m = buildCarMesh(key, PAINTS[i % PAINTS.length]);
+      const m = buildCarMesh(key, PAINTS[i % PAINTS.length], { builtin: true });
       scene.add(m.group);
       const path = loopPath(loop);
       const start = Math.floor((i * 3) % path.length);

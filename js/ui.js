@@ -2,6 +2,7 @@
 import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, PAINTS, HOUSES, ADDONS, HOUSE_COLORS, PAYOUT, SELL_BACK, REPAIR } from './data.js';
 import { nextProblem, checkAnswer, recordResult, answerText, EQ_LEVELS, SKILLS, OTHER_SKILLS, MAX_EQ_LEVEL } from './math/generator.js';
 import { EquationScale } from './math/scale.js';
+import { canPaint } from './models.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -286,7 +287,8 @@ export function openDealer(game) {
         return `<div class="up-row"><div><b>${U.name}</b><p>${U.desc}</p></div>
           <div class="pips">${[0, 1, 2].map((i) => `<i class="${i < st ? 'on' : ''}"></i>`).join('')}</div><div>${action}</div></div>`;
       }).join('')}
-        <div class="up-row"><div><b>Paint</b><p>Free for cars you own</p></div><div class="pick-row">${PAINTS.map((c) => `<button class="swatch ${((ac.paint || CARS[active].color) === c) ? 'sel' : ''}" data-paint="${c}" style="background:${c}"></button>`).join('')}</div></div>
+        ${!canPaint(active) ? `<div class="up-row"><div><b>Paint</b><p>This car keeps its original look.</p></div></div>` : ''}
+        ${canPaint(active) ? `<div class="up-row"><div><b>Paint</b><p>Free for cars you own</p></div><div class="pick-row">${PAINTS.map((c) => `<button class="swatch ${((ac.paint || CARS[active].color) === c) ? 'sel' : ''}" data-paint="${c}" style="background:${c}"></button>`).join('')}</div></div>` : ''}
       </div>`;
     }
 

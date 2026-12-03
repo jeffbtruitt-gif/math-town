@@ -1,1 +1,33 @@
-{}
+{
+  "compact": {
+    "file": "compact.glb",
+    "credit": {
+      "title": "Old Rusty Car",
+      "author": "Renafox",
+      "url": "https://sketchfab.com/3d-models/old-rusty-car-95baa20ebc5d4d2e869f0b549be838fe",
+      "license": "CC BY-NC 4.0"
+    },
+    "lift": 0.26,
+    "wheels": {
+      "r": 0.37,
+      "axle": [
+        1.35,
+        -1.05
+      ],
+      "track": 0.72,
+      "width": 0.26,
+      "rim": "#8a7a66"
+    }
+  },
+  "pickup": {
+    "file": "pickup.glb",
+    "spin": "wheel_.._rotation",
+    "steer": "wheel_F._steer",
+    "credit": {
+      "title": "Chevrolet Silverado 2500HD Pickup",
+      "author": "amogusstrikesback2",
+      "url": "https://sketchfab.com/3d-models/chevrolet-silverado-2500hd-pickup-9db7fc0f8c974008a2d1532af80755c9",
+      "license": "CC BY 4.0"
+    }
+  }
+}

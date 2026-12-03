@@ -24,6 +24,25 @@ export async function loadCarModels(base = 'models/cars/') {
       const gltf = await loader.loadAsync(base + entry.file);
       const root = gltf.scene;
       root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      // Remove parts that aren't the car: names listed in "hide", and big flat ground planes.
+      const hide = (entry.hide || []).map((h) => h.toLowerCase());
+      root.updateMatrixWorld(true);
+      const meshes = [];
+      root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      const boxes = new Map(meshes.map((m) => [m, new THREE.Box3().setFromObject(m)]));
+      const drop = [];
+      for (const m of meshes) {
+        const name = (m.name || '').toLowerCase();
+        if (hide.some((h) => name.includes(h))) { drop.push(m); continue; }
+        const b = boxes.get(m), sz = b.getSize(new THREE.Vector3());
+        const flat = sz.y < Math.max(sz.x, sz.z) * 0.01;
+        if (!flat || meshes.length < 2) continue;
+        const rest = new THREE.Box3();
+        for (const o of meshes) if (o !== m) rest.union(boxes.get(o));
+        const rs = rest.getSize(new THREE.Vector3());
+        if (sz.x > rs.x * 1.3 && sz.z > rs.z * 1.3) drop.push(m); // a ground/shadow plane
+      }
+      for (const m of drop) m.removeFromParent();
       // Normalize: length along +z, sitting on the ground, centered.
       const wrap = new THREE.Group();
       wrap.add(root);
@@ -49,12 +68,56 @@ export async function loadCarModels(base = 'models/cars/') {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach((m) => { if (m && pattern.test(m.name || '')) paintable.push(m.name); });
       });
-      MODELS[key] = { scene: wrap, paintable: new Set(paintable) };
+      root.position.y += entry.lift || 0;
+      MODELS[key] = { scene: wrap, wheels: entry.wheels || null, paintable: new Set(paintable), spin: entry.spin ? new RegExp(entry.spin, 'i') : null, steer: entry.steer ? new RegExp(entry.steer, 'i') : null };
       if (entry.credit) CREDITS.push({ car: key, ...entry.credit });
     } catch (e) {
       console.warn(`Could not load model for ${key}:`, e.message);
     }
   }));
+}
+
+// The axis a wheel spins around = its thinnest direction, measured in the node's own space.
+function axleAxis(node) {
+  node.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(node.matrixWorld).invert();
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  node.traverse((o) => {
+    if (!o.isMesh) return;
+    const pos = o.geometry.attributes.position;
+    const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < pos.count; i += Math.max(1, Math.floor(pos.count / 400))) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m));
+  });
+  const s = box.getSize(new THREE.Vector3());
+  return s.x <= s.y && s.x <= s.z ? 'x' : s.y <= s.z ? 'y' : 'z';
+}
+// The axis a steering node turns around = the one closest to world up.
+function upAxis(node) {
+  node.updateMatrixWorld(true);
+  const q = node.getWorldQuaternion(new THREE.Quaternion());
+  const axes = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+  let best = 'y', bestDot = -1;
+  for (const [k, a] of Object.entries(axes)) { const d = Math.abs(a.applyQuaternion(q).y); if (d > bestDot) { bestDot = d; best = k; } }
+  return best;
+}
+
+// Wheel nodes in a cloned model: [{node, axis, base}] for spinning and steering.
+export function modelWheels(key, group) {
+  const M = MODELS[key]; const spin = [], steer = [];
+  if (!M) return { spin, steer };
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (M.spin && M.spin.test(o.name)) {
+      const axis = axleAxis(o);
+      // Roll forward: the axle should line up with the car's +x; if it points the other way, spin backwards.
+      const v = new THREE.Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
+      const gx = new THREE.Vector3(1, 0, 0).applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion()));
+      spin.push({ node: o, axis, sign: v.dot(gx) >= 0 ? 1 : -1 });
+    }
+    if (M.steer && M.steer.test(o.name)) { const axis = upAxis(o); steer.push({ node: o, axis, base: o.rotation[axis] }); }
+  });
+  return { spin, steer };
 }
 
 // A fresh copy of a loaded model, with its own paintable materials.
@@ -74,3 +137,6 @@ export function cloneModel(key, paint) {
   });
   return g;
 }
+
+// True when a loaded model has materials the paint color can change.
+export function canPaint(key) { return !MODELS[key] || MODELS[key].paintable.size > 0; }

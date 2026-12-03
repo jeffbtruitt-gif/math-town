@@ -64,7 +64,7 @@ const game = {
     const k = this.save.activeCar; const c = this.save.cars[k];
     const pos = { x: car.x, z: car.z, h: car.heading };
     this.loaner = this.inShop(k);
-    if (this.loaner) { car.setModel('compact', LOANER.paint, {}); car.damage = 0; }
+    if (this.loaner) { car.setModel('compact', LOANER.paint, {}, { builtin: true }); car.damage = 0; }
     else { car.setModel(k, c.paint, c); car.damage = c.damage || 0; }
     if (keepPos) car.place(pos.x, pos.z, pos.h);
     updateHud();

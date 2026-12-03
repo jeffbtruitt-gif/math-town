@@ -3,8 +3,8 @@
 
 export const CARS = {
   compact: {
-    name: 'Zippy Compact', brand: 'Zippy', price: 0, unlockLevel: 1,
-    strength: 'Cheap and nimble',
+    name: 'Old Rusty Car', brand: 'Rusty', price: 0, unlockLevel: 1,
+    strength: 'Free starter. A little rusty!',
     stats: { speed: 3, accel: 4, handling: 6, offroad: 2 },
     color: '#4fa3ff',
   },

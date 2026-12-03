@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad } from './world.js';
-import { MODELS, cloneModel } from './models.js';
+import { MODELS, cloneModel, modelWheels } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -92,8 +92,8 @@ function wheel(r, w, rimColor = '#d7dbe0') {
 }
 
 // Returns a group facing +z, plus its wheels so they can spin and steer.
-export function buildCarMesh(key, paint) {
-  if (MODELS[key]) return buildFromModel(key, paint);
+export function buildCarMesh(key, paint, { builtin = false } = {}) {
+  if (MODELS[key] && !builtin) return buildFromModel(key, paint);
   const S = SHAPES[key];
   const color = paint || CARS[key].color;
   const bodyM = phong(color);
@@ -232,7 +232,19 @@ function buildFromModel(key, paint) {
   flame.position.set(0, box.min.y + (box.max.y - box.min.y) * 0.3, box.min.z - 0.9);
   flame.visible = false;
   g.add(flame);
-  return { group: g, wheels: [], frontWheels: [], flame, tailM: lam('#000000') };
+  const mw = modelWheels(key, g);
+  // Optional wheels added by the game (for models whose own wheels are missing or sunk)
+  const wheels = [], frontWheels = [];
+  const W = MODELS[key].wheels;
+  if (W) {
+    for (const z of W.axle) for (const sx of [1, -1]) {
+      const w = wheel(W.r, W.width || 0.3, W.rim || '#d7dbe0');
+      w.position.set(sx * W.track, W.r, z);
+      g.add(w); wheels.push(w);
+      if (z > 0) frontWheels.push(w);
+    }
+  }
+  return { group: g, wheels, frontWheels, modelSpin: mw.spin, modelSteer: mw.steer, flame, tailM: lam('#000000') };
 }
 
 // Turn a car's stats and upgrades into physics numbers.
@@ -261,10 +273,10 @@ export class Car {
     this.mesh = null;
   }
 
-  setModel(key, paint, upgrades) {
+  setModel(key, paint, upgrades, opts) {
     if (this.mesh) this.scene.remove(this.mesh.group);
     this.key = key;
-    this.mesh = buildCarMesh(key, paint);
+    this.mesh = buildCarMesh(key, paint, opts);
     this.scene.add(this.mesh.group);
     this.tune = carTuning(key, upgrades);
     this.syncMesh();
@@ -395,6 +407,8 @@ export class Car {
     g.position.set(this.x, 0, this.z);
     g.rotation.y = this.heading;
     for (const w of this.mesh.wheels) w.children[0].rotation.x += vF * dt * 1.6;
+    for (const w of this.mesh.modelSpin || []) w.node.rotation[w.axis] += w.sign * vF * dt * 1.6;
+    for (const w of this.mesh.modelSteer || []) w.node.rotation[w.axis] += (w.base + (this.steer || 0) * 0.45 - w.node.rotation[w.axis]) * Math.min(1, dt * 10);
     for (const w of this.mesh.frontWheels) w.rotation.y += ((this.steer || 0) * 0.45 - w.rotation.y) * Math.min(1, dt * 10);
     this.mesh.tailM.emissive.set(this.braking ? '#ff1a1a' : '#5a0000');
     this.mesh.flame.visible = this.boosting;
