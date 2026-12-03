@@ -25,7 +25,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 29'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 30'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -352,6 +352,13 @@ const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = 
     if (r.closed) c.closePath(); c.stroke();
     if (r.bulb) { const e = r.samples[r.samples.length - 1]; const [x, y] = toMM(e.x, e.z); c.beginPath(); c.arc(x, y, BULB_R * MS, 0, 7); c.fillStyle = '#4a4f57'; c.fill(); }
   }
+  // jump ramps: orange arrows pointing the way you jump
+  for (const r of RAMPS) {
+    const [x, y] = toMM(r.x0 + r.s * r.L * 0.5, r.z0 + r.c * r.L * 0.5), k = r.mega ? 7 : 4.5;
+    const [ax, ay] = toMM(r.x0 + r.s * r.L, r.z0 + r.c * r.L), ang = Math.atan2(ay - y, ax - x);
+    c.save(); c.translate(x, y); c.rotate(ang); c.fillStyle = r.mega ? '#e53935' : '#ff9800'; c.strokeStyle = '#1d1d1d'; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(k, 0); c.lineTo(-k * 0.8, k * 0.75); c.lineTo(-k * 0.8, -k * 0.75); c.closePath(); c.fill(); c.stroke(); c.restore();
+  }
 }
 function drawMinimap() {
   mctx.clearRect(0, 0, MM, MM);
@@ -530,10 +537,10 @@ function frame(now) {
       const { t, spin, flip } = car.landed; car.landed = null;
       sfx('land');
       const turns = Math.floor(Math.abs(spin) / (Math.PI * 2) + 0.15); // a 360 counts if you get most of the way round
-      let bonus = t > 1.0 ? Math.floor(t * 2) : 0;
-      if (turns > 0) bonus += turns * 5;
+      let bonus = t > 1.2 ? Math.floor(t) : 0;
+      if (turns > 0) bonus += turns * 3;
       let trick = turns > 1 ? `${turns * 360}° SPIN! ` : turns ? '360 SPIN! ' : '';
-      if (flip === 'done') { bonus += 8; trick = 'FRONT FLIP! ' + trick; }
+      if (flip === 'done') { bonus += 5; trick = 'FRONT FLIP! ' + trick; }
       if (flip === 'wobble') trick = 'Wobbly landing… ' + trick;
       if (bonus > 0 && !game.loaner) { game.addCoins(bonus); sfx('coin'); }
       if (trick || t > 0.7) UI.toast(`${flip === 'done' ? '🤸' : turns ? '🌀' : t > 1.3 ? '🚀' : '🛫'} ${trick}${t > 1.3 ? 'HUGE air' : t > 0.7 ? 'Big air' : 'Nice'}! ${t.toFixed(1)} s${bonus ? ` · +${bonus} coins` : ''}`);
@@ -554,7 +561,7 @@ function frame(now) {
       const py = p.yAbs ?? 1.4 + heightAt(p.x, p.z);
       p.mesh.position.y = py + Math.sin(now / 300 + p.x) * 0.25;
       if (Math.hypot(car.x - p.x, car.z - p.z) < car.tune.radius + 1.2 && Math.abs(car.y + 0.9 - py) < 1.9) {
-        p.mesh.visible = false; p.respawnAt = now + (p.yAbs !== undefined ? 30000 : 60000);
+        p.mesh.visible = false; p.respawnAt = now + (p.yAbs !== undefined ? 120000 : 60000); // sky coins take 2 minutes to come back, so math stays the best way to earn
         game.save.stats.pickups++;
         game.addCoins(PAYOUT.pickup); sfx('coin');
       }
