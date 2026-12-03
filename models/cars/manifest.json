@@ -40,5 +40,16 @@
       "url": "https://sketchfab.com/3d-models/lamborghini-diablo-sv-fe8ae38d041d4d2ab75d7368d2ff43d4",
       "license": "CC BY-NC 4.0"
     }
+  },
+  "supercar": {
+    "file": "supercar.glb",
+    "merge": true,
+    "paintMaterial": "^paint$",
+    "credit": {
+      "title": "(FREE) Porsche 911 Carrera 4S",
+      "author": "Karol Miklas",
+      "url": "https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf",
+      "license": "CC BY-SA 4.0"
+    }
   }
 }

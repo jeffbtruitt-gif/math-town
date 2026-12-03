@@ -78,8 +78,13 @@ export const HROADS = [
   { name: 'Palm Loop', pts: loopPts, closed: true },
   { name: 'Bayview Court', pts: [[-150.5, -19.5], [-152, -40], [-150, -58]], bulb: true },
   { name: 'Sunset Court', pts: [[-160, -99.5], [-163, -120], [-168, -138]], bulb: true },
+  // a gravel trail from the north end of 30th Street into the pine forest on the mountain
+  { name: 'Pine Ridge Trail', pts: [[30, 174], [30, 192], [70, 210], [115, 222], [140, 238], [152, 258]], bulb: true, trail: true },
 ];
-export const JUNCTIONS = [[-97, 90], [-97, -30], [-97, -90], [-229.8, 30], [-180, -15], [-200, -71.6], [-150.5, -19.5], [-160, -99.5]];
+// The pine forest covers the foot of the northern mountain.
+export const FOREST = { x0: -110, x1: 215, z0: 186, z1: 340 };
+export const forestAt = (x, z, y) => smooth(FOREST.z0 - 4, FOREST.z0 + 12, z) * smooth(0.2, 1.4, y) * smooth(FOREST.x0, FOREST.x0 + 25, x) * smooth(FOREST.x1, FOREST.x1 - 25, x);
+export const JUNCTIONS = [[30, 174], [-97, 90], [-97, -30], [-97, -90], [-229.8, 30], [-180, -15], [-200, -71.6], [-150.5, -19.5], [-160, -99.5]];
 export const BULB_R = 11;
 
 for (const r of HROADS) {
@@ -104,7 +109,8 @@ for (const r of HROADS) {
     S[i].y = sum / c;
   }
   // where the road meets the downtown grid it must be at street level
-  if (!r.closed && S[0].x > GRID_WEST - 1) for (let i = 0; i < N; i++) S[i].y *= smooth(GRID_WEST - 3, GRID_WEST - 30, S[i].x);
+  if (r.trail) for (let i = 0; i < N; i++) S[i].y *= smooth(WORLD_HALF + 10, WORLD_HALF + 30, S[i].z);
+  else if (!r.closed && S[0].x > GRID_WEST - 1) for (let i = 0; i < N; i++) S[i].y *= smooth(GRID_WEST - 3, GRID_WEST - 30, S[i].x);
   r.length = dist;
 }
 
@@ -165,7 +171,8 @@ for (let x = -20; x <= 20; x += 5) for (let z = -18; z <= 30; z += 6) flat(HOME_
 
 export function terrainY(x, z) {
   const base = baseY(x, z);
-  if (x > GRID_WEST) return base;
+  const north = z > WORLD_HALF + 8;
+  if (x > GRID_WEST && !north) return base;
   const list = cellOf(FLAT, x, z); if (!list) return base;
   let num = 0, den = 0, wmax = 0;
   for (const f of list) {
@@ -176,6 +183,7 @@ export function terrainY(x, z) {
   }
   if (!den) return base;
   const y = base + (num / den - base) * wmax;
+  if (north) return y;
   return y + (base - y) * smooth(GRID_WEST - 12, GRID_WEST - 4, x); // meet the grid streets exactly
 }
 

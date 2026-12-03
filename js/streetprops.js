@@ -19,13 +19,28 @@ const LIST = {
   firepit: { id: 'stone_fire_pit' },
   stool: { id: 'folding_wooden_stool' },
   lantern: { id: 'wooden_lantern_01' },
+  // pine forest (each mossy rock in the sets becomes its own prop: rockA0..5, rockB0..6)
+  rockA: { id: 'rock_moss_set_01', split: true },
+  rockB: { id: 'rock_moss_set_02', split: true },
+  stumpA: { id: 'tree_stump_01' },
+  stumpB: { id: 'tree_stump_02' },
+  branches: { id: 'dry_branches_medium_01' },
 };
 
 export const PROPS = {}; // key -> group sitting on the ground, centered at the origin
 
 export async function loadStreetProps(base = 'models/props/') {
   const loader = new GLTFLoader();
-  await Promise.all(Object.entries(LIST).map(async ([key, { id, drop }]) => {
+  const center = (obj) => {
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    const c = box.getCenter(new THREE.Vector3());
+    const wrap = new THREE.Group();
+    obj.position.x -= c.x; obj.position.y -= box.min.y; obj.position.z -= c.z;
+    wrap.add(obj);
+    return wrap;
+  };
+  await Promise.all(Object.entries(LIST).map(async ([key, { id, drop, split }]) => {
     try {
       const gltf = await loader.loadAsync(`${base}${id}/${id}_1k.gltf`);
       const root = gltf.scene;
@@ -36,13 +51,8 @@ export async function loadStreetProps(base = 'models/props/') {
       }
       // Poly Haven stores wind data in vertex colors, not real colors, so ignore them.
       root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material.vertexColors = false; } });
-      root.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(root);
-      const c = box.getCenter(new THREE.Vector3());
-      const wrap = new THREE.Group();
-      root.position.set(-c.x, -box.min.y, -c.z);
-      wrap.add(root);
-      PROPS[key] = wrap;
+      if (split) [...root.children].forEach((child, i) => { child.removeFromParent(); PROPS[key + i] = center(child); });
+      else PROPS[key] = center(root);
     } catch (e) { console.warn('Prop not loaded:', id, e.message); }
   }));
 }

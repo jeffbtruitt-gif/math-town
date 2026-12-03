@@ -48,10 +48,22 @@ export function buildHeights(ctx) {
   asphalt.polygonOffset = true; asphalt.polygonOffsetFactor = -2; asphalt.polygonOffsetUnits = -2;
   const lineMat = (c) => { const m = mat(c); m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -4; return m; };
   const white = lineMat('#f2f2ee'), yellow = lineMat('#f5d042');
+  const gravel = texMat('trail', 1, 1);
+  gravel.polygonOffset = true; gravel.polygonOffsetFactor = -2; gravel.polygonOffsetUnits = -2;
+  const trailGeos = [];
   const roadGeos = [], whiteGeos = [], yellowGeos = [];
   HROADS.forEach((r, ri) => {
     const S = r.samples;
-    roadGeos.push(strip(S, -HROAD_HALF, HROAD_HALF, LIFT + ri * 0.004, r.closed));
+    if (r.trail) { trailGeos.push(strip(S, -HROAD_HALF + 0.6, HROAD_HALF - 0.6, LIFT, false, 6)); }
+    else roadGeos.push(strip(S, -HROAD_HALF, HROAD_HALF, LIFT + ri * 0.004, r.closed));
+    if (r.trail) {
+      const e = S[S.length - 1];
+      const cg = new THREE.CircleGeometry(BULB_R + 4, 36); cg.rotateX(-Math.PI / 2);
+      const p = cg.attributes.position, uv = cg.attributes.uv;
+      for (let k = 0; k < p.count; k++) { const x = p.getX(k) + e.x, z = p.getZ(k) + e.z; p.setXYZ(k, x, terrainY(x, z) + LIFT, z); uv.setXY(k, x / 6, z / 6); }
+      cg.computeVertexNormals(); trailGeos.push(cg);
+      return; // a gravel trail: no lines, lamps or palm island
+    }
     // markings: edge lines and a dashed center line, left off where roads meet
     let run = [];
     const flush = (list, a, b, out) => { if (list.length > 1) out.push(strip(list, a, b, LIFT + 0.03, false, 1)); };
@@ -95,11 +107,13 @@ export function buildHeights(ctx) {
     }
   };
   merge(roadGeos, asphalt, 'heights-road');
+  merge(trailGeos, gravel, 'forest-trail');
   merge(whiteGeos, white, 'heights-lines');
   merge(yellowGeos, yellow, 'heights-lines');
 
   // ---- Street lamps along the roads ----
   HROADS.forEach((r) => {
+    if (r.trail) return;
     const S = r.samples;
     let side = 1;
     for (let i = 6; i < S.length - 3; i += 21) {
@@ -118,8 +132,9 @@ export function buildHeights(ctx) {
     placeHouse(scene, B, rng, l.x, y, l.z, l.ry, colliders);
     // a driveway from the road to the house
     const fx = Math.sin(l.ry), fz = Math.cos(l.ry);
-    const dl = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 9), mat('#a7a39b'));
-    const dx = l.x + fx * 11 + Math.cos(l.ry) * 3.2, dz = l.z + fz * 11 - Math.sin(l.ry) * 3.2;
+    // driveway from the house front to the road edge (16 m to the road's middle, 5 m half-width)
+    const dl = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 6.6), mat('#a7a39b'));
+    const dx = l.x + fx * 7.6 + Math.cos(l.ry) * 3.2, dz = l.z + fz * 7.6 - Math.sin(l.ry) * 3.2;
     const g = dl.geometry; g.rotateX(-Math.PI / 2); g.rotateY(l.ry);
     const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) { const x = p.getX(k) + dx, z = p.getZ(k) + dz; p.setXYZ(k, x, terrainY(x, z) + 0.06, z); }
@@ -141,8 +156,8 @@ export function buildHeights(ctx) {
   const home = STATIONS.find((s) => s.type === 'home');
   {
     const { x: cx, z: cz } = HOME_LOT, y = HOME_Y;
-    const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 26), texMat('lot', 2, 3));
-    lot.rotation.x = -Math.PI / 2; lot.position.set(home.pad.x, y + 0.14, cz + 17); lot.receiveShadow = true; scene.add(lot);
+    const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 30 - HROAD_HALF - 4), texMat('lot', 2, 2.5));
+    lot.rotation.x = -Math.PI / 2; lot.position.set(home.pad.x, y + 0.14, cz + (4 + 30 - HROAD_HALF) / 2); lot.receiveShadow = true; scene.add(lot);
     home.portal = makePortal(home.color, home.pad.r, home.pad.x, y, home.pad.z); scene.add(home.portal);
     const label = labelSprite(`${home.icon} ${home.name}`, '#ffffff', '#1b1b1b', 1.1);
     label.position.set(cx, y + 16, cz - 4); scene.add(label);

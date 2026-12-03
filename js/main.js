@@ -23,7 +23,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 15'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 16'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -319,8 +319,8 @@ const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
 // ---------- Minimap ----------
 const mm = $('#minimap'); const mctx = mm.getContext('2d');
-const MM = 180, MAPX0 = -255, MAPX1 = 172, MS = MM / (MAPX1 - MAPX0), MAPXC = (MAPX0 + MAPX1) / 2;
-const toMM = (x, z) => [MM / 2 - (x - MAPXC) * MS, MM / 2 - z * MS]; // flipped so "forward" matches the chase view from home
+const MM = 180, MAPX0 = -255, MAPX1 = 172, MAPZ0 = -180, MAPZ1 = 275, MS = MM / Math.max(MAPX1 - MAPX0, MAPZ1 - MAPZ0), MAPXC = (MAPX0 + MAPX1) / 2, MAPZC = (MAPZ0 + MAPZ1) / 2;
+const toMM = (x, z) => [MM / 2 - (x - MAPXC) * MS, MM / 2 - (z - MAPZC) * MS]; // flipped so "forward" matches the chase view from home
 // The roads never change, so draw them once.
 const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = MM;
 {
@@ -328,6 +328,7 @@ const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = 
   c.fillStyle = 'rgba(124,195,106,0.92)'; c.fillRect(0, 0, MM, MM);
   const [wx] = toMM(GRID_WEST - 10, 0);
   c.fillStyle = 'rgba(96,160,84,0.95)'; c.fillRect(wx, 0, MM - wx, MM); // the Heights are shaded darker
+  { const [fx0, fz0] = toMM(215, 186); const [fx1] = toMM(-110, 186); c.fillStyle = 'rgba(46,94,52,0.95)'; c.fillRect(fx0, 0, fx1 - fx0, fz0); } // pine forest
   c.fillStyle = '#3d9fd6';
   { const [rx0, rz] = toMM(RIVER.west, RIVER.z); c.fillRect(0, rz - RIVER.bank * MS * 0.6, rx0, RIVER.bank * 1.2 * MS); }
   c.fillStyle = '#4a4f57';

@@ -13,7 +13,7 @@ import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt } from './terrain.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -50,6 +50,7 @@ export function isRoad(x, z) {
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
   const edge = ROAD_HALF + SIDEWALK;
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
+  if (z > WORLD_HALF + ROAD_HALF + SIDEWALK - 2) return highRoadDist(x, z) < 6.5 || (Math.abs(x - 30) <= ROAD_HALF && z < 176);
   if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
   for (const l of GX) if (Math.abs(x - l) <= edge) return true;
   for (const l of GZ) if (Math.abs(z - l) <= edge) return true;
@@ -182,6 +183,7 @@ function tex(name) {
   if (name === 'slab') TEX[name] = slabTile();
   if (name === 'sidewalk') TEX[name] = noiseTex('#cbc8c1', ['#bdb9b1', '#d6d3cc'], { count: 300, tile: '#aaa69e', seed: 5 });
   if (name === 'dirt') TEX[name] = noiseTex('#b08a5a', ['#9c784c', '#c29c6a', '#8a6a42'], { count: 1400, seed: 9 });
+  if (name === 'trail') TEX[name] = photoTex('textures/pbr/rocky_trail_diff_1k.jpg', () => noiseTex('#8a7a62', ['#7a6a52', '#9a8a72'], { count: 900, seed: 13 }));
   if (name === 'lot') TEX[name] = noiseTex('#8c9199', ['#7d828a', '#9aa0a8'], { count: 900, seed: 11 });
   return TEX[name];
 }
@@ -623,7 +625,8 @@ function makeStationBuilding(scene, B, st) {
     stripe.position.y = h - 0.86; g.add(stripe); // top sits just below the roof so the two don't flicker
     const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.35, d + 0.6), mat('#cfd8dc')); cap.position.y = h + 0.12; cap.castShadow = true; g.add(cap);
     const sign = signMesh('CAR DEALERSHIP', st.color, '#ffffff', 16); sign.position.set(0, h - 0.8, d / 2 + 0.22); g.add(sign);
-    const show = buildCarMesh('supercar'); show.group.position.set(-4, 0, 3); show.group.rotation.y = 0.6; g.add(show.group);
+    // the real model is 650k triangles: too heavy for a window display
+    const show = buildCarMesh('supercar', undefined, { builtin: true }); show.group.position.set(-4, 0, 3); show.group.rotation.y = 0.6; g.add(show.group);
     const show2 = buildCarMesh('muscle'); show2.group.position.set(4.5, 0, 3); show2.group.rotation.y = -0.6; g.add(show2.group);
     for (let i = 0; i < 6; i++) {
       const fx = cx - 9.5 + (i % 2) * 19, fz = cz + 5 + Math.floor(i / 2) * 8;
@@ -766,18 +769,27 @@ export function buildWorld(scene, renderer) {
   tgeo.rotateX(-Math.PI / 2);
   const tp = tgeo.attributes.position;
   const sandA = new Float32Array(tp.count);
-  for (let i = 0; i < tp.count; i++) { const x = tp.getX(i), z = tp.getZ(i), y = terrainY(x, z); tp.setY(i, y); sandA[i] = sandAt(x, z, y); }
+  const forestA = new Float32Array(tp.count);
+  for (let i = 0; i < tp.count; i++) {
+    const x = tp.getX(i), z = tp.getZ(i), y = terrainY(x, z); tp.setY(i, y);
+    forestA[i] = forestAt(x, z, y); sandA[i] = sandAt(x, z, y) * (1 - forestA[i]);
+    const tr = highRoadDist(x, z); if (z > FOREST.z0 - 20 && tr < 9) forestA[i] = Math.max(forestA[i], 0.6 * smooth(9, 5, tr)); // trail edges
+  }
   tgeo.setAttribute('sand', new THREE.BufferAttribute(sandA, 1));
+  tgeo.setAttribute('forest', new THREE.BufferAttribute(forestA, 1));
   tgeo.computeVertexNormals();
   // Grass and sand photo textures, blended per vertex
   const groundMat = texMat('grass', 160, 160);
   const sandTex = tex('sandPhoto');
+  const forestTex = new THREE.TextureLoader().load('textures/pbr/forest_ground_04_diff_1k.jpg');
+  forestTex.colorSpace = THREE.SRGBColorSpace; forestTex.wrapS = forestTex.wrapT = THREE.RepeatWrapping; forestTex.anisotropy = 8;
   groundMat.onBeforeCompile = (sh) => {
     sh.uniforms.sandMap = { value: sandTex };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sand;\nvarying float vSand;\nvarying vec2 vWorldXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = sand;\nvWorldXZ = (modelMatrix * vec4(position,1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D sandMap;\nvarying float vSand;\nvarying vec2 vWorldXZ;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));');
+    sh.uniforms.forestMap = { value: forestTex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sand;\nattribute float forest;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = sand;\nvForest = forest;\nvWorldXZ = (modelMatrix * vec4(position,1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D sandMap;\nuniform sampler2D forestMap;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));');
   };
   const ground = new THREE.Mesh(tgeo, groundMat);
   ground.receiveShadow = true;
@@ -1048,8 +1060,9 @@ export function buildWorld(scene, renderer) {
     const st = stationAt(cx, cz);
     if (st) {
       grassPlane(cx, cz, st.type === 'home' ? '#f4fff0' : '#ffffff');
-      const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 26), texMat('lot', 2, 3));
-      lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.14, cz + 17); lot.receiveShadow = true; scene.add(lot);
+      // the lot runs from the building to the curb (it used to spill out over the road)
+      const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 30 - ROAD_HALF - 4), texMat('lot', 2, 2.3));
+      lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.14, cz + (4 + 30 - ROAD_HALF) / 2); lot.receiveShadow = true; scene.add(lot);
       st.portal = makePortal(st.color, st.pad.r, st.pad.x, 0, st.pad.z); scene.add(st.portal);
       if (st.type !== 'home') {
         const b = makeStationBuilding(scene, B, st);
@@ -1214,16 +1227,46 @@ export function buildWorld(scene, renderer) {
     const y = Math.max(0, terrainY(x, z)); if (sandAt(x, z, y) > 0.5) continue;
     grassSpots.push([x, z, y + 0.02, 0.7 + rng() * 0.6]);
   }
-  grassSpots.push(...heights.grassSpots);
+  // ---- The pine forest on the northern mountain (Poly Haven pine forest collection) ----
+  const forestGrass = [];
+  {
+    const frng = seeded(9090);
+    const okFor = (x, z, gap) => highRoadDist(x, z) > gap && Math.hypot(x - 152, z - 258) > 22;
+    let placed = 0;
+    for (let i = 0; i < 6000 && placed < 850; i++) {
+      const x = FOREST.x0 + frng() * (FOREST.x1 - FOREST.x0), z = FOREST.z0 + frng() * (FOREST.z1 - FOREST.z0 + 160);
+      const y = terrainY(x, z);
+      if (y < 0.8 || !okFor(x, z, 9)) continue;
+      foliage.add('pine', x, z, y - 0.2, 0.8 + frng() * 0.5); placed++;
+    }
+    // forest floor: mossy rocks, stumps, fallen branches, a dead trunk and ferns
+    const rocks = Object.keys(PROPS).filter((k) => /^rock[AB]\d+$/.test(k));
+    let ferns = 0;
+    for (let i = 0; i < 700; i++) {
+      const x = FOREST.x0 + 20 + frng() * (FOREST.x1 - FOREST.x0 - 40), z = FOREST.z0 + 6 + frng() * 120;
+      const y = terrainY(x, z);
+      if (y < 0.8 || !okFor(x, z, 6.5)) continue;
+      const roll = frng();
+      if (roll < 0.25 && rocks.length) { const k = rocks[Math.floor(frng() * rocks.length)]; prop(k, x, y - 0.15, z, frng() * 6.28, 0.7 + frng() * 0.8); colliders.push({ minX: x - 1, maxX: x + 1, minZ: z - 1, maxZ: z + 1 }); }
+      else if (roll < 0.33) prop(frng() < 0.5 ? 'stumpA' : 'stumpB', x, y - 0.05, z, frng() * 6.28);
+      else if (roll < 0.45) prop('branches', x, y, z, frng() * 6.28);
+      else if (roll < 0.62 && ferns++ < 90) plantSpots.push([x, z, y]);
+      else if (roll < 0.9) forestGrass.push([x, z, y + 0.02, 0.9 + frng() * 0.6]);
+    }
+    for (let i = 0; i < 4000; i++) {
+      const x = FOREST.x0 + 15 + frng() * (FOREST.x1 - FOREST.x0 - 30), z = FOREST.z0 + frng() * 110, y = terrainY(x, z);
+      if (y > 0.8 && okFor(x, z, 6)) forestGrass.push([x, z, y + 0.02, 0.8 + frng() * 0.7]);
+    }
+    // the clearing at the end of the trail: picnic tables, a fire pit and a sign
+    const [cx0, cz0] = [152, 258], cy = terrainY(cx0, cz0);
+    for (const [ox, oz, ry] of [[-14, 4, 0.3], [14, -2, -0.4], [2, 15, 1.4]]) { prop('picnic', cx0 + ox, terrainY(cx0 + ox, cz0 + oz) + 0.05, cz0 + oz, ry); colliders.push({ minX: cx0 + ox - 1.4, maxX: cx0 + ox + 1.4, minZ: cz0 + oz - 1.4, maxZ: cz0 + oz + 1.4 }); }
+    prop('firepit', cx0 - 6, terrainY(cx0 - 6, cz0 + 13) + 0.02, cz0 + 13, 0);
+    const sign = signMesh('PINE RIDGE FOREST', '#3e2723', '#ffe082', 11); sign.position.set(30, 3.4, 180); sign.rotation.y = Math.PI; scene.add(sign);
+    for (const ox of [-5.6, 5.6]) { B.box(0.35, 4.4, 0.35, 'wood', M.wood, { x: 30 + ox, y: 2.2, z: 180.1 }); colliders.push({ minX: 30 + ox - 0.3, maxX: 30 + ox + 0.3, minZ: 179.8, maxZ: 180.4 }); }
+  }
+  grassSpots.push(...heights.grassSpots, ...forestGrass);
   const grassTime = buildGrass(scene, grassSpots);
   smalls.push(...foliage.smalls());
-  // Forest on the island's peak (far away, so these draw as impostors)
-  for (let i = 0; i < 1300; i++) {
-    const x = -230 + rng() * 520, z = 200 + rng() * 300;
-    const y = terrainY(x, z);
-    if (y < 1.5 || islandD(x, z) < ISLAND.town + 25) continue;
-    foliage.add(rng() < 0.22 ? 'palm' : rng() < 0.15 ? 'flower' : 'broad', x, z, y - 0.2, 1.1 + rng() * 0.6);
-  }
   const foliageReady = foliage.build();
 
   B.flush(scene);
@@ -1269,7 +1312,7 @@ export function buildWorld(scene, renderer) {
   colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -E - 5, maxZ: E + 5 });
   colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: E + 5 });
   colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
-  colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: E, maxZ: E + 5 });
+  colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5 }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5 }); // the forest mountain stays open
 
   knock.finish();
   return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown };

@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Target length (meters along the car) so every model matches the physics size.
-const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.1, monster: 5.6, supercar: 4.8, diablo: 4.5 };
+const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.1, monster: 5.6, supercar: 4.5, diablo: 4.5 };
 
 export const MODELS = {};   // key -> { scene, credit, paintable }
 export const CREDITS = [];  // [{ car, title, author, url, license }]
@@ -223,7 +223,7 @@ export async function loadPlants(scene, spots, base = 'models/plants/') {
   CREDITS.push({ car: 'plants', title: 'Fern 02 and Coast Sand 01 texture', author: 'Poly Haven', url: 'https://polyhaven.com', license: 'CC0' });
   // split the spots between the plant kinds
   const per = loaded.map(() => []);
-  spots.filter((_, i) => i % 2 === 0).forEach((s, i) => per[i % loaded.length].push(s)); // half the spots: keeps it fast (a fern is ~6k triangles)
+  spots.filter((_, i) => i % Math.max(2, Math.ceil(spots.length / 110)) === 0).forEach((s, i) => per[i % loaded.length].push(s)); // at most ~110 ferns: each is ~6k triangles
   const dummy = new THREE.Object3D();
   loaded.forEach((P, k) => {
     const list = per[k];

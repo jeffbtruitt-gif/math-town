@@ -73,6 +73,48 @@ function makeVariant(kind, seed) {
       leaves.push(g);
     }
     for (let i = 0; i < 4; i++) { const c = new THREE.SphereGeometry(0.22, 6, 5); c.translate(prev.x + Math.cos(i * 1.6) * 0.3, prev.y - 0.3, prev.z + Math.sin(i * 1.6) * 0.3); wood.push(c); }
+  } else if (kind === 'pine') {
+    // conifer: straight tapering trunk, whorls of drooping branches covered in fir-twig cards
+    const H = 13 + r() * 6, maxR = 3.3 + r() * 0.9, base = 1.8 + r() * 1.2;
+    const top = new THREE.Vector3((r() - 0.5) * 0.3, H, (r() - 0.5) * 0.3);
+    wood.push(limb(new THREE.Vector3(0, 0, 0), top, 0.38, 0.04, 9));
+    const card = (p, dir, len, slot, tiltUp, roll) => {
+      // a twig card lying along `dir`; its stem (v = 0) at p
+      const g = new THREE.PlaneGeometry(len * 0.75, len);
+      g.translate(0, len / 2, 0);
+      const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + slot) / 4);
+      g.rotateX(Math.PI / 2 - tiltUp); g.rotateZ(roll);            // lie flat-ish, pointing along +z, tip raised a little
+      g.rotateY(Math.atan2(dir.x, dir.z));
+      g.translate(p.x, p.y, p.z);
+      const pos = g.attributes.position, nrm = g.attributes.normal;
+      for (let i = 0; i < pos.count; i++) {
+        const n = new THREE.Vector3(pos.getX(i) - top.x * pos.getY(i) / H, 0.9, pos.getZ(i) - top.z * pos.getY(i) / H).normalize();
+        nrm.setXYZ(i, n.x, n.y, n.z);
+      }
+      return g;
+    };
+    for (let y = base; y < H - 0.6; y += 0.55 + r() * 0.25) {
+      const t = (y - base) / (H - base);
+      const len = maxR * Math.pow(1 - t, 0.85) + 0.5;
+      const n = 5 + Math.floor(r() * 3), a0 = r() * 6.28;
+      const tp = new THREE.Vector3(top.x * y / H, y, top.z * y / H);
+      for (let b = 0; b < n; b++) {
+        const a = a0 + (b / n) * Math.PI * 2 + (r() - 0.5) * 0.4;
+        const droop = -0.15 - 0.35 * (1 - t) + r() * 0.1;
+        const dir = new THREE.Vector3(Math.cos(a), droop, Math.sin(a)).normalize();
+        const end = tp.clone().addScaledVector(dir, len);
+        if (len > 1.2) wood.push(limb(tp, end, 0.06 * (1 - t) + 0.02, 0.015, 4));
+        const steps = Math.max(1, Math.round(len / 0.65));
+        const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize(), side = new THREE.Vector3(-flat.z, 0, flat.x);
+        for (let k = 0; k < steps; k++) {
+          const f = (k + 0.2) / steps, p = tp.clone().addScaledVector(dir, len * f);
+          const sz = 1.5 + (1 - f) * 0.9;
+          leaves.push(card(p, flat, sz, Math.floor(r() * 4), 0.2 + r() * 0.3, (r() - 0.5) * 0.5));
+          for (const sd of [1, -1]) leaves.push(card(p, flat.clone().addScaledVector(side, sd * (0.7 + r() * 0.5)).normalize(), sz * 0.85, Math.floor(r() * 4), 0.15 + r() * 0.4, sd * 0.3));
+        }
+      }
+    }
+    for (let k = 0; k < 4; k++) leaves.push(card(new THREE.Vector3(top.x, H - 1.6, top.z), new THREE.Vector3(Math.cos(k * 1.57), 0, Math.sin(k * 1.57)), 2.0, 3, 1.25, 0)); // pointed leader
   } else if (kind === 'bush') {
     const center = new THREE.Vector3(0, 0.8, 0);
     for (let i = 0; i < 7; i++) {
@@ -200,6 +242,9 @@ export class Foliage {
       if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
       return t;
     };
+    const [pineBark, pineBarkN, firTwigs] = await Promise.all([
+      get('textures/foliage/pine_bark_diff_512.jpg', true, [1, 1]), get('textures/foliage/pine_bark_nor_512.jpg', false, [1, 1]), get('textures/foliage/fir_twigs.png'),
+    ]);
     const [bark, barkN, leavesA, leavesB, flower, frond] = await Promise.all([
       get('textures/foliage/bark_diff_1k.jpg', true, [1, 1]), get('textures/foliage/bark_nor_1k.jpg', false, [1, 1]),
       get('textures/foliage/leaves_a.png'), get('textures/foliage/leaves_b.png'),
@@ -208,27 +253,30 @@ export class Foliage {
     const tex = { bark, barkN, leavesA, leavesB, flower, frond };
     const barkMat = new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.barkN, roughness: 0.95 });
     const leafMat = (map, strength) => { const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 }); addWind(m, this.uTime, strength); return m; };
-    const mats = { broad: [leafMat(tex.leavesA, 0.035), leafMat(tex.leavesB, 0.035)], flower: [leafMat(tex.flower, 0.035)], palm: [leafMat(tex.frond, 0.05)], bush: [leafMat(tex.leavesB, 0.02)] };
+    const mats = { broad: [leafMat(tex.leavesA, 0.035), leafMat(tex.leavesB, 0.035)], flower: [leafMat(tex.flower, 0.035)], palm: [leafMat(tex.frond, 0.05)], bush: [leafMat(tex.leavesB, 0.02)], pine: [leafMat(firTwigs, 0.012)] };
+    mats.pine[0].color.set('#9db58a');
+    const pineBarkMat = new THREE.MeshStandardMaterial({ map: pineBark, normalMap: pineBarkN, roughness: 0.95 });
     this.groups = [];
-    for (const kind of ['broad', 'flower', 'palm', 'bush']) {
+    for (const kind of ['broad', 'flower', 'palm', 'bush', 'pine']) {
       for (let v = 0; v < 3; v++) {
         const list = this.items.filter((it) => it.kind === kind && it.v === v);
         if (!list.length) continue;
         const V = makeVariant(kind, 1000 + v * 77 + kind.length * 13);
         const lm = mats[kind][v % mats[kind].length];
-        const woodInst = V.woodGeo ? new THREE.InstancedMesh(V.woodGeo, barkMat, list.length) : null;
+        const bm = kind === 'pine' ? pineBarkMat : barkMat;
+        const woodInst = V.woodGeo ? new THREE.InstancedMesh(V.woodGeo, bm, list.length) : null;
         const leafInst = new THREE.InstancedMesh(V.leafGeo, lm, list.length);
         for (const m of [woodInst, leafInst]) if (m) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.name = `foliage:${kind}`; this.scene.add(m); }
         // impostor atlas: render this variant from 8 angles
         const size = new THREE.Vector2(Math.max(V.box.max.x - V.box.min.x, V.box.max.z - V.box.min.z) * 1.05, V.box.max.y * 1.04);
-        const atlas = kind === 'bush' ? null : this.renderAtlas(V, barkMat, lm, size);
+        const atlas = kind === 'bush' ? null : this.renderAtlas(V, bm, lm, size);
         let impInst = null;
         if (atlas) {
           const quad = new THREE.PlaneGeometry(1, 1);
           impInst = new THREE.InstancedMesh(quad, impostorMaterial(atlas, size), list.length);
           impInst.frustumCulled = false; impInst.name = `impostor:${kind}`; this.scene.add(impInst);
         }
-        this.groups.push({ list, woodInst, leafInst, impInst });
+        this.groups.push({ kind, list, woodInst, leafInst, impInst });
       }
     }
     this.dirty = true;
@@ -277,7 +325,7 @@ export class Foliage {
         e.set(0, it.yaw, it.tilt, 'YXZ'); q.setFromEuler(e);
         pos.set(it.x, it.y, it.z); sc.setScalar(it.s); m.compose(pos, q, sc);
         const d2 = (it.x - cx) ** 2 + (it.z - cz) ** 2;
-        if (d2 < near2 || !G.impInst) { if (G.woodInst) G.woodInst.setMatrixAt(n, m); G.leafInst.setMatrixAt(n, m); n++; }
+        if (d2 < (G.kind === 'pine' ? near2 * 0.45 : near2) || !G.impInst) { if (G.woodInst) G.woodInst.setMatrixAt(n, m); G.leafInst.setMatrixAt(n, m); n++; }
         else { G.impInst.setMatrixAt(f, m); f++; }
       }
       if (G.woodInst) { G.woodInst.count = n; G.woodInst.instanceMatrix.needsUpdate = true; }

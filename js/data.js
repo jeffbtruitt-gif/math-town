@@ -27,7 +27,7 @@ export const CARS = {
     color: '#38c172',
   },
   supercar: {
-    name: 'Falcon GT', brand: 'Falcon', price: 8000, unlockLevel: 6,
+    name: 'Falcon 4S', brand: 'Falcon', price: 8000, unlockLevel: 6,
     strength: 'Top speed',
     stats: { speed: 10, accel: 8, handling: 8, offroad: 1 },
     color: '#9b5de5',
