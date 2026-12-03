@@ -13,7 +13,7 @@ import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R } from './terrain.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -1265,12 +1265,13 @@ export function buildWorld(scene, renderer) {
       }));
       water.position.set(LAKE.x, LAKE.water, LAKE.z); water.name = 'lake'; scene.add(water);
       // pier on the clearing side, reaching out over the water
-      const ang = Math.atan2(258 - LAKE.z, 152 - LAKE.x), sx = LAKE.x + Math.cos(ang) * (LAKE.r - 6), sz = LAKE.z + Math.sin(ang) * (LAKE.r - 6);
-      prop('pier', sx, LAKE.y - 0.9, sz, Math.atan2(Math.cos(ang), Math.sin(ang)) + Math.PI / 2);
+      const ang = Math.atan2(258 - LAKE.z, 152 - LAKE.x), sx = LAKE.x + Math.cos(ang) * (LAKE.r - 3), sz = LAKE.z + Math.sin(ang) * (LAKE.r - 3);
+      prop('pier', sx, LAKE.y - 0.6, sz, Math.atan2(-Math.cos(ang), -Math.sin(ang))); // runs from the shore out over the water
       for (let i = 0; i < 1800; i++) {
         const a = frng() * Math.PI * 2, rr = LAKE.r - 4 + frng() * 22;
         const x = LAKE.x + Math.cos(a) * rr, z = LAKE.z + Math.sin(a) * rr, y = terrainY(x, z);
         if (Math.abs(a - ang) < 0.25 && rr < LAKE.r + 2) continue; // keep the pier clear
+        if (Math.hypot(x - 152, z - 258) < BULB_R + 5) continue; // and the gravel clearing
         if (rr < LAKE.r) forestGrass.push([x, z, Math.max(y, LAKE.water - 0.3), 1.6 + frng() * 0.9]); // reeds at the water's edge
         else if (frng() < 0.5) forestGrass.push([x, z, y + 0.02, 1.0 + frng() * 0.7]);
         else if (frng() < 0.35) prop('dande' + (2 + Math.floor(frng() * 3)), x, y, z, frng() * 6.28, 1.4);

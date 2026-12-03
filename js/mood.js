@@ -62,8 +62,8 @@ export class Mood {
     }
     if (f === 0 && want === 'day') return;
     this.sunDir.lerpVectors(D.dir, S.dir, f).normalize();
-    s.fog.color.copy(D.fog).lerp(new THREE.Color('#e9b07a'), f);
-    s.fog.near = THREE.MathUtils.lerp(D.near, 25, f); s.fog.far = THREE.MathUtils.lerp(D.far, 300, f);
+    s.fog.color.copy(D.fog).lerp(new THREE.Color('#c9a08e'), f);
+    s.fog.near = THREE.MathUtils.lerp(D.near, 70, f); s.fog.far = THREE.MathUtils.lerp(D.far, 620, f); // light haze; thick fog turned the sea into an orange "desert"
     this.sun.color.copy(D.sun).lerp(new THREE.Color('#ff9a4a'), f);
     this.sun.intensity = THREE.MathUtils.lerp(D.sunI, 2.6, f);
     this.hemi.color.copy(D.hemi).lerp(new THREE.Color('#ffc58f'), f);

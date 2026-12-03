@@ -36,6 +36,15 @@ function strip(samples, a, b, lift, closed, uvScale = 14) {
   if (nrm.getY(0) < 0) { const idx = g.index.array; for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } g.computeVertexNormals(); }
   return g;
 }
+// A round pad (turning circle, clearing) that follows the ground. It needs rings of vertices
+// between the middle and the edge, or the ground pokes through it.
+function disc(cx, cz, R, lift, uvScale) {
+  const g = new THREE.RingGeometry(0.001, R, 48, 12); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let k = 0; k < p.count; k++) { const x = p.getX(k) + cx, z = p.getZ(k) + cz; p.setXYZ(k, x, terrainY(x, z) + lift, z); uv.setXY(k, x / uvScale, z / uvScale); }
+  g.computeVertexNormals();
+  return g;
+}
 const nearJunction = (x, z, r) => JUNCTIONS.some(([jx, jz]) => Math.hypot(x - jx, z - jz) < r);
 
 export function buildHeights(ctx) {
@@ -58,10 +67,7 @@ export function buildHeights(ctx) {
     else roadGeos.push(strip(S, -HROAD_HALF, HROAD_HALF, LIFT + ri * 0.004, r.closed));
     if (r.trail) {
       const e = S[S.length - 1];
-      const cg = new THREE.CircleGeometry(BULB_R + 4, 36); cg.rotateX(-Math.PI / 2);
-      const p = cg.attributes.position, uv = cg.attributes.uv;
-      for (let k = 0; k < p.count; k++) { const x = p.getX(k) + e.x, z = p.getZ(k) + e.z; p.setXYZ(k, x, terrainY(x, z) + LIFT, z); uv.setXY(k, x / 6, z / 6); }
-      cg.computeVertexNormals(); trailGeos.push(cg);
+      trailGeos.push(disc(e.x, e.z, BULB_R + 4, LIFT + 0.03, 6));
       return; // a gravel trail: no lines, lamps or palm island
     }
     // markings: edge lines and a dashed center line, left off where roads meet
@@ -87,11 +93,7 @@ export function buildHeights(ctx) {
     // cul-de-sac: a round turning circle at the end
     if (r.bulb) {
       const e = S[S.length - 1];
-      const cg = new THREE.CircleGeometry(BULB_R, 36); cg.rotateX(-Math.PI / 2);
-      const p = cg.attributes.position, uv = cg.attributes.uv;
-      for (let k = 0; k < p.count; k++) { const x = p.getX(k) + e.x, z = p.getZ(k) + e.z; p.setXYZ(k, x, terrainY(x, z) + LIFT + 0.01, z); uv.setXY(k, x / 14, z / 14); }
-      cg.computeVertexNormals();
-      roadGeos.push(cg);
+      roadGeos.push(disc(e.x, e.z, BULB_R, LIFT + 0.01, 14));
       // a little island of palms in the middle
       const ry = terrainY(e.x, e.z);
       B.add(new THREE.CylinderGeometry(3.2, 3.4, 0.35, 24), 'stone', M.stone, { x: e.x, y: ry + 0.2, z: e.z });

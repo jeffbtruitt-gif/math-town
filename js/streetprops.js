@@ -25,7 +25,7 @@ const LIST = {
   stumpA: { id: 'tree_stump_01' },
   stumpB: { id: 'tree_stump_02' },
   branches: { id: 'dry_branches_medium_01' },
-  pier: { id: 'modular_wooden_pier' },
+  pier: { id: 'modular_wooden_pier', drop: /poles|planks|section_05/ }, // the kit's spare pieces are laid out beside the pier
   dande: { id: 'dandelion_01', split: true },
 };
 
