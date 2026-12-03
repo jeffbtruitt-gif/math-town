@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND } from './world.js';
+import { inLake } from './terrain.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -356,6 +357,7 @@ export class Car {
     if (Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0) {
       this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3;
     }
+    if (inLake(this.x, this.z)) { this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3; } // the forest lake
 
     this.collide(colliders, smalls, now, movers);
     this.syncMesh(dt, vF);

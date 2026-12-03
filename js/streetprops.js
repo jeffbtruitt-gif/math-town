@@ -25,6 +25,8 @@ const LIST = {
   stumpA: { id: 'tree_stump_01' },
   stumpB: { id: 'tree_stump_02' },
   branches: { id: 'dry_branches_medium_01' },
+  pier: { id: 'modular_wooden_pier' },
+  dande: { id: 'dandelion_01', split: true },
 };
 
 export const PROPS = {}; // key -> group sitting on the ground, centered at the origin

@@ -161,7 +161,7 @@ export function buildHeights(ctx) {
     home.portal = makePortal(home.color, home.pad.r, home.pad.x, y, home.pad.z); scene.add(home.portal);
     const label = labelSprite(`${home.icon} ${home.name}`, '#ffffff', '#1b1b1b', 1.1);
     label.position.set(cx, y + 16, cz - 4); scene.add(label);
-    beacons.push({ st: home, label });
+    beacons.push({ st: home, label, baseY: y + 16 });
     for (const [ox, oz] of [[-24, -18], [-24, 8], [24, -18], [24, 8], [-10, -24], [10, -24]]) foliage.add(rng() < 0.5 ? 'palm' : 'broad', cx + ox, cz + oz, y, 1);
   }
 

@@ -18,12 +18,13 @@ const engineSound = new EngineSound();
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
+import { Mood } from './mood.js';
 import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
 import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 16'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 17'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -85,12 +86,14 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1400);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.4;
 }
-scene.add(new THREE.HemisphereLight('#cfe4ff', '#5d6b45', 0.75));
+const hemi = new THREE.HemisphereLight('#cfe4ff', '#5d6b45', 0.75);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffdcae', 3.0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
 scene.add(sun, sun.target);
+const mood = new Mood({ scene, renderer, sun, hemi, sunDir }); // golden hour in the pine forest
 
 // ---------- Graphics quality: Low / Medium / High ----------
 let quality = localStorage.getItem('mathtown.quality') || 'medium';
@@ -550,10 +553,11 @@ function frame(now) {
     world.foliage.update(dt, camera, now);
     world.updateDowntown(camera, now / 1000);
     world.geysers.update(dt);
+    mood.update(dt, car.x, car.z);
     world.knock.update(dt);
     world.water.material.map.offset.x += dt * 0.02;
     world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
-    for (const b of world.beacons) b.label.position.y = (b.st.type === 'home' ? 16 : 18) + Math.sin(now / 600) * 0.4;
+    for (const b of world.beacons) b.label.position.y = (b.baseY ?? 18) + Math.sin(now / 600) * 0.4;
     if (game.freezeCam) { const f = game.freezeCam; if (f.lx !== undefined) { camera.position.set(f.x, f.h, f.z); camera.lookAt(f.lx, f.ly, f.lz); } else { camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); } }
     else updateCamera(dt, false);
     drawMinimap();
@@ -562,6 +566,7 @@ function frame(now) {
     world.foliage.update(dt, camera, now);
     world.updateDowntown(camera, now / 1000);
     world.geysers.update(dt);
+    mood.update(dt, car.x, car.z);
     world.knock.update(dt);
     // idle orbit behind the start screen
     const t = now / 9000;

@@ -83,6 +83,8 @@ export const HROADS = [
 ];
 // The pine forest covers the foot of the northern mountain.
 export const FOREST = { x0: -110, x1: 215, z0: 186, z1: 340 };
+// A lake in the forest, next to the trail's clearing.
+export const LAKE = { x: 180, z: 250, r: 24 };
 export const forestAt = (x, z, y) => smooth(FOREST.z0 - 4, FOREST.z0 + 12, z) * smooth(0.2, 1.4, y) * smooth(FOREST.x0, FOREST.x0 + 25, x) * smooth(FOREST.x1, FOREST.x1 - 25, x);
 export const JUNCTIONS = [[30, 174], [-97, 90], [-97, -30], [-97, -90], [-229.8, 30], [-180, -15], [-200, -71.6], [-150.5, -19.5], [-160, -99.5]];
 export const BULB_R = 11;
@@ -167,6 +169,14 @@ for (const r of HROADS) {
 }
 for (const l of LOTS) flat(l.x, l.z, 8, 8, l.y);
 export const HOME_Y = baseY(HOME_LOT.x, HOME_LOT.z);
+// level a wide shelf round the lake, then dig the basin in terrainY
+LAKE.y = Math.max(1.5, baseY(LAKE.x, LAKE.z));
+for (let a = 0; a < 24; a++) for (const rr of [0, 10, 20, 30]) {
+  if (rr === 0 && a) continue;
+  flat(LAKE.x + Math.cos(a / 24 * 6.283) * rr, LAKE.z + Math.sin(a / 24 * 6.283) * rr, 7, 12, LAKE.y + 0.6);
+}
+LAKE.water = LAKE.y + 0.1;
+export const inLake = (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r - 3.5;
 for (let x = -20; x <= 20; x += 5) for (let z = -18; z <= 30; z += 6) flat(HOME_LOT.x + x, HOME_LOT.z + z, 4, 10, HOME_Y);
 
 export function terrainY(x, z) {
@@ -183,7 +193,10 @@ export function terrainY(x, z) {
   }
   if (!den) return base;
   const y = base + (num / den - base) * wmax;
-  if (north) return y;
+  if (north) {
+    const ld = Math.hypot(x - LAKE.x, z - LAKE.z);
+    return ld < LAKE.r ? y - 2.4 * smooth(LAKE.r, LAKE.r - 9, ld) : y;
+  }
   return y + (base - y) * smooth(GRID_WEST - 12, GRID_WEST - 4, x); // meet the grid streets exactly
 }
 
