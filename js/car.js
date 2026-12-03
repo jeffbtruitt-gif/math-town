@@ -366,7 +366,7 @@ export class Car {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     // The ocean: you can drive on the sand, but not into the water
-    if (Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0) {
+    if (!this.air && Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0) {
       this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3;
     }
     // the side of a jump ramp is a wall when you're on the ground
@@ -463,6 +463,8 @@ export class Car {
       y = this.y + this.vy * dt; this.airPitch = this.pitch;
     }
     if (!this.air) { const rp = rampAt(this.x, this.z); this.rampVy = rp ? rp.gx * this.vx + rp.gz * this.vz : 0; }
+    if (!this.air && dt && !(Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0)) this.lastLand = { x: this.x, z: this.z, h: this.heading };
+    this.inSea = !this.air && Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0;
     let roll = 0;
     if (this.air) {
       const hs = Math.hypot(this.vx, this.vz) || 1;

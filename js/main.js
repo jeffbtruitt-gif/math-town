@@ -25,7 +25,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 28'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 29'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -519,9 +519,11 @@ function frame(now) {
     const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
     if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
     // came down in the river? splash, and back to the ramp
-    if (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5)) {
+    if (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5))) {
       let best = null, bd = 1e9; for (const r of RAMPS) if (r.river) { const d = Math.hypot(car.x - r.x0, car.z - r.z0); if (d < bd) { bd = d; best = r; } }
-      if (best) { car.place(best.x0 - best.s * 10, best.z0 - best.c * 10, best.a); car.landed = null; }
+      if (best && (bd < 90 || !car.lastLand)) car.place(best.x0 - best.s * 10, best.z0 - best.c * 10, best.a);
+      else if (car.lastLand) car.place(car.lastLand.x, car.lastLand.z, car.lastLand.h + Math.PI);
+      car.landed = null;
       sfx('splash'); UI.toast('💦 SPLASH! Not quite far enough. Go faster and try again!');
     }
     if (car.landed) { // a jump just ended
