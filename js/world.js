@@ -918,7 +918,7 @@ function makeStationBuilding(scene, B, st) {
   } else if (st.type === 'dealer') {
     // a glass showroom you can see into: polished floor, back and side walls, glass front with
     // dark mullions, a roof that overhangs as a canopy, ceiling lights and two cars on display
-    const white = mat('#f2f2f0', { roughness: 0.5 });
+    const white = pbrMat('white_stucco_02', 5, 2, { color: '#f6f5f1', normalScale: 0.6 });
     const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), mat('#dedbd6', { roughness: 0.15, metalness: 0.1 })); floor.position.y = 0.15; floor.receiveShadow = true; g.add(floor);
     const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.4), white); back.position.set(0, h / 2, -d / 2 + 0.2); back.castShadow = true; g.add(back);
     for (const sx of [-1, 1]) {
@@ -934,6 +934,17 @@ function makeStationBuilding(scene, B, st) {
     for (const y of [0.35, h - 2.2]) { const t = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, 0.18), frame); t.position.set(0, y, d / 2 + 0.05); g.add(t); }
     for (const x of [-w / 2 - 1, w / 2 + 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, h, 12), frame); c.position.set(x, h / 2, d / 2 + 3.6); c.castShadow = true; g.add(c); }
     for (let i = -2; i <= 2; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.06, 1.2), new THREE.MeshStandardMaterial({ color: '#fffaf0', emissive: '#fff2d6', emissiveIntensity: 1.2 })); l.position.set(i * 4, h - 0.05, 0.5); g.add(l); }
+    // the back and sides: a colour band, a service door with its sign, windows and roof units
+    const band = mat(st.color), darkG = new THREE.MeshStandardMaterial({ color: '#2e4a5e', roughness: 0.1, metalness: 0.5 });
+    const bk = (bw, bh, bd, m, x, y, z) => { const me = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m); me.position.set(x, y, z); me.castShadow = true; g.add(me); return me; };
+    bk(w + 0.1, 0.6, 0.1, band, 0, h - 0.9, -d / 2 - 0.02);
+    for (const sx of [-1, 1]) bk(0.1, 0.6, d * 0.45, band, sx * (w / 2 + 0.02), h - 0.9, -d / 2 + d * 0.225);
+    const sd = new THREE.Mesh(new THREE.BoxGeometry(5, 4.2, 0.12), new THREE.MeshStandardMaterial({ map: rollDoorTex(), roughness: 0.45, metalness: 0.35 })); sd.position.set(-5, 2.1, -d / 2 - 0.08); g.add(sd);
+    bk(5.6, 0.35, 0.4, mat('#4a545c', { metalness: 0.5 }), -5, 4.4, -d / 2 - 0.2);
+    const svc = plaque('SERVICE', '#263238', '#ffffff', 3.2, 0.7); svc.position.set(-5, 5.2, -d / 2 - 0.07); svc.rotation.y = Math.PI; g.add(svc);
+    for (const x of [2, 5.5, 9]) { bk(2.4, 1.6, 0.1, darkG, x, 4.2, -d / 2 - 0.06); bk(2.7, 0.15, 0.3, mat('#d9d6cf'), x, 3.35, -d / 2 - 0.12); }
+    const big = plaque('CAR DEALERSHIP', st.color, '#ffffff', 10, 1.2, { border: '#ffffff' }); big.position.set(3, h - 2.2 + 0.05, -d / 2 - 0.07); big.rotation.y = Math.PI; g.add(big);
+    for (const [x, z] of [[-6, -2], [6, -3.5]]) bk(2.6, 1.2, 1.8, mat('#b0b7bf', { metalness: 0.5, roughness: 0.4 }), x, h + 1.3, z);
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 3.1, 1.6, 0.3), mat(st.color)); stripe.position.set(0, h + 0.35, d / 2 + 4.6); g.add(stripe);
     const sign = signMesh('CAR DEALERSHIP', st.color, '#ffffff', 16); sign.position.set(0, h + 0.35, d / 2 + 4.77); g.add(sign);
     // the real Falcon 4S model is 650k triangles: too heavy for a window display, so the showroom uses simpler cars
