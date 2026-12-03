@@ -78,9 +78,10 @@ export const UPGRADES = {
   turbo:  { name: 'Turbo', desc: 'A little faster, a lot louder (listen for the whistle!)', costs: [400, 900, 1700], levels: [2, 4, 5],
     tiers: ['Single turbo', 'Twin turbo', 'Race turbo'] },
   tires:  { name: 'Tires', desc: 'Grip and handling', costs: [150, 400, 800], levels: [1, 2, 4], tiers: ['Street', 'Sport', 'Racing slicks'] },
+  springs: { name: 'Jump Springs', desc: 'Press J to jump: springs make you jump higher', costs: [200, 500, 1000], levels: [1, 3, 5], tiers: ['Bouncy', 'Super bouncy', 'Moon springs'] },
   nitro:  { name: 'Nitro', desc: 'Hold Shift for a boost', costs: [250, 600, 1200], levels: [2, 4, 6], tiers: ['Small tank', 'Big tank', 'Double bottle'] },
 };
-export const UPGRADE_ORDER = ['engine', 'turbo', 'tires', 'nitro'];
+export const UPGRADE_ORDER = ['engine', 'turbo', 'tires', 'springs', 'nitro'];
 
 export const PAINTS = ['#4fa3ff', '#e0533d', '#ffb020', '#38c172', '#9b5de5', '#f5f5f5', '#222831', '#ff6fb5', '#00c2c7', '#8d6e63'];
 
@@ -113,8 +114,8 @@ export const SELL_BACK = 0.5;
 
 // Repairs: coins per 1% of damage, and real seconds in the shop per 1% of damage.
 export const REPAIR = {
-  coinsPerPct: { compact: 0.75, pickup: 1.5, muscle: 2.25, yukon: 2.5, monster: 3, humvee: 3.5, velar: 4, supercar: 4.5, stradale: 5.5, vision: 5.75, diablo: 6 }, // 25% cheaper than launch
-  secondsPerPct: 1.2,   // 100% damage = 2 minutes in the shop
-  tow: 20,
+  coinsPerPct: { compact: 0.3, pickup: 0.6, muscle: 0.9, yukon: 1, monster: 1.2, humvee: 1.4, velar: 1.6, supercar: 1.8, stradale: 2.2, vision: 2.3, diablo: 2.4 }, // Dec 3: 60% cheaper again
+  secondsPerPct: 0.6,   // 100% damage = 1 minute in the shop
+  tow: 10,
 };
 export const LOANER = { name: 'Loaner Car', paint: '#9e9e9e' };

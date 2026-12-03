@@ -264,6 +264,7 @@ export function carTuning(key, up) {
     turn: 1.5 + s.handling * 0.1 + t * 0.14,
     offroad: s.offroad,
     nitro: n,
+    hop: 7.5 + (up.springs || 0) * 1.9,   // jump speed (J)
     radius: key === 'monster' ? 2.7 : key === 'pickup' || key === 'yukon' || key === 'humvee' ? 2.3 : key === 'velar' ? 2.15 : 2.0,
     crusher: key === 'monster',
   };
@@ -316,7 +317,8 @@ export class Car {
       // Steering still turns the car a little, so you can line up the landing.
       const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
       this.steer = steer; this.boosting = false; this.braking = false;
-      this.heading += steer * 0.9 * dt;
+      const spin = steer * 3.2 * dt; // spin tricks!
+      this.heading += spin; this.spinAcc += spin;
       this.vx *= 1 - 0.05 * dt; this.vz *= 1 - 0.05 * dt;
     } else {
       // Nitro
@@ -376,11 +378,20 @@ export class Car {
     return { onRoad, hit: this.hit };
   }
 
+  // Press J: hop into the air (only from the ground)
+  jump() {
+    if (this.air || !this.mesh) return false;
+    this.air = true; this.vy = this.tune.hop; this.airTime = 0; this.bounced = false; this.spinAcc = 0;
+    this.airPitch = this.pitch || 0; this.squash = 0.12;
+    return true;
+  }
+
   // Record how hard we hit something (impact speed into the obstacle).
-  impact(v, factor = 1) { if (v > 7) this.hit = Math.max(this.hit, (v - 7) * 2.2 * factor); }
+  impact(v, factor = 1) { if (v > 9) this.hit = Math.max(this.hit, (v - 9) * 0.9 * factor); } // gentle: about 40% of the old damage
 
   collide(colliders, smalls, now, movers = []) {
     const r = this.tune.radius;
+    if (this.air && this.y - heightAt(this.x, this.z) > 1.1) { smalls = []; movers = []; } // jumping over traffic and lamp posts
     for (const b of colliders) {
       const cx = Math.max(b.minX, Math.min(this.x, b.maxX));
       const cz = Math.max(b.minZ, Math.min(this.z, b.maxZ));
@@ -441,11 +452,11 @@ export class Car {
       if (y <= ground) {
         const hitV = -this.vy; y = ground;
         if (hitV > 9 && !this.bounced) { this.vy = hitV * 0.2; this.bounced = true; y = ground + 0.01; }
-        else { this.air = false; this.vy = 0; this.landed = { t: this.airTime, v: hitV }; this.squash = Math.min(0.3, hitV * 0.025); }
+        else { this.air = false; this.vy = 0; this.landed = { t: this.airTime, v: hitV, spin: this.spinAcc || 0 }; this.squash = Math.min(0.3, hitV * 0.025); }
       }
     } else if (this.rampVy > 2.5 && ground < this.y + this.rampVy * dt * 0.5) {
       // off the lip of a ramp: launch!
-      this.air = true; this.vy = this.rampVy; this.airTime = 0; this.bounced = false;
+      this.air = true; this.vy = this.rampVy; this.airTime = 0; this.bounced = false; this.spinAcc = 0;
       y = this.y + this.vy * dt; this.airPitch = this.pitch;
     }
     if (!this.air) { const rp = rampAt(this.x, this.z); this.rampVy = rp ? rp.gx * this.vx + rp.gz * this.vz : 0; }

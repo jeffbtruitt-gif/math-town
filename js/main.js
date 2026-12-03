@@ -24,7 +24,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 23'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 24'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -239,6 +239,7 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); enterStation(); }
+  if (e.code === 'KeyJ' && !e.repeat && car.jump()) sfx('hop');
   if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
   if (e.code === 'KeyM') toggleMute();
   if (e.key === 'Escape') openMenu();
@@ -263,7 +264,7 @@ function sfx(name) {
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (name === 'splash') return splash();
-    const notes = { coin: [988, 1319], win: [523, 659, 784], lose: [330, 262], buy: [659, 784, 988, 1319], crash: [110, 80], land: [150, 95] }[name] || [440];
+    const notes = { coin: [988, 1319], win: [523, 659, 784], lose: [330, 262], buy: [659, 784, 988, 1319], crash: [110, 80], land: [150, 95], hop: [330, 520] }[name] || [440];
     notes.forEach((f, i) => {
       const o = audio.createOscillator(), g = audio.createGain();
       o.type = name === 'lose' ? 'triangle' : name === 'crash' || name === 'land' ? 'sawtooth' : 'square';
@@ -355,7 +356,7 @@ function drawMinimap() {
   mctx.clearRect(0, 0, MM, MM);
   mctx.drawImage(mmBase, 0, 0);
   mctx.fillStyle = '#ffd23f';
-  for (const p of pickups) if (p.mesh.visible) { const [x, y] = toMM(p.x, p.z); mctx.fillRect(x - 1, y - 1, 2, 2); }
+  for (const p of pickups) if (p.mesh.visible && p.yAbs === undefined) { const [x, y] = toMM(p.x, p.z); mctx.fillRect(x - 1, y - 1, 2, 2); }
   mctx.font = '13px system-ui';
   mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
   for (const s of STATIONS) {
@@ -433,7 +434,7 @@ function onCrash(hit) {
   const now = performance.now();
   if (c.damage >= 100 && before < 100) {
     UI.toast('💥 Your car broke down! Limp to the 🚗 Dealership repair shop, or call a tow from the Menu.', 'bad');
-  } else if (hit > 4 && now - lastCrashToast > 2500) {
+  } else if (hit > 2 && now - lastCrashToast > 2500) {
     lastCrashToast = now;
     UI.toast(`💥 Crash! Condition ${Math.round(100 - c.damage)}%`);
   }
@@ -517,9 +518,14 @@ function frame(now) {
     const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
     if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
     if (car.landed) { // a jump just ended
-      const t = car.landed.t; car.landed = null;
+      const { t, spin } = car.landed; car.landed = null;
       sfx('land');
-      if (t > 0.7) UI.toast(t > 1.3 ? `🚀 HUGE air! ${t.toFixed(1)} seconds!` : `🛫 Big air! ${t.toFixed(1)} s`);
+      const turns = Math.floor(Math.abs(spin) / (Math.PI * 2) + 0.15); // a 360 counts if you get most of the way round
+      let bonus = t > 1.0 ? Math.floor(t * 2) : 0;
+      if (turns > 0) bonus += turns * 5;
+      const trick = turns > 1 ? `${turns * 360}° SPIN! ` : turns ? '360 SPIN! ' : '';
+      if (bonus > 0 && !game.loaner) { game.addCoins(bonus); sfx('coin'); }
+      if (trick || t > 0.7) UI.toast(`${turns ? '🌀' : t > 1.3 ? '🚀' : '🛫'} ${trick}${t > 1.3 ? 'HUGE air' : t > 0.7 ? 'Big air' : 'Nice'}! ${t.toFixed(1)} s${bonus ? ` · +${bonus} coins` : ''}`);
     }
     updateSmoke(dt, now);
     updateHomeDoor(dt);
@@ -530,13 +536,14 @@ function frame(now) {
     // pickups
     for (const p of pickups) {
       if (!p.mesh.visible) {
-        if (now > p.respawnAt) { const [x, z] = p.spot(); p.x = x; p.z = z; p.mesh.position.set(x, 1.4 + heightAt(x, z), z); p.mesh.visible = true; }
+        if (now > p.respawnAt) { const [x, z] = p.spot(); p.x = x; p.z = z; p.mesh.position.set(x, p.yAbs ?? 1.4 + heightAt(x, z), z); p.mesh.visible = true; }
         continue;
       }
       p.spin.rotation.y += dt * 3;
-      p.mesh.position.y = 1.4 + heightAt(p.x, p.z) + Math.sin(now / 300 + p.x) * 0.25;
-      if (Math.hypot(car.x - p.x, car.z - p.z) < car.tune.radius + 1.2) {
-        p.mesh.visible = false; p.respawnAt = now + 60000;
+      const py = p.yAbs ?? 1.4 + heightAt(p.x, p.z);
+      p.mesh.position.y = py + Math.sin(now / 300 + p.x) * 0.25;
+      if (Math.hypot(car.x - p.x, car.z - p.z) < car.tune.radius + 1.2 && Math.abs(car.y + 0.9 - py) < 1.9) {
+        p.mesh.visible = false; p.respawnAt = now + (p.yAbs !== undefined ? 30000 : 60000);
         game.save.stats.pickups++;
         game.addCoins(PAYOUT.pickup); sfx('coin');
       }
@@ -564,6 +571,7 @@ function frame(now) {
     world.foliage.update(dt, camera, now);
     world.updateDowntown(camera, now / 1000);
     world.geysers.update(dt);
+    world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); });
     mood.update(dt, car.x, car.z);
     world.knock.update(dt);
     world.water.material.map.offset.x += dt * 0.02;

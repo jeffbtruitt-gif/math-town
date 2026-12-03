@@ -27,6 +27,15 @@ const LIST = {
   branches: { id: 'dry_branches_medium_01' },
   pier: { id: 'modular_wooden_pier', drop: /poles|planks|section_05/ }, // the kit's spare pieces are laid out beside the pier
   dande: { id: 'dandelion_01', split: true },
+  // fun extras
+  tyre: { id: 'old_tyre' },
+  duck: { id: 'rubber_duck_toy' },
+  whale: { id: 'bronze_whale_statue' },
+  buoy: { id: 'ocean_buoy' },
+  ship: { id: 'dutch_ship_large_01' },
+  chest: { id: 'treasure_chest' },
+  gnome: { id: 'garden_gnome' },
+  covered: { id: 'covered_car' },
 };
 
 export const PROPS = {}; // key -> group sitting on the ground, centered at the origin

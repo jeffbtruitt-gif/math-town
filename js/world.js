@@ -1667,6 +1667,45 @@ export function buildWorld(scene, renderer) {
   smalls.push(...foliage.smalls());
   const foliageReady = foliage.build();
 
+  // ---------- Fun extras from Poly Haven (CC0) ----------
+  const fit = (key, h) => { const o = PROPS[key]; if (!o) return 1; const b = new THREE.Box3().setFromObject(o); return h / Math.max(0.01, b.max.y - b.min.y); };
+  const big = (key, h, x, y, z, ry = 0) => { if (!PROPS[key]) return null; const o = PROPS[key].clone(); o.scale.setScalar(fit(key, h)); o.position.set(x, y, z); o.rotation.y = ry; scene.add(o); return o; };
+  // tire stacks beside each jump ramp
+  if (PROPS.tyre) {
+    const ts = fit('tyre', 0.24);
+    for (const r of RAMPS) for (const side of [-1, 1]) for (const u of [-1.5, r.L + 1.5]) {
+      const v = side * (r.w / 2 + 1.4), x = r.x0 + r.s * u + r.c * v, z = r.z0 + r.c * u - r.s * v, g = groundAt(x, z);
+      const n = u < 0 ? 3 : 4; for (let k = 0; k < n; k++) prop('tyre', x + (k % 2) * 0.05, g + k * 0.24, z, k * 0.7, ts);
+    }
+  }
+  // garden gnomes in some front yards up in the Heights
+  if (PROPS.gnome) { const gs = fit('gnome', 0.75); LOTS.forEach((l, i) => { if (i % 3) return; const fx = Math.sin(l.ry), fz = Math.cos(l.ry); const x = l.x + fx * 7 + fz * 4.5, z = l.z + fz * 7 - fx * 4.5; prop('gnome', x, l.y, z, l.ry, gs); }); }
+  // covered cars waiting beside the garages
+  if (PROPS.covered) for (const st of STATIONS) if (st.type === 'garage') { const cs = fit('covered', 1.45); prop('covered', st.block[0] + 15.5, 0.12, st.block[1] - 4, 0.15, cs); prop('covered', st.block[0] + 15.8, 0.12, st.block[1] - 10, -0.1, cs); }
+  // a bronze whale leaping out of the fountain in the bank-side park
+  if (PROPS.whale) { const [px, pz] = PARKS[0]; big('whale', 2.6, px, 2.95, pz, 0.8); }
+  // a pirate ship sailing round the island, buoys bobbing offshore, giant rubber ducks, and treasure on the beach
+  const ship = big('ship', 30, 0, RIVER.water - 2.2, 0);
+  const buoys = [];
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.3, b = big('buoy', 2.4, Math.cos(a) * 248, RIVER.water - 0.3, Math.sin(a) * 248); if (b) buoys.push(b); }
+  const ducks = [];
+  const lakeDuck = big('duck', 3.2, LAKE.x, LAKE.water - 0.2, LAKE.z); if (lakeDuck) ducks.push({ o: lakeDuck, path: (t) => [LAKE.x + Math.cos(t * 0.12) * 11, LAKE.z + Math.sin(t * 0.12) * 11, -t * 0.12], y: LAKE.water - 0.2 });
+  const riverDuck = big('duck', 2.6, 0, RIVER.water - 0.2, RIVER.z); if (riverDuck) ducks.push({ o: riverDuck, path: (t) => [Math.sin(t * 0.08) * 18, RIVER.z + Math.sin(t * 0.21) * 3, Math.cos(t * 0.08) > 0 ? Math.PI / 2 : -Math.PI / 2], y: RIVER.water - 0.2 });
+  const chestSpots = [[196, -120], [130, -197], [196, 40], [60, -197]];
+  const chest = big('chest', 1.2, 0, 0, 0);
+  const treasure = { o: chest, i: 0, next: 0 };
+  const placeChest = () => { if (!chest) return; const [x, z] = chestSpots[treasure.i % chestSpots.length]; chest.position.set(x, Math.max(0, terrainY(x, z)), z); chest.rotation.y = treasure.i * 1.3; chest.visible = true; treasure.x = x; treasure.z = z; };
+  placeChest();
+  const fun = (dt, now, car, onTreasure) => {
+    const t = now / 1000;
+    if (ship) { const a = t * 0.012, R = 300; ship.position.set(Math.cos(a) * R, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, Math.sin(a) * R); ship.rotation.set(Math.sin(t * 0.5) * 0.03, -a, Math.sin(t * 0.6) * 0.04); }
+    buoys.forEach((b, i) => { b.position.y = RIVER.water - 0.3 + Math.sin(t * 1.3 + i) * 0.2; b.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.12; });
+    for (const d of ducks) { const [x, z, ry] = d.path(t); d.o.position.set(x, d.y + Math.sin(t * 1.7) * 0.1, z); d.o.rotation.y = ry; d.o.rotation.z = Math.sin(t * 1.1) * 0.06; }
+    if (chest) {
+      if (!chest.visible && now > treasure.next) { treasure.i++; placeChest(); }
+      if (chest.visible && Math.hypot(car.x - treasure.x, car.z - treasure.z) < 3.2) { chest.visible = false; treasure.next = now + 5 * 60000; onTreasure && onTreasure(); }
+    }
+  };
   B.flush(scene);
   const downtownUpdate = DT ? DT.finish(scene) : () => {};
   const parkedUpdate = parked.finish(scene);
@@ -1713,7 +1752,7 @@ export function buildWorld(scene, renderer) {
   colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5 }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5 }); // the forest mountain stays open
 
   knock.finish();
-  return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown };
+  return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown, fun };
 }
 
 // ---------- Coin pickups ----------
@@ -1774,5 +1813,22 @@ export function buildPickups(scene, count = 30) {
     scene.add(m);
     pickups.push({ mesh: m, spin, x, z, respawnAt: 0, spot });
   }
+  // Sky coins: arcs over every jump ramp, and rows floating over streets that you need to jump (J) for
+  const sky = (x, z, y) => {
+    const m = new THREE.Group();
+    const spin = new THREE.Mesh(coinGeo, coinMat); spin.castShadow = true; m.add(spin);
+    const glow = new THREE.Sprite(glowMat); glow.scale.setScalar(3.6); m.add(glow);
+    m.position.set(x, y, z); scene.add(m);
+    pickups.push({ mesh: m, spin, x, z, yAbs: y, respawnAt: 0, spot: () => [x, z] });
+  };
+  for (const r of RAMPS) {
+    const [lx, lz] = [r.x0 + r.s * r.L, r.z0 + r.c * r.L], g0 = groundAt(lx, lz);
+    for (let k = 0; k < 5; k++) { const d = 3 + k * 4.5; sky(lx + r.s * d, lz + r.c * d, g0 + r.H + 1.2 + 3.2 * Math.sin(Math.PI * (d + 2) / 26)); }
+  }
+  const hops = [[0, -150], [60, -90], [120, -30], [-60, 30], [0, 90], [60, 150], [120, 90], [-60, -90]];
+  hops.forEach(([x, z], i) => {
+    const alongX = i % 2 === 0; // over an east-west street or a north-south one
+    for (let k = -1; k <= 1; k++) { const cx = alongX ? x + k * 4 : GX[Math.floor(i / 2) % GX.length], cz = alongX ? z : BZ[i % BZ.length] + k * 4; sky(cx, cz, heightAt(cx, cz) + 3.3); }
+  });
   return pickups;
 }
