@@ -635,7 +635,7 @@ function boot() {
 boot();
 
 // Test hooks for local automated checks only.
-if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
+if (['127.0.0.1', 'localhost'].includes(location.hostname) || new URLSearchParams(location.search).has('dev')) {
   window.__test = {
     world: () => world,
     goto(id) { const s = STATIONS.find((x) => x.id === id); car.place(s.pad.x, s.pad.z, 0); },
