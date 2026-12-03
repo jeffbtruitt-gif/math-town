@@ -16,12 +16,13 @@ import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS } from './models.js';
 import { loadFacadeKit } from './buildings.js';
+import { loadStreetProps } from './streetprops.js';
 import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
 import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 10'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 11'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -102,7 +103,7 @@ function applyQuality() {
   const Q = QUALITY[quality];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.ratio));
   if (typeof sun !== 'undefined') sun.castShadow = Q.shadows;
-  if (typeof world !== 'undefined' && world) { world.foliage.nearDist = Q.trees; world.foliage.dirty = true; if (world.updateDowntown.dt) world.updateDowntown.dt.range = Q.detail; world.updateDowntown.parked.range = Math.max(80, Q.detail); }
+  if (typeof world !== 'undefined' && world) { world.foliage.nearDist = Q.trees; world.foliage.dirty = true; if (world.updateDowntown.dt) world.updateDowntown.dt.range = Q.detail; world.updateDowntown.parked.range = Math.max(80, Q.detail); world.updateDowntown.street.range = Math.max(55, Q.detail * 0.7); }
   composer = null;
   if (Q.ao || Q.bloom) {
     const w = window.innerWidth, h = window.innerHeight;
@@ -124,7 +125,7 @@ window.addEventListener('resize', resize); resize();
 
 $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Building the town…</p></div>';
 $('#start').classList.add('open');
-await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit()]);
+await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit(), loadStreetProps()]);
 const world = buildWorld(scene, renderer);
 loadPlants(scene, world.plantSpots); // loads in the background
 const traffic = new Traffic(scene);
@@ -488,7 +489,7 @@ function frame(now) {
         if (now > p.respawnAt) { const [x, z] = p.spot(); p.x = x; p.z = z; p.mesh.position.set(x, 1.4 + heightAt(x, z), z); p.mesh.visible = true; }
         continue;
       }
-      p.mesh.rotation.z += dt * 3;
+      p.spin.rotation.y += dt * 3;
       p.mesh.position.y = 1.4 + heightAt(p.x, p.z) + Math.sin(now / 300 + p.x) * 0.25;
       if (Math.hypot(car.x - p.x, car.z - p.z) < car.tune.radius + 1.2) {
         p.mesh.visible = false; p.respawnAt = now + 60000;

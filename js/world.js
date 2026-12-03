@@ -7,6 +7,7 @@ import { pbrMat, normalOnly } from './textures.js';
 import { Downtown, kitReady } from './buildings.js';
 import { NearInstances } from './props.js';
 import { npcKeys } from './models.js';
+import { PROPS } from './streetprops.js';
 
 export const ROAD_LINES = [-150, -90, -30, 30, 90, 150];
 export const ROAD_HALF = 7;
@@ -268,7 +269,7 @@ class Batcher {
   }
 }
 const M = {
-  sidewalk: () => pbrMat('concrete_pavers_02', 18, 18, { color: '#e8e4dc' }), curb: () => mat('#a9a69e'), white: () => mat('#f4f4f4'), dash: () => mat('#f5d042'),
+  sidewalk: () => pbrMat('concrete_pavers_02', 18, 18, { color: '#e8e4dc' }), curb: () => pbrMat('brushed_concrete', 12, 0.4, { color: '#d9d6cf', roughness: 0.95 }), white: () => mat('#f4f4f4'), dash: () => mat('#f5d042'),
   pole: () => mat('#3c4047'), lamp: () => mat('#fff3c4', { emissive: '#c9a84a' }), hydrant: () => mat('#d62828'),
   win: () => new THREE.MeshStandardMaterial({ color: '#557ea8', roughness: 0.1, metalness: 0.45 }), winLit: () => mat('#ffe8a3', { emissive: '#5c4a10' }), door: () => mat('#5d4037'),
   frame: () => mat('#e9e4da'), roofGrey: () => mat('#6d6d6d'), ac: () => mat('#b0b7bf'), wood: () => mat('#8d6e4f'),
@@ -499,6 +500,8 @@ function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
 
 // Realistic version: plaster facade with real windows/doors from the Poly Haven kit.
 let DT = null;
+let STREET = null; // street furniture drawn near the camera (Poly Haven props)
+const prop = (key, x, y, z, ry = 0, sc = 1) => STREET && STREET.place(key, x, y, z, ry, sc);
 function makeKitBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName) {
   const faceX = Math.sign(x - Math.round(x / 60) * 60) || 1; // the side street this corner building also faces
   const top = DT.add(x, z, w, d, h, faceZ, faceX, rng, shopName);
@@ -527,6 +530,18 @@ function makeKitBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName) {
     scene.add(sg);
   }
   for (let i = 0; i < 2; i++) FOLIAGE.add('bush', x - w / 2 + 1.5 + rng() * (w - 3), z + faceZ * (d / 2 + 0.9), 0.12, 0.5);
+  // Street furniture: planters by the door, café tables and a chalkboard at food shops,
+  // barrels and trash bags round the back.
+  const fz = z + faceZ * (d / 2), ry = faceZ > 0 ? 0 : Math.PI;
+  for (const ox of [-2.3, 2.3]) prop('planter', x + ox, 0.12, fz + faceZ * 0.45, ry + Math.PI / 2);
+  if (shopName && /PIZZA|BAKERY|ICE CREAM|CAFE|TACOS|CANDY/.test(shopName)) {
+    prop('chalkboard', x + 3.8, 0.12, fz + faceZ * 1.6, ry + 0.4);
+    for (const ox of [-5.5, -3.4]) if (Math.abs(ox) < w / 2 - 0.5) prop('cafe', x + ox, 0.12, fz + faceZ * 1.9, ry);
+  }
+  const bz = z - faceZ * (d / 2 + 0.7), bx = x + (rng() - 0.5) * (w - 4);
+  prop('barrel', bx, 0.12, bz, rng() * 6);
+  prop('trashbag', bx + 1.1, 0.12, bz + (rng() - 0.5) * 0.4, rng() * 6);
+  if (rng() < 0.5) prop('trashbag', bx + 1.7, 0.12, bz - 0.3, rng() * 6, 0.85);
 }
 
 function makeSmallHouse(scene, B, rng, x, z, faceZ) {
@@ -676,6 +691,9 @@ export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
+  STREET = new NearInstances(100);
+  for (const [k, g] of Object.entries(PROPS)) STREET.addModel(k, g);
+  const prng = seeded(4242); // separate random stream so props don't shift the rest of the town
   const rng = seeded(20261202);
   const B = new Batcher();
   const colliders = [];
@@ -750,6 +768,10 @@ export function buildWorld(scene, renderer) {
         if (ROAD_LINES[i] !== -90) B.box(0.25, 0.02, len, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: mid });
         else for (const [s0, s1] of [[a, BRIDGE.z0], [BRIDGE.z1, b]]) B.box(0.25, 0.02, s1 - s0, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: (s0 + s1) / 2 });
       }
+      // manhole covers in the lanes
+      const along = mid + (prng() - 0.5) * 12, lane = (prng() < 0.5 ? -1 : 1) * 3.4;
+      prop('manhole', along, -0.03, l + lane, prng() * 6.28);
+      if (ROAD_LINES[i] !== -90) prop('manhole', l - lane, -0.03, mid + (prng() - 0.5) * 12, prng() * 6.28);
     }
   }
   for (const ix of ROAD_LINES) for (const iz of ROAD_LINES) {
@@ -761,7 +783,7 @@ export function buildWorld(scene, renderer) {
     }
   }
 
-  // Stop lines with STOP painted before each intersection, and red curbs at the corners
+  // Stop lines with STOP painted before each intersection
   const stopMat = () => new THREE.MeshStandardMaterial({ map: stopTex(), transparent: true, roughness: 0.9, depthWrite: false });
   for (const ix of ROAD_LINES) for (const iz of ROAD_LINES) {
     for (const sd of [1, -1]) {
@@ -774,11 +796,6 @@ export function buildWorld(scene, renderer) {
       const xl = ix + sd * (ROAD_HALF + 4.6);
       B.box(0.5, 0.02, 6.2, 'white', M.white, { x: xl, y: 0.042, z: iz + sd * 3.3 });
       B.add(new THREE.PlaneGeometry(4.4, 2.2), 'stop', stopMat, { x: xl + sd * 2.2, y: 0.044, z: iz + sd * 3.4, rx: -Math.PI / 2, rz: sd > 0 ? Math.PI / 2 : -Math.PI / 2 });
-      for (const sd2 of [1, -1]) {
-        if (Math.abs(iz + sd2 * 12 - RIVER.z) < RIVER.bank + 2) continue;
-        B.box(0.42, 0.24, 5, 'redcurb', () => mat('#c0392b'), { x: ix + sd * (ROAD_HALF + 0.2), y: 0.12, z: iz + sd2 * (ROAD_HALF + 5.5) });
-        B.box(5, 0.24, 0.42, 'redcurb', () => mat('#c0392b'), { x: ix + sd2 * (ROAD_HALF + 5.5), y: 0.12, z: iz + sd * (ROAD_HALF + 0.2) });
-      }
     }
   }
 
@@ -890,18 +907,30 @@ export function buildWorld(scene, renderer) {
       if (riverside(cz) && sx !== 0) continue;
       if (isStation && sz === 1) continue; // keep driveways clear
       const px = cx + sx * (inner + 1.6) + (sz ? 12 : 0), pz = cz + sz * (inner + 1.6) + (sx ? -12 : 0);
-      B.add(new THREE.CylinderGeometry(0.16, 0.22, 7, 8), 'pole', M.pole, { x: px, y: 3.5, z: pz });
-      B.box(sx ? 2.4 : 0.18, 0.18, sz ? 2.4 : 0.18, 'pole', M.pole, { x: px + sx * 1.1, y: 6.9, z: pz + sz * 1.1 });
-      B.box(sx ? 0.9 : 0.7, 0.3, sz ? 0.7 : 0.9, 'lamp', M.lamp, { x: px + sx * 2.1, y: 6.7, z: pz + sz * 2.1 });
+      // tapered pole on a base, a curved arm and a cobra-head lamp
+      B.add(new THREE.CylinderGeometry(0.3, 0.36, 0.7, 14), 'pole', M.pole, { x: px, y: 0.47, z: pz });
+      B.add(new THREE.CylinderGeometry(0.1, 0.19, 6.6, 12), 'pole', M.pole, { x: px, y: 3.6, z: pz });
+      const arm = new THREE.QuadraticBezierCurve3(new THREE.Vector3(px, 6.7, pz), new THREE.Vector3(px + sx * 0.2, 7.6, pz + sz * 0.2), new THREE.Vector3(px + sx * 2.0, 7.35, pz + sz * 2.0));
+      B.add(new THREE.TubeGeometry(arm, 12, 0.075, 8, false), 'pole', M.pole, {});
+      const hx = px + sx * 2.35, hz = pz + sz * 2.35, hry = sx ? 0 : Math.PI / 2;
+      B.add(new THREE.SphereGeometry(0.5, 16, 10), 'pole', M.pole, { x: hx, y: 7.33, z: hz, sx: sx ? 1.5 : 0.75, sy: 0.32, sz: sz ? 1.5 : 0.75 });
+      B.add(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), 'lamp', M.lamp, { x: hx, y: 7.2, z: hz, sx: sx ? 1.45 : 0.8, sz: sz ? 1.45 : 0.8 });
     }
     // Hydrants, trash cans
     if (!isStation && Math.abs(cx * 3 + cz * 7) % 3 === 0) {
-      B.add(new THREE.CylinderGeometry(0.28, 0.32, 0.9, 8), 'hydrant', M.hydrant, { x: cx - 12, y: 0.55, z: cz + inner + 1.4 });
-      B.add(new THREE.SphereGeometry(0.3, 8, 6), 'hydrant', M.hydrant, { x: cx - 12, y: 1.0, z: cz + inner + 1.4 });
+      // fire hydrant: base flange, barrel, side nozzles and a domed cap with a nut
+      const hx = cx - 12, hz = cz + inner + 1.4;
+      const prof = [[0, 0], [0.3, 0], [0.3, 0.08], [0.22, 0.12], [0.2, 0.7], [0.26, 0.72], [0.26, 0.8], [0.2, 0.82], [0.2, 0.9], [0.12, 1.02], [0.05, 1.06], [0.06, 1.14], [0, 1.15]].map(([r, y]) => new THREE.Vector2(r, y));
+      B.add(new THREE.LatheGeometry(prof, 16), 'hydrant', M.hydrant, { x: hx, y: 0.12, z: hz });
+      B.add(new THREE.CylinderGeometry(0.08, 0.08, 0.6, 10), 'hydrant', M.hydrant, { x: hx, y: 0.62, z: hz, rz: Math.PI / 2 });
+      B.add(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 10), 'hydrant', M.hydrant, { x: hx, y: 0.62, z: hz + 0.25, rx: Math.PI / 2 });
+      for (const t of [-0.32, 0.32]) B.add(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 6), 'metal', M.metal, { x: hx + t, y: 0.62, z: hz, rz: Math.PI / 2 });
     }
     for (const sz of [1, -1]) {
       if (isStation && sz === 1) continue;
-      B.add(new THREE.CylinderGeometry(0.4, 0.35, 1.0, 10), 'bin', M.bin, { x: cx + 14, y: 0.62, z: cz + sz * (inner + 1.3) });
+      if (!prop('trash', cx + 14, 0.12, cz + sz * (inner + 1.3), sz > 0 ? Math.PI : 0)) B.add(new THREE.CylinderGeometry(0.4, 0.35, 1.0, 10), 'bin', M.bin, { x: cx + 14, y: 0.62, z: cz + sz * (inner + 1.3) });
+      // a utility box near the corner, against the inner edge of the sidewalk
+      if (!riverside(cz) && prng() < 0.6) prop('utility', cx - 17, 0.12, cz + sz * (inner + 0.45), sz > 0 ? 0 : Math.PI);
     }
     if (!riverside(cz) && !isStation && Math.abs(cx * 7 + cz * 3) % 4 === 0) {
       // bus stop shelter facing the road on the north side
@@ -923,8 +952,10 @@ export function buildWorld(scene, renderer) {
         gm.rotation.x = -Math.PI / 2; gm.position.set(cx, 0.1, gz); gm.receiveShadow = true; scene.add(gm);
         for (let i = 0; i < 3; i++) { const tx = cx - 15 + i * 15 + (rng() - 0.5) * 4, tz = gz + (rng() - 0.5) * 3; if (i === 1) addTree(tx, tz); else addPalm(B, rng, tx, tz, colliders); }
         for (let i = 0; i < 4; i++) plantSpots.push([cx - 20 + rng() * 40, gz + (rng() - 0.5) * 4, 0.1]);
-        B.box(2.6, 0.15, 0.8, 'bench', M.bench, { x: cx + 7, y: 0.65, z: gz - sz * 1.5 });
-        B.box(2.6, 0.6, 0.12, 'bench', M.bench, { x: cx + 7, y: 1.0, z: gz - sz * 1.1 });
+        if (!prop('bench', cx + 7, 0.1, gz - sz * 1.3, sz > 0 ? Math.PI : 0)) {
+          B.box(2.6, 0.15, 0.8, 'bench', M.bench, { x: cx + 7, y: 0.65, z: gz - sz * 1.5 });
+          B.box(2.6, 0.6, 0.12, 'bench', M.bench, { x: cx + 7, y: 1.0, z: gz - sz * 1.1 });
+        }
       }
       if (cx === 0 || cx === -120) {
         const dz = cz + RIVER.bank - 1;
@@ -993,9 +1024,14 @@ export function buildWorld(scene, renderer) {
       // benches facing the fountain
       for (const [bx, bz, horiz] of [[cx - 7, cz + 3.2, true], [cx + 7, cz - 3.2, true], [cx + 3.2, cz + 7, false], [cx - 3.2, cz - 7, false]]) {
         const ry = horiz ? 0 : Math.PI / 2;
+        const face = horiz ? (bz > cz ? Math.PI : 0) : (bx > cx ? -Math.PI / 2 : Math.PI / 2);
+        if (prop('bench', bx, 0.15, bz, face)) continue;
         B.box(2.6, 0.15, 0.8, 'bench', M.bench, { x: bx, y: 0.65, z: bz, ry });
         B.box(2.6, 0.6, 0.12, 'bench', M.bench, { x: bx + (horiz ? 0 : 0.4 * Math.sign(bx - cx)), y: 1.0, z: bz + (horiz ? 0.4 * Math.sign(bz - cz) : 0), ry });
         for (const t of [-1.1, 1.1]) B.box(0.12, 0.6, 0.7, 'metal', M.metal, { x: bx + (horiz ? t : 0), y: 0.3, z: bz + (horiz ? 0 : t), ry });
+      }
+      for (const [ox, oz, ry] of [[-6, -16, 0], [16, 6, Math.PI / 2], [-16, 5, Math.PI / 2.3]]) {
+        if (prop('picnic', cx + ox, 0.15, cz + oz, ry)) colliders.push({ minX: cx + ox - 1.4, maxX: cx + ox + 1.4, minZ: cz + oz - 1.4, maxZ: cz + oz + 1.4 });
       }
       const fl = ['#ff6b8b', '#ffd23f', '#b388ff', '#ff8a3d', '#ffffff'];
       const beds = [[-12, -12], [12, -12], [-12, 12], [12, 12]];
@@ -1017,10 +1053,16 @@ export function buildWorld(scene, renderer) {
       }
       for (const [fx, fz] of beds) {
         if (play && fx === 12 && fz === -12) continue;
-        B.add(new THREE.CylinderGeometry(3, 3, 0.4, 14), 'dirt', M.dirt, { x: cx + fx, y: 0.3, z: cz + fz });
+        B.add(new THREE.CylinderGeometry(3.2, 3.25, 0.42, 28), 'stone', M.stone, { x: cx + fx, y: 0.31, z: cz + fz }); // stone edging
+        B.add(new THREE.CylinderGeometry(2.95, 2.95, 0.44, 28), 'mulch', () => mat('#4a3626', { roughness: 1 }), { x: cx + fx, y: 0.32, z: cz + fz });
+        const real = STREET && STREET.has('flowers');
         for (let i = 0; i < 14; i++) {
           const a = rng() * Math.PI * 2, r = rng() * 2.6, c = fl[Math.floor(rng() * fl.length)];
-          B.add(new THREE.IcosahedronGeometry(0.35, 0), 'fl' + c, flower(c), { x: cx + fx + Math.cos(a) * r, y: 0.7, z: cz + fz + Math.sin(a) * r });
+          if (!real) B.add(new THREE.IcosahedronGeometry(0.35, 0), 'fl' + c, flower(c), { x: cx + fx + Math.cos(a) * r, y: 0.7, z: cz + fz + Math.sin(a) * r });
+        }
+        if (real) for (let k = 0; k < 7; k++) { // real flowering plants (Poly Haven gazania)
+          const a = (k / 6) * Math.PI * 2 + prng() * 0.5, r = k === 6 ? 0 : 1.7;
+          prop('flowers', cx + fx + Math.cos(a) * r, 0.52, cz + fz + Math.sin(a) * r, prng() * 6.28, 1.7);
         }
       }
       for (const [ox, oz] of [[-6, 9], [6, -9], [9, 6], [-9, -6], [-18, 5], [18, -5], [5, 18], [-5, -18], [-17, -17], [17, 17]]) plantSpots.push([cx + ox, cz + oz, 0.12]);
@@ -1137,8 +1179,10 @@ export function buildWorld(scene, renderer) {
   B.flush(scene);
   const downtownUpdate = DT ? DT.finish(scene) : () => {};
   const parkedUpdate = parked.finish(scene);
-  const updateDowntown = (camera, now) => { downtownUpdate(camera, now); parkedUpdate(camera, now); };
-  updateDowntown.dt = downtownUpdate.dt; updateDowntown.parked = parked;
+  const streetUpdate = STREET.finish(scene);
+  const updateDowntown = (camera, now) => { downtownUpdate(camera, now); parkedUpdate(camera, now); streetUpdate(camera, now); };
+  updateDowntown.dt = downtownUpdate.dt; updateDowntown.parked = parked; updateDowntown.street = STREET;
+  STREET = null;
   DT = null;
 
   // Power lines: sagging wires between utility poles
@@ -1181,9 +1225,35 @@ export function buildWorld(scene, renderer) {
 }
 
 // ---------- Coin pickups ----------
+// A shiny gold coin: raised rim, a star on both faces, and a soft glow around it.
+function coinGeometry() {
+  const prof = [[0, 0.1], [0.74, 0.1], [0.8, 0.135], [0.93, 0.15], [1, 0.11], [1, -0.11], [0.93, -0.15], [0.8, -0.135], [0.74, -0.1], [0, -0.1]]
+    .map(([r, y]) => new THREE.Vector2(r, y));
+  const body = new THREE.LatheGeometry(prof, 40);
+  body.rotateX(Math.PI / 2); // faces point along z
+  const star = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.22 : 0.52;
+    if (i === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r); else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const front = new THREE.ExtrudeGeometry(star, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+  front.translate(0, 0, 0.09);
+  const back = front.clone(); back.rotateY(Math.PI);
+  const parts = [body, front, back].map((g) => { g = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); return g; });
+  return mergeGeometries(parts, false);
+}
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,225,120,0.75)'); gr.addColorStop(0.35, 'rgba(255,200,60,0.28)'); gr.addColorStop(1, 'rgba(255,190,40,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 export function buildPickups(scene, count = 30) {
-  const coinGeo = new THREE.CylinderGeometry(1, 1, 0.3, 20);
-  const coinMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#a06a00', emissiveIntensity: 0.6, metalness: 0.55, roughness: 0.3 });
+  const coinGeo = coinGeometry();
+  const coinMat = new THREE.MeshPhysicalMaterial({ color: '#ffc83a', metalness: 1, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.15, emissive: '#5a3a00', emissiveIntensity: 0.35, envMapIntensity: 1.4 });
+  const glowMat = new THREE.SpriteMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
   const pickups = [];
   const rng = seeded(99);
   const spot = () => {
@@ -1196,13 +1266,15 @@ export function buildPickups(scene, count = 30) {
     }
   };
   for (let i = 0; i < count; i++) {
-    const m = new THREE.Mesh(coinGeo, coinMat);
-    m.rotation.x = Math.PI / 2;
+    const m = new THREE.Group();
+    const spin = new THREE.Mesh(coinGeo, coinMat);
+    spin.castShadow = true;
+    m.add(spin);
+    const glow = new THREE.Sprite(glowMat); glow.scale.setScalar(3.6); m.add(glow);
     const [x, z] = spot();
     m.position.set(x, 1.4 + heightAt(x, z), z);
-    m.castShadow = true;
     scene.add(m);
-    pickups.push({ mesh: m, x, z, respawnAt: 0, spot });
+    pickups.push({ mesh: m, spin, x, z, respawnAt: 0, spot });
   }
   return pickups;
 }

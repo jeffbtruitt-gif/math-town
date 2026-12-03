@@ -1,0 +1,45 @@
+// Street furniture from Poly Haven (CC0): trash cans, utility boxes, manholes, picnic tables,
+// planters, café tables, chalkboard signs, barrels and trash bags. Each prop is loaded once and
+// drawn as instances near the camera (see props.js).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const LIST = {
+  trash: { id: 'metal_trash_can', drop: /rust/i },
+  utility: { id: 'utility_box_01' },
+  manhole: { id: 'water_manhole_cover' },
+  picnic: { id: 'wooden_picnic_table' },
+  planter: { id: 'planter_box_01' },
+  chalkboard: { id: 'standing_chalkboard_01' },
+  cafe: { id: 'outdoor_table_chair_set_01' },
+  barrel: { id: 'barrel_03' },
+  trashbag: { id: 'trashbag' },
+  bench: { id: 'painted_wooden_sofa' },
+  flowers: { id: 'flower_gazania' },
+};
+
+export const PROPS = {}; // key -> group sitting on the ground, centered at the origin
+
+export async function loadStreetProps(base = 'models/props/') {
+  const loader = new GLTFLoader();
+  await Promise.all(Object.entries(LIST).map(async ([key, { id, drop }]) => {
+    try {
+      const gltf = await loader.loadAsync(`${base}${id}/${id}_1k.gltf`);
+      const root = gltf.scene;
+      if (drop) {
+        const gone = [];
+        root.traverse((o) => { if (o !== root && drop.test(o.name || '')) gone.push(o); });
+        gone.forEach((o) => o.removeFromParent());
+      }
+      // Poly Haven stores wind data in vertex colors, not real colors, so ignore them.
+      root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material.vertexColors = false; } });
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const c = box.getCenter(new THREE.Vector3());
+      const wrap = new THREE.Group();
+      root.position.set(-c.x, -box.min.y, -c.z);
+      wrap.add(root);
+      PROPS[key] = wrap;
+    } catch (e) { console.warn('Prop not loaded:', id, e.message); }
+  }));
+}

@@ -13,7 +13,8 @@ export class NearInstances {
       if (!o.isMesh || Array.isArray(o.material)) return;
       for (let p = o; p; p = p.parent) if (!p.visible) return;
       const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-      for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
+      const keep = ['position', 'normal', 'uv', ...(o.material.vertexColors ? ['color'] : [])];
+      for (const n of Object.keys(g.attributes)) if (!keep.includes(n)) g.deleteAttribute(n);
       if (!g.attributes.normal) g.computeVertexNormals();
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       if (!byMat.has(o.material)) byMat.set(o.material, []);
@@ -24,10 +25,12 @@ export class NearInstances {
     this.protos.set(key, { parts, count: 0 });
   }
 
-  place(key, x, y, z, ry) {
+  has(key) { return this.protos.has(key); }
+
+  place(key, x, y, z, ry = 0, scale = 1) {
     const p = this.protos.get(key); if (!p) return false;
     p.count++;
-    const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+    const m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(scale, scale, scale)).setPosition(x, y, z);
     this.spots.push({ key, x, z, m });
     return true;
   }
