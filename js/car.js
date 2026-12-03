@@ -382,7 +382,7 @@ export class Car {
   jump() {
     if (this.air && !this.flip && this.y - heightAt(this.x, this.z) > 0.9) { this.flip = { t: 0, done: false }; return 'flip'; } // J again in the air: front flip!
     if (this.air || !this.mesh) return false;
-    this.air = true; this.vy = this.tune.hop; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null;
+    this.air = true; this.vy = this.tune.hop; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null; this.launchRamp = null;
     this.airPitch = this.pitch || 0; this.squash = 0.12;
     return true;
   }
@@ -455,14 +455,15 @@ export class Car {
       if (y <= ground) {
         const hitV = -this.vy; y = ground;
         if (hitV > 9 && !this.bounced) { this.vy = hitV * 0.2; this.bounced = true; y = ground + 0.01; }
-        else { this.air = false; this.vy = 0; this.landed = { t: this.airTime, v: hitV, spin: this.spinAcc || 0, flip: this.flip ? (this.flip.t >= 0.8 ? 'done' : 'wobble') : null }; this.flip = null; this.squash = Math.min(0.3, hitV * 0.025); }
+        else { this.air = false; this.vy = 0; this.landed = { t: this.airTime, v: hitV, spin: this.spinAcc || 0, flip: this.flip ? (this.flip.t >= 0.8 ? 'done' : 'wobble') : null, ramp: this.launchRamp || null, from: this.launchFrom }; this.flip = null; this.squash = Math.min(0.3, hitV * 0.025); }
       }
     } else if (this.rampVy > 2.5 && ground < this.y + this.rampVy * dt * 0.5) {
       // off the lip of a ramp: launch!
       this.air = true; this.vy = this.rampVy; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null;
+      this.launchRamp = this.lastRamp || null;
       y = this.y + this.vy * dt; this.airPitch = this.pitch;
     }
-    if (!this.air) { const rp = rampAt(this.x, this.z); this.rampVy = rp ? rp.gx * this.vx + rp.gz * this.vz : 0; }
+    if (!this.air) { const rp = rampAt(this.x, this.z); this.rampVy = rp ? rp.gx * this.vx + rp.gz * this.vz : 0; this.lastRamp = rp ? rp.ramp : null; }
     if (!this.air && dt && !(Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0)) this.lastLand = { x: this.x, z: this.z, h: this.heading };
     this.inSea = !this.air && Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0;
     let roll = 0;

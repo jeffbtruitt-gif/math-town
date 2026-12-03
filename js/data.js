@@ -119,3 +119,17 @@ export const REPAIR = {
   tow: 10,
 };
 export const LOANER = { name: 'Loaner Car', paint: '#9e9e9e' };
+
+// One-time stunt challenges: each pays its reward once
+export const STUNTS = [
+  { id: 'hop', icon: '🦘', name: 'First hop', desc: 'Press J to jump', reward: 10 },
+  { id: 'bigair', icon: '🛫', name: 'Big air', desc: 'Stay in the air for 1.5 seconds', reward: 15 },
+  { id: 'spin', icon: '🌀', name: 'Spinner', desc: 'Land a 360 spin (steer in the air)', reward: 20 },
+  { id: 'flip', icon: '🤸', name: 'Flipper', desc: 'Land a front flip (J again in the air)', reward: 25 },
+  { id: 'combo', icon: '🎪', name: 'Show-off', desc: 'Land a flip and a 360 in one jump', reward: 40 },
+  { id: 'river', icon: '🌊', name: 'River jumper', desc: 'Jump all the way over the river', reward: 30 },
+  { id: 'mega', icon: '🚀', name: 'Mega jump', desc: 'Fly off the MEGA ramp on the east beach', reward: 30 },
+  { id: 'sky', icon: '☁️', name: 'Sky high', desc: '3 seconds in the air in one jump', reward: 50 },
+  { id: 'catcher', icon: '🪙', name: 'Coin catcher', desc: 'Grab 20 coins up in the air', reward: 25 },
+  { id: 'treasure', icon: '🏴‍☠️', name: 'Pirate', desc: 'Find the treasure chest on the beach', reward: 20 },
+];

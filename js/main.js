@@ -16,6 +16,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
 import { RAMPS, GX as GXL } from './terrain.js';
+import { STUNTS } from './data.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
@@ -25,7 +26,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 32'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 33'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -240,7 +241,7 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); enterStation(); }
-  if (e.code === 'KeyJ' && !e.repeat) { const j = car.jump(); if (j) sfx(j === 'flip' ? 'buy' : 'hop'); }
+  if (e.code === 'KeyJ' && !e.repeat) { const j = car.jump(); if (j) { sfx(j === 'flip' ? 'buy' : 'hop'); if (j !== 'flip') award('hop'); } }
   if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
   if (e.code === 'KeyM') toggleMute();
   if (e.key === 'Escape') openMenu();
@@ -260,6 +261,16 @@ function readInput() {
 
 // ---------- Sound (tiny synth, no files) ----------
 let audio = null, muted = localStorage.getItem('mathtown.muted') === '1';
+function award(id) {
+  const st = STUNTS.find((x) => x.id === id); if (!st || !game.save) return;
+  game.save.stunts = game.save.stunts || {};
+  if (game.save.stunts[id]) return;
+  game.save.stunts[id] = Date.now();
+  game.addCoins(st.reward); sfx('win');
+  const done = Object.keys(game.save.stunts).length;
+  setTimeout(() => UI.toast(`🏆 Stunt challenge: ${st.icon} ${st.name}! +${st.reward} coins (${done}/${STUNTS.length})`), 1200);
+  game.persist();
+}
 function sfx(name) {
   if (muted) return;
   try {
@@ -400,6 +411,7 @@ function openMenu() {
       <button class="btn ghost" data-m="help">How to play</button>
       <button class="btn ghost" data-m="quality">🖥️ Graphics: ${quality[0].toUpperCase() + quality.slice(1)} (click to change)</button>
       <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
+      <button class="btn ghost" data-m="stunts">🏆 Stunt challenges (${Object.keys(game.save.stunts || {}).length}/${STUNTS.length})</button>
       <button class="btn ghost" data-m="stats">Grown-up stats</button>
       <button class="btn ghost" data-m="home">Drive me home</button>
       <button class="btn ghost" data-m="tow">🛻 Call a tow truck to the repair shop (${REPAIR.tow} coins)</button>
@@ -419,6 +431,12 @@ function openMenu() {
       UI.toast(quality === 'high' ? '🖥️ High: best look, needs a strong computer' : quality === 'low' ? '🖥️ Low: fastest' : '🖥️ Medium: balanced');
     }
     if (m === 'stats') UI.openStats(game);
+    if (m === 'stunts') {
+      const got = game.save.stunts || {};
+      UI.openModal(`<div class="ms-head" style="--sc:#ff9800"><div><span class="ms-icon">🏆</span> <b>Stunt challenges</b></div><div class="ms-meta">${Object.keys(got).length} of ${STUNTS.length} done</div></div>
+        <div class="stunts">${STUNTS.map((x) => `<div class="stunt ${got[x.id] ? 'done' : ''}"><span class="si">${got[x.id] ? '✅' : x.icon}</span><div><b>${x.name}</b><br><small>${x.desc}</small></div><span class="sr">+${x.reward} 🪙</span></div>`).join('')}</div>
+        <p class="note" style="text-align:center">Jump with <kbd>J</kbd>. Ramps are the orange arrows on the map.</p>`);
+    }
     if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, 0); } // facing the street
     if (m === 'tow') {
       if (game.save.coins < REPAIR.tow) { UI.toast('Not enough coins for a tow. Earn some at a math station!'); return; }
@@ -534,7 +552,9 @@ function frame(now) {
       sfx('splash'); UI.toast('💦 SPLASH! Not quite far enough. Go faster and try again!');
     }
     if (car.landed) { // a jump just ended
-      const { t, spin, flip } = car.landed; car.landed = null;
+      const { t, spin, flip, ramp } = car.landed; car.landed = null;
+      if (ramp && ramp.mega) award('mega');
+      if (ramp && ramp.river && Math.sign(car.z - RIVER.z) === Math.sign(ramp.c) && Math.abs(car.z - RIVER.z) > RIVER.bank - 3) award('river');
       sfx('land');
       const turns = Math.floor(Math.abs(spin) / (Math.PI * 2) + 0.15); // a 360 counts if you get most of the way round
       let bonus = t > 1.2 ? Math.floor(t) : 0;
@@ -542,6 +562,11 @@ function frame(now) {
       let trick = turns > 1 ? `${turns * 360}° SPIN! ` : turns ? '360 SPIN! ' : '';
       if (flip === 'done') { bonus += 5; trick = 'FRONT FLIP! ' + trick; }
       if (flip === 'wobble') trick = 'Wobbly landing… ' + trick;
+      if (t >= 1.5) award('bigair');
+      if (t >= 3) award('sky');
+      if (turns > 0) award('spin');
+      if (flip === 'done') award('flip');
+      if (flip === 'done' && turns > 0) award('combo');
       if (bonus > 0 && !game.loaner) { game.addCoins(bonus); sfx('coin'); }
       if (trick || t > 0.7) UI.toast(`${flip === 'done' ? '🤸' : turns ? '🌀' : t > 1.3 ? '🚀' : '🛫'} ${trick}${t > 1.3 ? 'HUGE air' : t > 0.7 ? 'Big air' : 'Nice'}! ${t.toFixed(1)} s${bonus ? ` · +${bonus} coins` : ''}`);
     }
@@ -566,6 +591,7 @@ function frame(now) {
       if (Math.hypot(car.x - p.x, car.z - p.z) < car.tune.radius + 1.2 && Math.abs(car.y + 0.9 - py) < 1.9) {
         p.mesh.visible = false; p.respawnAt = now + (p.yAbs !== undefined ? 120000 : 60000); // sky coins take 2 minutes to come back, so math stays the best way to earn
         game.save.stats.pickups++;
+        if (p.yAbs !== undefined) { game.save.stats.skyCoins = (game.save.stats.skyCoins || 0) + 1; if (game.save.stats.skyCoins >= 20) award('catcher'); }
         game.addCoins(PAYOUT.pickup); sfx('coin');
       }
     }
@@ -592,7 +618,7 @@ function frame(now) {
     world.foliage.update(dt, camera, now);
     world.updateDowntown(camera, now / 1000);
     world.geysers.update(dt);
-    world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); });
+    world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); });
     mood.update(dt, car.x, car.z);
     world.knock.update(dt);
     world.water.material.map.offset.x += dt * 0.02;
