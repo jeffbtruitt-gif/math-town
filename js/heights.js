@@ -41,6 +41,15 @@ function strip(samples, a, b, lift, closed, uvScale = 14) {
   if (nrm.getY(0) < 0) { const idx = g.index.array; for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } g.computeVertexNormals(); }
   return g;
 }
+// A round pad (turning circle, clearing) that follows the ground. It needs rings of vertices
+// between the middle and the edge, or the ground pokes through it.
+function disc(cx, cz, R, lift, uvScale) {
+  const g = new THREE.RingGeometry(0.001, R, 48, 12); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let k = 0; k < p.count; k++) { const x = p.getX(k) + cx, z = p.getZ(k) + cz; p.setXYZ(k, x, terrainY(x, z) + lift, z); uv.setXY(k, x / uvScale, z / uvScale); }
+  g.computeVertexNormals();
+  return g;
+}
 const nearJunction = (x, z, r) => JUNCTIONS.some(([jx, jz]) => Math.hypot(x - jx, z - jz) < r);
 
 export function buildHeights(ctx) {
