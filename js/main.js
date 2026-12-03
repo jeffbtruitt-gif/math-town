@@ -21,6 +21,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
+export const VERSION = 'Dec 3 · build 9'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -356,6 +357,7 @@ function openMenu() {
       <button class="btn ghost" data-m="tow">🛻 Call a tow truck to the repair shop (${REPAIR.tow} coins)</button>
       ${CREDITS.length ? '<button class="btn ghost" data-m="credits">Car model credits</button>' : ''}
       <button class="btn ghost" data-m="switch">Switch player</button>
+      <p class="note" style="text-align:center;margin:4px 0 0">Version: ${VERSION}</p>
     </div>`);
   card.querySelectorAll('[data-m]').forEach((b) => b.onclick = async () => {
     const m = b.dataset.m;
