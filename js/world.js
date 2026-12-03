@@ -900,6 +900,45 @@ function buildGarage(g, w, d, st) {
   g.userData.keepOut = [car.group];
 }
 
+// ---------- Quiz kiosk: a little shop with a glass front, a striped awning and a big "?" on the roof ----------
+function awningTex(color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+  for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#ffffff' : color; x.fillRect(i * 32, 0, 32, 64); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function buildKiosk(g, w, d, h, st) {
+  const add = (geo, m, x, y, z, ry = 0, rx = 0, rz = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
+  const box = (bw, bh, bd, m, x, y, z, ry = 0) => add(new THREE.BoxGeometry(bw, bh, bd), m, x, y, z, ry);
+  const wall = pbrMat('white_stucco_02', 2, 1.5, { color: '#fdf6e8', normalScale: 0.6 });
+  const brick = pbrMat('brick_wall_02', 3, 0.4, { color: '#d9a58a' });
+  const col = mat(st.color), trim = mat('#ffffff', { roughness: 0.5 }), dark = mat('#2b2f36', { roughness: 0.4, metalness: 0.4 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#7fb3cc', roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.55 });
+  const front = d / 2;
+  box(w, h, d, wall, 0, h / 2, 0);
+  box(w + 0.1, 1.0, d + 0.1, brick, 0, 0.5, 0);
+  // glass shop front with a door, showing a lit room with a chalkboard inside
+  box(w - 1.6, 3.2, 0.1, glass, 0, 2.6, front + 0.05);
+  for (const x of [-(w - 1.6) / 2, -1.2, 1.2, (w - 1.6) / 2]) box(0.14, 3.3, 0.18, dark, x, 2.6, front + 0.08);
+  for (const y of [1.0, 4.2]) box(w - 1.5, 0.14, 0.18, dark, 0, y, front + 0.08);
+  box(w - 2, 3, 0.05, new THREE.MeshStandardMaterial({ color: '#fff7e0', emissive: '#ffe6a8', emissiveIntensity: 0.5 }), 0, 2.6, front - 0.35);
+  const board = plaque('2 + 3 = ?', '#2f4f3a', '#ffffff', 3, 1.2, { font: 'bold' }); board.position.set(-3, 2.9, front - 0.3); g.add(board);
+  // striped awning and the name above it
+  const awn = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.12, 1.8), new THREE.MeshStandardMaterial({ map: awningTex(st.color), roughness: 0.8 }));
+  awn.position.set(0, 4.75, front + 0.85); awn.rotation.x = 0.28; awn.castShadow = true; g.add(awn);
+  for (let i = 0; i < 10; i++) add(new THREE.CylinderGeometry(0.22, 0.22, w / 10 - 0.02, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), i % 2 ? trim : col, -w / 2 + (i + 0.5) * (w / 10), 4.5, front + 1.7, 0, Math.PI / 2);
+  const name = plaque('QUIZ KIOSK', st.color, '#ffffff', w - 1.5, 0.8, { border: '#ffffff' }); name.position.set(0, 5.45, front + 0.06); g.add(name);
+  // a cornice and a giant question mark on the roof
+  box(w + 0.6, 0.4, d + 0.6, trim, 0, h + 0.2, 0);
+  box(w + 0.3, 0.2, d + 0.3, col, 0, h - 0.1, 0);
+  const qy = h + 0.4;
+  add(new THREE.CylinderGeometry(0.9, 1.1, 0.5, 20), dark, 0, qy + 0.25, 0);
+  add(new THREE.TorusGeometry(1.0, 0.32, 12, 28, Math.PI * 1.45), col, 0, qy + 4.0, 0, 0, 0, -Math.PI * 0.45);
+  add(new THREE.CylinderGeometry(0.32, 0.32, 1.1, 14), col, 0, qy + 2.55, 0);
+  add(new THREE.SphereGeometry(0.42, 18, 12), col, 0, qy + 1.15, 0);
+  // side windows and a bench by the door
+  for (const sx of [-1, 1]) { box(0.1, 1.6, 2.2, glass, sx * (w / 2 + 0.03), 3.0, -0.5); box(0.2, 0.15, 2.5, trim, sx * (w / 2 + 0.08), 2.15, -0.5); box(0.18, 0.2, 2.5, col, sx * (w / 2 + 0.07), 3.9, -0.5); }
+}
+
 function makeStationBuilding(scene, B, st) {
   const g = new THREE.Group();
   const small = st.type === 'math' && st.id !== 'bank';
@@ -959,12 +998,9 @@ function makeStationBuilding(scene, B, st) {
   } else if (st.type === 'garage') {
     buildGarage(g, w, d, st);
   } else if (st.type === 'math') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat('#e3f2fd'));
-    base.position.y = h / 2; base.castShadow = true; g.add(base);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(8, 3, 4), mat(st.color, { flatShading: true }));
-    roof.rotation.y = Math.PI / 4; roof.position.y = h + 1.5; roof.castShadow = true; g.add(roof);
-    const sign = signMesh('QUIZ KIOSK', st.color, '#ffffff', 8); sign.position.set(0, h - 1, d / 2 + 0.05); g.add(sign);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 0.2), mat('#5d4037')); door.position.set(0, 1.5, d / 2 + 0.05); g.add(door);
+    buildKiosk(g, w, d, h, st);
+    prop('chalkboard', cx + 3.5, 0.15, bz + d / 2 + 2.2, 0.3);
+    prop('planter', cx - 4.2, 0.15, bz + d / 2 + 1.2, 0);
   }
   const out = mergeByMaterial(g);
   for (const o of g.userData.keepOut || []) out.add(o);
