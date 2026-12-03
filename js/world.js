@@ -9,26 +9,25 @@ import { NearInstances } from './props.js';
 import { npcKeys } from './models.js';
 import { PROPS } from './streetprops.js';
 
-export const ROAD_LINES = [-150, -90, -30, 30, 90, 150];
-export const ROAD_HALF = 7;
-export const SIDEWALK = 3;
-export const WORLD_HALF = 165;
-export const BLOCK_CENTERS = [-120, -60, 0, 60, 120];
+import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS } from './terrain.js';
+import { buildHeights } from './heights.js';
+export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
 export const STATIONS = [
   { id: 'bank', name: 'Math Bank', type: 'math', eqShare: 0.7, block: [0, 0], color: '#2e7d32', icon: '🏦' },
-  { id: 'kiosk1', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [-120, -120], color: '#1565c0', icon: '❓' },
+  { id: 'kiosk1', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [-60, 60], color: '#1565c0', icon: '❓' },
   { id: 'kiosk2', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [120, 120], color: '#1565c0', icon: '❓' },
   { id: 'dealer', name: 'Car Dealership', type: 'dealer', block: [60, 0], color: '#c62828', icon: '🚗' },
-  { id: 'home', name: 'Home', type: 'home', block: [-60, 60], color: '#f9a825', icon: '🏠' },
+  { id: 'home', name: 'Home', type: 'home', block: [HOME_LOT.x, HOME_LOT.z], color: '#f9a825', icon: '🏠' },
   { id: 'garageE', name: 'East Garage', type: 'garage', price: 600, block: [120, 60], color: '#6d4c41', icon: '🅿️' },
   { id: 'garageS', name: 'South Garage', type: 'garage', price: 900, block: [-60, -120], color: '#6d4c41', icon: '🅿️' },
 ];
 for (const s of STATIONS) s.pad = { x: s.block[0], z: s.block[1] + 17, r: 7 };
 
-const PARKS = [[0, 60], [-120, 0]];
+const PARKS = [[0, 60], [60, 120]];
 const DIRT = [[120, -120]]; // hill-climb lot
-const RESIDENTIAL = [[-120, 60], [-120, 120], [-60, 120], [0, 120], [60, 120]];
+const RESIDENTIAL = []; // homes now live up in the Heights (see heights.js)
 const has = (list, cx, cz) => list.some(([a, b]) => a === cx && b === cz);
 
 // Deterministic random so the town looks the same every visit.
@@ -37,65 +36,27 @@ function seeded(seed) {
   return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
 }
 
-// ---------- Elevation ----------
-// A river runs east-west across the south of town. Every north-south road crosses it on an arched bridge.
-export const RIVER = { z: -60, bank: 12, bed: 7, depth: 2.6, water: -0.75 };
-export const BRIDGE = { z0: -78, z1: -42, h: 3.4, half: ROAD_HALF + 1.5 };
-export const HILL = { x: 120, z: -120, half: 20 };
-const smooth = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-export function hump(z) {
-  if (z <= BRIDGE.z0 || z >= BRIDGE.z1) return 0;
-  const t = (z - RIVER.z) / ((BRIDGE.z1 - BRIDGE.z0) / 2);
-  return BRIDGE.h * Math.cos((t * Math.PI) / 2) ** 2;
-}
-export function hillAt(x, z) {
-  const dx = x - HILL.x, dz = z - HILL.z;
-  const edge = Math.max(Math.abs(dx), Math.abs(dz));
-  if (edge >= HILL.half) return 0;
-  const fade = smooth(HILL.half, HILL.half - 7, edge);
-  const big = 9 * Math.exp(-(dx * dx + dz * dz) / (2 * 7.5 * 7.5));
-  const bumps = 0.7 * (Math.sin(dx * 0.55) * Math.sin(dz * 0.5) + 1);
-  return (big + bumps) * fade;
-}
-// The town sits on a tropical island: beaches all around, then the ocean. A lush peak rises to the north.
-export const ISLAND = { town: 180, beachEnd: 212, sea: 236, peak: { x: 40, z: 330, r: 150, h: 70 } };
-const roundedD = (x, z) => { const p = 6; return Math.pow(Math.pow(Math.abs(x), p) + Math.pow(Math.abs(z), p), 1 / p); };
-// Ground height where cars drive.
-export function heightAt(x, z) {
-  if (z > BRIDGE.z0 && z < BRIDGE.z1) for (const l of ROAD_LINES) if (Math.abs(x - l) <= BRIDGE.half + 1) return hump(z);
-  if (roundedD(x, z) > ISLAND.town - 2 && Math.abs(z - RIVER.z) > RIVER.bank) return Math.max(0, terrainY(x, z));
-  return hillAt(x, z);
-}
-// Terrain height: flat town, river valley, beaches sloping into the sea, and the island's peak.
-export function terrainY(x, z) {
-  const dz = Math.abs(z - RIVER.z);
-  const river = dz < RIVER.bed ? -RIVER.depth : dz < RIVER.bank ? -RIVER.depth * (1 - smooth(RIVER.bed, RIVER.bank, dz)) : 0;
-  const d = roundedD(x, z);
-  const wobble = 6 * Math.sin(Math.atan2(z, x) * 5) + 4 * Math.sin(Math.atan2(z, x) * 11 + 1);
-  const beach = -3.2 * smooth(ISLAND.beachEnd + wobble, ISLAND.sea + 14 + wobble, d) - 0.25 * smooth(ISLAND.town, ISLAND.beachEnd, d);
-  const pk = ISLAND.peak, pd = Math.hypot(x - pk.x, z - pk.z);
-  const peak = pk.h * Math.exp(-(pd * pd) / (2 * (pk.r * 0.42) ** 2)) * smooth(150, 230, z) * (1 + 0.08 * Math.sin(x * 0.05) * Math.cos(z * 0.04));
-  const far = -6 * smooth(420, 560, Math.hypot(x, z));
-  return river * smooth(ISLAND.beachEnd + 30, ISLAND.beachEnd, d) + Math.max(beach + far, peak > 1 ? peak - 0.5 : beach + far) ;
-}
 // 0 = grass, 1 = sand
 function sandAt(x, z, y) {
-  const d = roundedD(x, z);
+  const d = islandD(x, z);
   if (y > 4) return 0;
-  return Math.max(smooth(ISLAND.town + 4, ISLAND.town + 14, d), smooth(RIVER.bank + 6, RIVER.bank, Math.abs(z - RIVER.z)) * 0.8);
+  return Math.max(smooth(ISLAND.town + 4, ISLAND.town + 14, d), smooth(RIVER.bank + 6, RIVER.bank, Math.abs(z - RIVER.z)) * 0.8 * smooth(RIVER.west - 12, RIVER.west, x));
 }
 
 export function isRoad(x, z) {
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
-  if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
   const edge = ROAD_HALF + SIDEWALK;
-  for (const l of ROAD_LINES) if (Math.abs(x - l) <= edge || Math.abs(z - l) <= edge) return true;
+  if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
+  if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
+  for (const l of GX) if (Math.abs(x - l) <= edge) return true;
+  for (const l of GZ) if (Math.abs(z - l) <= edge) return true;
   for (const s of STATIONS) {
-    const wide = s.type === 'home' ? [-13, 21] : [-9, 9];
-    if (x - s.pad.x >= wide[0] && x - s.pad.x <= wide[1] && z >= s.pad.z - 8 && z <= s.block[1] + 30) return true;
+    if (s.type === 'home') continue;
+    if (Math.abs(x - s.pad.x) <= 9 && z >= s.pad.z - 8 && z <= s.block[1] + 30) return true;
   }
   return false;
 }
+const isHomeLot = (x, z) => x - HOME_LOT.x >= -13 && x - HOME_LOT.x <= 21 && z >= HOME_LOT.z + 9 && z <= HOME_LOT.z + 30;
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, ...extra });
 
@@ -576,6 +537,29 @@ function makeSmallHouse(scene, B, rng, x, z, faceZ) {
   return { w, d };
 }
 
+// A small house at any spot, height and angle (used on the winding streets of the Heights).
+function placeHouse(scene, B, rng, x, y, z, ry, colliders) {
+  const Bh = new Batcher(), g = new THREE.Group();
+  const hs = makeSmallHouse(g, Bh, rng, 0, 0, 1);
+  const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+  for (const [key, grp] of Bh.groups) {
+    if (!B.groups.has(key)) B.groups.set(key, { mat: grp.mat, geos: [] });
+    for (const geo of grp.geos) B.groups.get(key).geos.push(geo.applyMatrix4(m));
+  }
+  g.position.set(x, y, z); g.rotation.y = ry; scene.add(g);
+  // a stone plinth so the house never floats where the ground slopes
+  B.box(hs.w + 0.5, 2.4, hs.d + 0.5, 'stone', M.stone, { x, y: y - 1.0, z, ry });
+  // collision: small boxes covering the turned footprint
+  const c = Math.cos(ry), s = Math.sin(ry);
+  for (let u = -hs.w / 2 + 1.2; u <= hs.w / 2 - 1.2 + 0.01; u += (hs.w - 2.4) / 2) {
+    for (let v = -hs.d / 2 + 1.2; v <= hs.d / 2 - 1.2 + 0.01; v += (hs.d - 2.4) / 2) {
+      const px = x + u * c + v * s, pz = z - u * s + v * c;
+      colliders.push({ minX: px - 1.4, maxX: px + 1.4, minZ: pz - 1.4, maxZ: pz + 1.4 });
+    }
+  }
+  return hs;
+}
+
 function makeStationBuilding(scene, B, st) {
   const g = new THREE.Group();
   const small = st.type === 'math' && st.id !== 'bank';
@@ -703,7 +687,7 @@ export function buildWorld(scene, renderer) {
   const plantSpots = []; // [x, z, y] where tropical undergrowth goes
 
   // Ground and far mountains
-  const tgeo = new THREE.PlaneGeometry(1400, 1400, 240, 240);
+  const tgeo = new THREE.PlaneGeometry(1400, 1400, 350, 350);
   tgeo.rotateX(-Math.PI / 2);
   const tp = tgeo.attributes.position;
   const sandA = new Float32Array(tp.count);
@@ -729,7 +713,7 @@ export function buildWorld(scene, renderer) {
   const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: waterTex, color: '#ffffff', transparent: true, opacity: 0.93, roughness: 0.06, metalness: 0.3 }));
   water.rotation.x = -Math.PI / 2; water.position.set(0, RIVER.water, 0); scene.add(water);
   // River banks block cars except on bridges
-  const xs = [-ISLAND.town - 30, ...ROAD_LINES, ISLAND.town + 30];
+  const xs = [RIVER.west - 14, ...GX, ISLAND.town + 30];
   for (let i = 0; i < xs.length - 1; i++) {
     const a = xs[i] + (i === 0 ? 0 : BRIDGE.half), b = xs[i + 1] - (i === xs.length - 2 ? 0 : BRIDGE.half);
     colliders.push({ minX: a, maxX: b, minZ: RIVER.z - RIVER.bank, maxZ: RIVER.z + RIVER.bank, soft: true });
@@ -738,12 +722,18 @@ export function buildWorld(scene, renderer) {
 
   // Roads with dashed center lines and crosswalks
   const span = (WORLD_HALF + ROAD_HALF + SIDEWALK) * 2;
-  const roadMatX = texMat('roadX', span / 14, 1);
-  roadMatX.normalMap = normalOnly('asphalt_02', span / 3, ROAD_HALF * 2 / 3); roadMatX.normalScale.set(0.7, 0.7);
-  const roadMatZ = texMat('asphalt', ROAD_HALF * 2 / 10, span / 10);
-  for (const l of ROAD_LINES) {
-    const rx = new THREE.Mesh(new THREE.PlaneGeometry(span, ROAD_HALF * 2), roadMatX);
-    rx.rotation.x = -Math.PI / 2; rx.position.set(0, 0.02, l); rx.receiveShadow = true; scene.add(rx);
+  const xRoad0 = GRID_WEST, xRoad1 = span / 2, xLen = xRoad1 - xRoad0; // east-west roads stop where the Heights begin
+  const roadMatX = texMat('roadX', xLen / 14, 1);
+  roadMatX.normalMap = normalOnly('asphalt_02', xLen / 3, ROAD_HALF * 2 / 3); roadMatX.normalScale.set(0.7, 0.7);
+  for (const l of GZ) {
+    const rx = new THREE.Mesh(new THREE.PlaneGeometry(xLen, ROAD_HALF * 2), roadMatX);
+    rx.rotation.x = -Math.PI / 2; rx.position.set((xRoad0 + xRoad1) / 2, 0.02, l); rx.receiveShadow = true; scene.add(rx);
+    for (let p = GRID_WEST + 6; p < WORLD_HALF; p += 8) {
+      if (GX.some((q) => Math.abs(p + 2 - q) < ROAD_HALF + 6)) continue;
+      B.box(4, 0.02, 0.4, 'dash', M.dash, { x: p + 2, y: 0.035, z: l });
+    }
+  }
+  for (const l of GX) {
     const north0 = BRIDGE.z1, north1 = span / 2, south0 = -span / 2, south1 = BRIDGE.z0;
     for (const [z0, z1] of [[south0, south1], [north0, north1]]) {
       const len = z1 - z0;
@@ -754,38 +744,39 @@ export function buildWorld(scene, renderer) {
     }
     buildBridge(scene, B, l);
     for (let p = -WORLD_HALF; p < WORLD_HALF; p += 8) {
-      if (ROAD_LINES.some((q) => Math.abs(p + 2 - q) < ROAD_HALF + 6)) continue;
-      B.box(4, 0.02, 0.4, 'dash', M.dash, { x: p + 2, y: 0.035, z: l });
+      if (GZ.some((q) => Math.abs(p + 2 - q) < ROAD_HALF + 6)) continue;
       if (p + 2 > BRIDGE.z0 - 2 && p + 2 < BRIDGE.z1 + 2) continue;
       B.box(0.4, 0.02, 4, 'dash', M.dash, { x: l, y: 0.036, z: p + 2 });
     }
   }
-  for (const l of ROAD_LINES) {
-    for (let i = 0; i < ROAD_LINES.length - 1; i++) {
-      const a = ROAD_LINES[i] + ROAD_HALF + 4.5, b = ROAD_LINES[i + 1] - ROAD_HALF - 4.5, mid = (a + b) / 2, len = b - a;
-      for (const sd of [1, -1]) {
-        B.box(len, 0.02, 0.25, 'edge', M.edge, { x: mid, y: 0.034, z: l + sd * (ROAD_HALF - 0.5) });
-        if (ROAD_LINES[i] !== -90) B.box(0.25, 0.02, len, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: mid });
-        else for (const [s0, s1] of [[a, BRIDGE.z0], [BRIDGE.z1, b]]) B.box(0.25, 0.02, s1 - s0, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: (s0 + s1) / 2 });
-      }
-      // manhole covers in the lanes
-      const along = mid + (prng() - 0.5) * 12, lane = (prng() < 0.5 ? -1 : 1) * 3.4;
-      prop('manhole', along, -0.03, l + lane, prng() * 6.28);
-      if (ROAD_LINES[i] !== -90) prop('manhole', l - lane, -0.03, mid + (prng() - 0.5) * 12, prng() * 6.28);
-    }
+  // lane edges and manholes: east-west roads between the north-south ones, and the other way round
+  for (const l of GZ) for (let i = 0; i < GX.length - 1; i++) {
+    const a = GX[i] + ROAD_HALF + 4.5, b = GX[i + 1] - ROAD_HALF - 4.5, mid = (a + b) / 2, len = b - a;
+    for (const sd of [1, -1]) B.box(len, 0.02, 0.25, 'edge', M.edge, { x: mid, y: 0.034, z: l + sd * (ROAD_HALF - 0.5) });
+    prop('manhole', mid + (prng() - 0.5) * 12, -0.03, l + (prng() < 0.5 ? -1 : 1) * 3.4, prng() * 6.28);
   }
-  for (const ix of ROAD_LINES) for (const iz of ROAD_LINES) {
+  for (const l of GX) for (let i = 0; i < GZ.length - 1; i++) {
+    const a = GZ[i] + ROAD_HALF + 4.5, b = GZ[i + 1] - ROAD_HALF - 4.5, mid = (a + b) / 2, len = b - a;
+    for (const sd of [1, -1]) {
+      if (GZ[i] !== -90) B.box(0.25, 0.02, len, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: mid });
+      else for (const [s0, s1] of [[a, BRIDGE.z0], [BRIDGE.z1, b]]) B.box(0.25, 0.02, s1 - s0, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: (s0 + s1) / 2 });
+    }
+    if (GZ[i] !== -90) prop('manhole', l + (prng() < 0.5 ? -1 : 1) * 3.4, -0.03, mid + (prng() - 0.5) * 12, prng() * 6.28);
+  }
+  // Only some grid streets carry on west up into the Heights; elsewhere the west edge is a T-junction.
+  const westArm = (ix, iz) => ix !== GX[0] || [-90, -30, 90].includes(iz);
+  for (const ix of GX) for (const iz of GZ) {
     for (let k = -5; k <= 5; k += 2) {
       for (const s of [1, -1]) {
         B.box(0.9, 0.02, 3, 'white', M.white, { x: ix + k * 1.15, y: 0.04, z: iz + s * (ROAD_HALF + 2.4) });
-        B.box(3, 0.02, 0.9, 'white', M.white, { x: ix + s * (ROAD_HALF + 2.4), y: 0.041, z: iz + k * 1.15 });
+        if (s > 0 || westArm(ix, iz)) B.box(3, 0.02, 0.9, 'white', M.white, { x: ix + s * (ROAD_HALF + 2.4), y: 0.041, z: iz + k * 1.15 });
       }
     }
   }
 
   // Stop lines with STOP painted before each intersection
   const stopMat = () => new THREE.MeshStandardMaterial({ map: stopTex(), transparent: true, roughness: 0.9, depthWrite: false });
-  for (const ix of ROAD_LINES) for (const iz of ROAD_LINES) {
+  for (const ix of GX) for (const iz of GZ) {
     for (const sd of [1, -1]) {
       // approaching along z (north-south road): right-hand lane is at x = ix - sd*3.5 when heading -sd
       const zl = iz + sd * (ROAD_HALF + 4.6);
@@ -793,6 +784,7 @@ export function buildWorld(scene, renderer) {
         B.box(6.2, 0.02, 0.5, 'white', M.white, { x: ix - sd * 3.3, y: 0.042, z: zl });
         B.add(new THREE.PlaneGeometry(4.4, 2.2), 'stop', stopMat, { x: ix - sd * 3.4, y: 0.043, z: zl + sd * 2.2, rx: -Math.PI / 2, rz: sd > 0 ? Math.PI : 0 });
       }
+      if (sd < 0 && !westArm(ix, iz)) continue;
       const xl = ix + sd * (ROAD_HALF + 4.6);
       B.box(0.5, 0.02, 6.2, 'white', M.white, { x: xl, y: 0.042, z: iz + sd * 3.3 });
       B.add(new THREE.PlaneGeometry(4.4, 2.2), 'stop', stopMat, { x: xl + sd * 2.2, y: 0.044, z: iz + sd * 3.4, rx: -Math.PI / 2, rz: sd > 0 ? Math.PI / 2 : -Math.PI / 2 });
@@ -806,7 +798,7 @@ export function buildWorld(scene, renderer) {
     xR: mat('#5a1010'), xY: mat('#5a4a10'), xG: mat('#0f4a1a'),
   };
   const sigM = (k) => () => sig[k];
-  for (const ix of ROAD_LINES) for (const iz of ROAD_LINES) {
+  for (const ix of GX) for (const iz of GZ) {
     for (const s of [1, -1]) {
       const px = ix + s * (ROAD_HALF + 2.6), pz = iz + s * (ROAD_HALF + 2.6);
       B.add(new THREE.CylinderGeometry(0.18, 0.22, 6.4, 8), 'pole', M.pole, { x: px, y: 3.2, z: pz });
@@ -845,10 +837,13 @@ export function buildWorld(scene, renderer) {
   const parked = new NearInstances(130);
   for (const k of pool) parked.addModel(k, buildCarMesh(k).group);
   const nearDriveway = (x, z) => STATIONS.some((st) => Math.abs(x - st.pad.x) < 14 && Math.abs(z - (st.block[1] + 30)) < 8);
-  for (const l of ROAD_LINES) for (let i = 0; i < ROAD_LINES.length - 1; i++) {
-    for (let p = ROAD_LINES[i] + 16; p < ROAD_LINES[i + 1] - 16; p += 11) {
+  const parkSegs = [];
+  for (const l of GZ) for (let i = 0; i < GX.length - 1; i++) parkSegs.push([l, GX[i], GX[i + 1], 'x']);
+  for (const l of GX) for (let i = 0; i < GZ.length - 1; i++) parkSegs.push([l, GZ[i], GZ[i + 1], 'z']);
+  for (const [l, s0, s1, along] of parkSegs) {
+    for (let p = s0 + 16; p < s1 - 16; p += 11) {
       for (const sd of [1, -1]) {
-        for (const along of ['x', 'z']) {
+        {
           if (rng() > 0.17) continue;
           const off = l + sd * (ROAD_HALF - 1.5);
           const x = along === 'x' ? p : off, z = along === 'x' ? off : p;
@@ -871,7 +866,7 @@ export function buildWorld(scene, renderer) {
   }
 
   // Billboards with math tips
-  for (const [bx, bz, ry, text] of [[-75, -78, 0, '7 × 8 = 56'], [105, -42, Math.PI, 'Balance both sides!'], [-150 - 14, 60, Math.PI / 2, 'Check: plug x back in'], [150 + 14, -20, -Math.PI / 2, 'Math Bank pays the most!']]) {
+  for (const [bx, bz, ry, text] of [[-75, -78, 0, '7 × 8 = 56'], [105, -42, Math.PI, 'Balance both sides!'], [GRID_WEST - 8, 60, Math.PI / 2, 'Check: plug x back in'], [150 + 14, -20, -Math.PI / 2, 'Math Bank pays the most!']]) {
     const g = new THREE.Group();
     for (const ox of [-3, 3]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7, 0.4), mat('#5d5d5d')); leg.position.set(ox, 3.5, 0); g.add(leg); }
     const board = new THREE.Mesh(new THREE.BoxGeometry(10, 4.4, 0.4), mat('#ffffff')); board.position.y = 8.6; board.castShadow = true; g.add(board);
@@ -893,7 +888,7 @@ export function buildWorld(scene, renderer) {
   const SHOPS = ['PIZZA', 'BAKERY', 'TOYS', 'BOOKS', 'ICE CREAM', 'PET SHOP', 'CAFE', 'SHOES', 'TACOS', 'BIKES', 'MUSIC', 'CANDY'];
   let shopI = 0;
   const riverside = (cz) => cz === RIVER.z;
-  for (const cx of BLOCK_CENTERS) for (const cz of BLOCK_CENTERS) {
+  for (const cx of BX) for (const cz of BZ) {
     // Sidewalks + curb (riverside blocks only get the sidewalks along the east-west roads)
     if (!riverside(cz)) {
       B.box(inner * 2 + SIDEWALK * 2, 0.12, inner * 2 + SIDEWALK * 2, 'sidewalk', M.sidewalk, { x: cx, y: 0.06, z: cz });
@@ -957,7 +952,7 @@ export function buildWorld(scene, renderer) {
           B.box(2.6, 0.6, 0.12, 'bench', M.bench, { x: cx + 7, y: 1.0, z: gz - sz * 1.1 });
         }
       }
-      if (cx === 0 || cx === -120) {
+      if (cx === 0 || cx === -60) {
         const dz = cz + RIVER.bank - 1;
         B.box(4, 0.25, 9, 'wood', M.wood, { x: cx - 8, y: RIVER.water + 0.55, z: dz - 3.5 });
         for (const [ox, oz] of [[-1.8, 0], [1.8, 0], [-1.8, -7], [1.8, -7]]) B.box(0.3, 2.6, 0.3, 'wood', M.wood, { x: cx - 8 + ox, y: RIVER.water - 0.4, z: dz + oz });
@@ -1035,7 +1030,7 @@ export function buildWorld(scene, renderer) {
       }
       const fl = ['#ff6b8b', '#ffd23f', '#b388ff', '#ff8a3d', '#ffffff'];
       const beds = [[-12, -12], [12, -12], [-12, 12], [12, 12]];
-      const play = cx === -120;
+      const play = cz === 120;
       if (play) {
         // playground: slide, swings and a sandbox where the NE flower bed would be
         const px = cx + 12, pz = cz - 12;
@@ -1110,29 +1105,28 @@ export function buildWorld(scene, renderer) {
     }
   }
 
+  // The Heights: winding roads, cul-de-sacs, houses and the player's home up on the west plateau
+  const heights = buildHeights({ scene, B, M, mat, texMat, normalOnly, rng: seeded(777), foliage, prop, colliders, plantSpots, placeHouse, labelSprite, beacons, STATIONS });
+
   // Palms all along the beach
+  const nearRiver = (x, z, m) => Math.abs(z - RIVER.z) < RIVER.bank + m && x > RIVER.west - 12;
   for (let i = 0; i < 90; i++) {
     const a = (i / 90) * Math.PI * 2 + rng() * 0.03;
     const rr = ISLAND.town + 8 + rng() * 20;
-    // place along the rounded-square island shape
-    const cx0 = Math.cos(a), sz0 = Math.sin(a);
-    const k = rr / Math.pow(Math.pow(Math.abs(cx0), 6) + Math.pow(Math.abs(sz0), 6), 1 / 6);
-    const x = cx0 * k, z = sz0 * k;
-    if (Math.abs(z - RIVER.z) < RIVER.bank + 6) continue;
+    const [x, z] = islandPoint(a, rr); // along the rounded-square island shape
+    if (nearRiver(x, z, 6)) continue;
     if (terrainY(x, z) < 0.1 && terrainY(x, z) > -0.5 || terrainY(x, z) >= -0.5) addPalm(B, rng, x, z, colliders, Math.max(0, terrainY(x, z)));
   }
   // undergrowth along the top of the beach
   for (let i = 0; i < 70; i++) {
-    const a = rng() * Math.PI * 2, cx0 = Math.cos(a), sz0 = Math.sin(a);
-    const k = (ISLAND.town + 2 + rng() * 6) / Math.pow(Math.pow(Math.abs(cx0), 6) + Math.pow(Math.abs(sz0), 6), 1 / 6);
-    const x = cx0 * k, z = sz0 * k; if (Math.abs(z - RIVER.z) < RIVER.bank + 4) continue;
+    const a = rng() * Math.PI * 2;
+    const [x, z] = islandPoint(a, ISLAND.town + 2 + rng() * 6); if (nearRiver(x, z, 4)) continue;
     plantSpots.push([x, z, Math.max(0, terrainY(x, z))]);
   }
   // beach umbrellas and towels
   for (let i = 0; i < 14; i++) {
-    const a = rng() * Math.PI * 2, cx0 = Math.cos(a), sz0 = Math.sin(a);
-    const k = (ISLAND.town + 22) / Math.pow(Math.pow(Math.abs(cx0), 6) + Math.pow(Math.abs(sz0), 6), 1 / 6);
-    const x = cx0 * k, z = sz0 * k; if (Math.abs(z - RIVER.z) < RIVER.bank + 6) continue;
+    const a = rng() * Math.PI * 2;
+    const [x, z] = islandPoint(a, ISLAND.town + 22); if (nearRiver(x, z, 6)) continue;
     const y = Math.max(0, terrainY(x, z)), col = ['#e53935', '#fdd835', '#1e88e5', '#ff7043', '#ab47bc'][i % 5];
     B.add(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6), 'metal', M.metal, { x, y: y + 1.3, z });
     B.add(new THREE.ConeGeometry(1.8, 0.7, 10), 'umb' + col, () => mat(col, { side: THREE.DoubleSide }), { x, y: y + 2.6, z });
@@ -1142,7 +1136,7 @@ export function buildWorld(scene, renderer) {
   // Grass tufts on every lawn (not on roads, lots, paths or inside buildings)
   const grassSpots = [];
   const blocked = (x, z) => colliders.some((b) => !b.soft && x > b.minX - 0.6 && x < b.maxX + 0.6 && z > b.minZ - 0.6 && z < b.maxZ + 0.6);
-  for (const cx of BLOCK_CENTERS) for (const cz of BLOCK_CENTERS) {
+  for (const cx of BX) for (const cz of BZ) {
     if (has(DIRT, cx, cz)) continue;
     const st = stationAt(cx, cz);
     if (st && st.type === 'home') continue; // the house changes size, so its lawn stays plain
@@ -1158,20 +1152,20 @@ export function buildWorld(scene, renderer) {
     }
   }
   for (let i = 0; i < 2600; i++) { // the grassy edge of the island before the sand
-    const a = rng() * Math.PI * 2, c0 = Math.cos(a), s0 = Math.sin(a);
-    const k = (ISLAND.town - 12 + rng() * 18) / Math.pow(Math.pow(Math.abs(c0), 6) + Math.pow(Math.abs(s0), 6), 1 / 6);
-    const x = c0 * k, z = s0 * k;
-    if (isRoad(x, z) || Math.abs(z - RIVER.z) < RIVER.bank + 2 || blocked(x, z)) continue;
+    const a = rng() * Math.PI * 2;
+    const [x, z] = islandPoint(a, ISLAND.town - 12 + rng() * 18);
+    if (isRoad(x, z) || nearRiver(x, z, 2) || blocked(x, z)) continue;
     const y = Math.max(0, terrainY(x, z)); if (sandAt(x, z, y) > 0.5) continue;
     grassSpots.push([x, z, y + 0.02, 0.7 + rng() * 0.6]);
   }
+  grassSpots.push(...heights.grassSpots);
   const grassTime = buildGrass(scene, grassSpots);
   smalls.push(...foliage.smalls());
   // Forest on the island's peak (far away, so these draw as impostors)
   for (let i = 0; i < 1300; i++) {
     const x = -230 + rng() * 520, z = 200 + rng() * 300;
     const y = terrainY(x, z);
-    if (y < 1.5 || roundedD(x, z) < ISLAND.town + 25) continue;
+    if (y < 1.5 || islandD(x, z) < ISLAND.town + 25) continue;
     foliage.add(rng() < 0.22 ? 'palm' : rng() < 0.15 ? 'flower' : 'broad', x, z, y - 0.2, 1.1 + rng() * 0.6);
   }
   const foliageReady = foliage.build();
@@ -1215,11 +1209,11 @@ export function buildWorld(scene, renderer) {
   }
 
   // World edge walls (invisible) so cars stay in town
-  const E = ISLAND.beachEnd + 6;
-  colliders.push({ minX: -E - 5, maxX: -E, minZ: -E - 5, maxZ: E + 5 });
+  const E = ISLAND.beachEnd + 6, EW = E / ISLAND.west;
+  colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -E - 5, maxZ: E + 5 });
   colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: E + 5 });
-  colliders.push({ minX: -E - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
-  colliders.push({ minX: -E - 5, maxX: E + 5, minZ: E, maxZ: E + 5 });
+  colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
+  colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: E, maxZ: E + 5 });
 
   return { colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown };
 }
@@ -1258,10 +1252,16 @@ export function buildPickups(scene, count = 30) {
   const rng = seeded(99);
   const spot = () => {
     for (;;) {
-      const along = (rng() * 2 - 1) * (WORLD_HALF - 4);
-      const line = ROAD_LINES[Math.floor(rng() * ROAD_LINES.length)];
-      const off = (rng() < 0.5 ? -1 : 1) * 3;
-      const [x, z] = rng() < 0.5 ? [along, line + off] : [line + off, along];
+      let x, z;
+      if (rng() < 0.3) { // up in the Heights
+        const r = HROADS[Math.floor(rng() * HROADS.length)], sm = r.samples[Math.floor(rng() * r.samples.length)];
+        const off = (rng() < 0.5 ? -1 : 1) * 2.4;
+        x = sm.x - sm.tz * off; z = sm.z + sm.tx * off;
+      } else {
+        const along = (rng() * 2 - 1) * (WORLD_HALF - 4);
+        const off = (rng() < 0.5 ? -1 : 1) * 3;
+        if (rng() < 0.5) { x = Math.max(GRID_WEST + 4, along); z = GZ[Math.floor(rng() * GZ.length)] + off; } else { x = GX[Math.floor(rng() * GX.length)] + off; z = along; }
+      }
       if (!STATIONS.some((s) => Math.hypot(x - s.pad.x, z - s.pad.z) < 12)) return [x, z];
     }
   };

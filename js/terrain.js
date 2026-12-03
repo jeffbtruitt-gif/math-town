@@ -1,0 +1,212 @@
+// The shape of the island: the downtown street grid, the river, and the raised west side
+// ("the Heights") with its own winding roads, cul-de-sacs and house lots.
+// Everything here is pure math (no meshes), so cars, traffic and the world builder all agree.
+import * as THREE from 'three';
+
+export const ROAD_HALF = 7;
+export const SIDEWALK = 3;
+export const WORLD_HALF = 165;
+// Downtown grid: north-south roads at x = GX, east-west roads at z = GZ.
+export const GX = [-90, -30, 30, 90, 150];
+export const GZ = [-150, -90, -30, 30, 90, 150];
+export const BX = [-60, 0, 60, 120];
+export const BZ = [-120, -60, 0, 60, 120];
+export const GRID_WEST = GX[0] - ROAD_HALF; // where the grid ends and the Heights begin
+
+export const RIVER = { z: -60, bank: 12, bed: 7, depth: 2.6, water: -0.75, west: -112 };
+export const BRIDGE = { z0: -78, z1: -42, h: 3.4, half: ROAD_HALF + 1.5 };
+export const HILL = { x: 120, z: -120, half: 20 };
+// The island; its west side reaches further out (x is squeezed by `west` when measuring).
+export const ISLAND = { town: 180, beachEnd: 212, sea: 236, west: 0.7, peak: { x: 40, z: 330, r: 150, h: 70 } };
+// The Heights: ground rises from x0 to x1, then stays up as a plateau.
+export const HIGH = { h: 16, x0: -100, x1: -165 };
+export const HROAD_HALF = 5;
+export const HOME_LOT = { x: -195, z: 85 }; // the player's house sits up on the plateau
+
+export const smooth = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+export function hump(z) {
+  if (z <= BRIDGE.z0 || z >= BRIDGE.z1) return 0;
+  const t = (z - RIVER.z) / ((BRIDGE.z1 - BRIDGE.z0) / 2);
+  return BRIDGE.h * Math.cos((t * Math.PI) / 2) ** 2;
+}
+export function hillAt(x, z) {
+  const dx = x - HILL.x, dz = z - HILL.z;
+  const edge = Math.max(Math.abs(dx), Math.abs(dz));
+  if (edge >= HILL.half) return 0;
+  const fade = smooth(HILL.half, HILL.half - 7, edge);
+  const big = 9 * Math.exp(-(dx * dx + dz * dz) / (2 * 7.5 * 7.5));
+  const bumps = 0.7 * (Math.sin(dx * 0.55) * Math.sin(dz * 0.5) + 1);
+  return (big + bumps) * fade;
+}
+const roundedD = (x, z) => { const p = 6; return Math.pow(Math.pow(Math.abs(x), p) + Math.pow(Math.abs(z), p), 1 / p); };
+// Distance from the island's middle in its own rounded-square shape.
+export const islandD = (x, z) => roundedD(x < 0 ? x * ISLAND.west : x, z);
+// The point at "distance" rr in direction a (inverse of islandD).
+export function islandPoint(a, rr) {
+  const c = Math.cos(a), s = Math.sin(a);
+  const k = rr / Math.pow(Math.pow(Math.abs(c), 6) + Math.pow(Math.abs(s), 6), 1 / 6);
+  let x = c * k; const z = s * k;
+  if (x < 0) x /= ISLAND.west;
+  return [x, z];
+}
+
+// Natural ground before roads and lots are levelled into it.
+export function baseY(x, z) {
+  const dz = Math.abs(z - RIVER.z);
+  const river = (dz < RIVER.bed ? -RIVER.depth : dz < RIVER.bank ? -RIVER.depth * (1 - smooth(RIVER.bed, RIVER.bank, dz)) : 0)
+    * smooth(RIVER.west - 10, RIVER.west + 2, x); // the river starts in a pond at the foot of the Heights
+  const d = islandD(x, z);
+  const ang = Math.atan2(z, x);
+  const wobble = 6 * Math.sin(ang * 5) + 4 * Math.sin(ang * 11 + 1);
+  const beach = -3.2 * smooth(ISLAND.beachEnd + wobble, ISLAND.sea + 14 + wobble, d) - 0.25 * smooth(ISLAND.town, ISLAND.beachEnd, d);
+  const pk = ISLAND.peak, pd = Math.hypot(x - pk.x, z - pk.z);
+  const peak = pk.h * Math.exp(-(pd * pd) / (2 * (pk.r * 0.42) ** 2)) * smooth(150, 230, z) * (1 + 0.08 * Math.sin(x * 0.05) * Math.cos(z * 0.04));
+  const far = -6 * smooth(420, 560, Math.hypot(x, z));
+  const high = HIGH.h * smooth(HIGH.x0, HIGH.x1, x) * (1 - smooth(ISLAND.town - 14, ISLAND.town + 6, d))
+    + 1.2 * smooth(HIGH.x0 - 20, HIGH.x1, x) * Math.sin(x * 0.045) * Math.cos(z * 0.05); // gentle rolling on top
+  return river * smooth(ISLAND.beachEnd + 30, ISLAND.beachEnd, d) + Math.max(beach + far, peak > 1 ? peak - 0.5 : beach + far) + high;
+}
+
+// ---------- Roads of the Heights ----------
+// Control points; a smooth curve is drawn through them. `ends` says which ends meet another road.
+const LOOP = { x: -210, z: -15, rx: 30, rz: 60 };
+const loopPts = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; loopPts.push([LOOP.x + LOOP.rx * Math.cos(a), LOOP.z + LOOP.rz * Math.sin(a)]); }
+export const HROADS = [
+  { name: 'Hillside Drive', pts: [[-97, 90], [-118, 92], [-140, 102], [-160, 113], [-185, 115], [-210, 115], [-228, 105], [-236, 80], [-233, 55], [-229.8, 30]] },
+  { name: 'Ridge Road', pts: [[-97, -30], [-120, -32], [-142, -24], [-160, -14], [-180, -15]] },
+  { name: 'Cliffside Road', pts: [[-97, -90], [-122, -95], [-148, -100], [-172, -98], [-192, -88], [-200, -71.6]] },
+  { name: 'Palm Loop', pts: loopPts, closed: true },
+  { name: 'Bayview Court', pts: [[-150.5, -19.5], [-152, -40], [-150, -58]], bulb: true },
+  { name: 'Sunset Court', pts: [[-160, -99.5], [-163, -120], [-168, -138]], bulb: true },
+];
+export const JUNCTIONS = [[-97, 90], [-97, -30], [-97, -90], [-229.8, 30], [-180, -15], [-200, -71.6], [-150.5, -19.5], [-160, -99.5]];
+export const BULB_R = 11;
+
+for (const r of HROADS) {
+  const curve = new THREE.CatmullRomCurve3(r.pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), !!r.closed, 'centripetal');
+  const n = Math.max(8, Math.round(curve.getLength() / 2));
+  r.samples = curve.getSpacedPoints(n).map((v) => ({ x: v.x, z: v.z }));
+  if (r.closed) r.samples.pop();
+  const S = r.samples, N = S.length;
+  let dist = 0;
+  for (let i = 0; i < N; i++) {
+    const a = S[r.closed ? (i - 1 + N) % N : Math.max(0, i - 1)], b = S[r.closed ? (i + 1) % N : Math.min(N - 1, i + 1)];
+    const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1;
+    S[i].tx = tx / l; S[i].tz = tz / l;
+    if (i > 0) dist += Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z);
+    S[i].d = dist;
+    S[i].y0 = baseY(S[i].x, S[i].z);
+  }
+  // smooth the road's rise and fall so it climbs evenly
+  for (let i = 0; i < N; i++) {
+    let sum = 0, c = 0;
+    for (let k = -6; k <= 6; k++) { const j = r.closed ? (i + k + N) % N : i + k; if (j < 0 || j >= N) continue; sum += S[j].y0; c++; }
+    S[i].y = sum / c;
+  }
+  // where the road meets the downtown grid it must be at street level
+  if (!r.closed && S[0].x > GRID_WEST - 1) for (let i = 0; i < N; i++) S[i].y *= smooth(0, 14, S[i].d);
+  r.length = dist;
+}
+
+// ---------- Spatial lookup ----------
+const CELL = 8;
+const ck = (i, j) => (i + 4096) * 8192 + (j + 4096);
+function makeHash() { return new Map(); }
+function hashAdd(map, item, x, z, reach) {
+  const i0 = Math.floor((x - reach) / CELL), i1 = Math.floor((x + reach) / CELL);
+  const j0 = Math.floor((z - reach) / CELL), j1 = Math.floor((z + reach) / CELL);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = ck(i, j); if (!map.has(k)) map.set(k, []); map.get(k).push(item); }
+}
+const cellOf = (map, x, z) => map.get(ck(Math.floor(x / CELL), Math.floor(z / CELL)));
+
+// Road centerline points, for "how far am I from a road of the Heights?"
+const ROADHASH = makeHash();
+HROADS.forEach((r, ri) => r.samples.forEach((s) => hashAdd(ROADHASH, { ...s, ri }, s.x, s.z, 16)));
+// Nearest road point within 16 m, or null.
+export function nearestRoad(x, z) {
+  const list = cellOf(ROADHASH, x, z); if (!list) return null;
+  let best = null, bd = 1e9;
+  for (const s of list) { const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = s; } }
+  return best && { s: best, d: Math.sqrt(bd) };
+}
+export function highRoadDist(x, z) { const n = nearestRoad(x, z); let d = n ? n.d : 99; for (const r of HROADS) if (r.bulb) { const e = r.samples[r.samples.length - 1]; d = Math.min(d, Math.hypot(x - e.x, z - e.z) - (BULB_R - HROAD_HALF)); } return d; }
+
+// ---------- House lots on the Heights ----------
+export const LOTS = [];
+const inHomeLot = (x, z, m = 0) => Math.abs(x - HOME_LOT.x) < 22 + m && Math.abs(z - HOME_LOT.z) < 20 + m;
+{
+  for (const r of HROADS) {
+    const S = r.samples;
+    for (let i = 5; i < S.length - 4; i += 11) {
+      for (const side of [1, -1]) {
+        const s = S[i];
+        const nx = -s.tz * side, nz = s.tx * side;
+        const x = s.x + nx * 16, z = s.z + nz * 16;
+        if (x > GRID_WEST - 14 || islandD(x, z) > ISLAND.town - 16) continue;
+        if (Math.abs(z - RIVER.z) < RIVER.bank + 8 && x > RIVER.west - 18) continue;
+        if (highRoadDist(x, z) < 13.5 || inHomeLot(x, z, 9)) continue;
+        if (LOTS.some((l) => Math.hypot(l.x - x, l.z - z) < 20)) continue;
+        LOTS.push({ x, z, ry: Math.atan2(s.x - x, s.z - z), y: baseY(x, z) });
+      }
+    }
+  }
+}
+
+// ---------- Levelling: roads, cul-de-sacs, house lots and the home lot are flat pads ----------
+const FLAT = makeHash();
+const flat = (x, z, r, fade, y) => hashAdd(FLAT, { x, z, r, fade, y }, x, z, r + fade);
+for (const r of HROADS) {
+  for (const s of r.samples) flat(s.x, s.z, HROAD_HALF + 1.5, 9, s.y);
+  if (r.bulb) { const e = r.samples[r.samples.length - 1]; flat(e.x, e.z, BULB_R + 1, 8, e.y); }
+}
+for (const l of LOTS) flat(l.x, l.z, 8, 8, l.y);
+export const HOME_Y = baseY(HOME_LOT.x, HOME_LOT.z);
+for (let x = -20; x <= 20; x += 5) for (let z = -18; z <= 30; z += 6) flat(HOME_LOT.x + x, HOME_LOT.z + z, 4, 10, HOME_Y);
+
+export function terrainY(x, z) {
+  const base = baseY(x, z);
+  if (x > GRID_WEST + 4) return base;
+  const list = cellOf(FLAT, x, z); if (!list) return base;
+  let num = 0, den = 0, wmax = 0;
+  for (const f of list) {
+    const d = Math.hypot(x - f.x, z - f.z);
+    if (d >= f.r + f.fade) continue;
+    const w = d <= f.r ? 1 : 1 - smooth(f.r, f.r + f.fade, d);
+    num += w * f.y; den += w; if (w > wmax) wmax = w;
+  }
+  if (!den) return base;
+  return base + (num / den - base) * wmax;
+}
+
+// Ground height where cars drive.
+export function heightAt(x, z) {
+  if (z > BRIDGE.z0 && z < BRIDGE.z1) for (const l of GX) if (Math.abs(x - l) <= BRIDGE.half + 1) return hump(z);
+  if (x < GRID_WEST) return Math.max(0, terrainY(x, z));
+  if (islandD(x, z) > ISLAND.town - 2 && Math.abs(z - RIVER.z) > RIVER.bank) return Math.max(0, terrainY(x, z));
+  return hillAt(x, z);
+}
+
+// ---------- A sightseeing route for traffic: up Ridge Road, round Palm Loop, down Hillside Drive ----------
+function lanePath(points, lane) {
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+    out.push([points[i][0] - (dz / l) * lane, points[i][1] + (dx / l) * lane]);
+  }
+  return out;
+}
+export const TOUR = (() => {
+  const ridge = HROADS[1].samples.map((s) => [s.x, s.z]);
+  const loop = HROADS[3].samples;
+  const iEast = 0; // loop starts at its east point (-180, -15)
+  let iWest = 0, bd = 1e9; loop.forEach((s, i) => { const d = Math.hypot(s.x + 229.8, s.z - 30); if (d < bd) { bd = d; iWest = i; } });
+  const arc = loop.slice(iEast, iWest + 1).map((s) => [s.x, s.z]);
+  const hill = HROADS[0].samples.map((s) => [s.x, s.z]).reverse();
+  const grid = []; for (let z = 90; z >= -30; z -= 3) grid.push([GX[0], z]);
+  const pts = [...ridge, ...arc.slice(1), ...hill.slice(1), [GX[0], 90], ...grid.slice(1)];
+  // thin out to ~3 m spacing
+  const thin = [pts[0]];
+  for (const p of pts) { const q = thin[thin.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) >= 3) thin.push(p); }
+  return lanePath(thin, 2.5);
+})();

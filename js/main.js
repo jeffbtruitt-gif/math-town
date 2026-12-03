@@ -1,6 +1,7 @@
 // Math Town: game bootstrap, loop, HUD, minimap and station triggers.
 import * as THREE from 'three';
-import { buildWorld, buildPickups, STATIONS, ROAD_LINES, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE } from './world.js';
+import { buildWorld, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE } from './world.js';
+import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
 import { CARS, PAYOUT, REPAIR, LOANER } from './data.js';
@@ -22,7 +23,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 11'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 12'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -191,11 +192,13 @@ function rebuildHome() {
   if (parkedGroup) scene.remove(parkedGroup);
   const [cx, cz] = home.block;
   const h = buildHouse(save.house.tier, save.house.color, save.house.addons);
-  h.group.position.set(cx, 0, cz - 8);
+  const homeY = heightAt(cx, cz);
+  h.group.position.set(cx, homeY, cz - 8);
   houseGroup = h.group; scene.add(houseGroup);
   homeDoor = h.door ? { door: h.door, x: cx + h.doorAt.x, z: cz - 8 + h.doorAt.z, open: 0 } : null;
   const stalls = UI.stallCount(save);
   parkedGroup = buildParkedCars(save, cx, cz, stalls, !!h.mansion);
+  parkedGroup.position.y = homeY;
   scene.add(parkedGroup);
   colliders = baseColliders.slice();
   for (const b of h.boxes) if (b.w > 0) colliders.push({ minX: cx + b.x - b.w / 2, maxX: cx + b.x + b.w / 2, minZ: cz - 8 + b.z - b.d / 2, maxZ: cz - 8 + b.z + b.d / 2 });
@@ -301,21 +304,31 @@ const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
 // ---------- Minimap ----------
 const mm = $('#minimap'); const mctx = mm.getContext('2d');
-const MM = 180, MS = MM / ((WORLD_HALF + 12) * 2);
-const toMM = (x, z) => [MM / 2 - x * MS, MM / 2 - z * MS]; // flipped so "forward" matches the chase view from home
+const MM = 180, MAPX0 = -255, MAPX1 = 172, MS = MM / (MAPX1 - MAPX0), MAPXC = (MAPX0 + MAPX1) / 2;
+const toMM = (x, z) => [MM / 2 - (x - MAPXC) * MS, MM / 2 - z * MS]; // flipped so "forward" matches the chase view from home
+// The roads never change, so draw them once.
+const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = MM;
+{
+  const c = mmBase.getContext('2d');
+  c.fillStyle = 'rgba(124,195,106,0.92)'; c.fillRect(0, 0, MM, MM);
+  const [wx] = toMM(GRID_WEST - 10, 0);
+  c.fillStyle = 'rgba(96,160,84,0.95)'; c.fillRect(wx, 0, MM - wx, MM); // the Heights are shaded darker
+  c.fillStyle = '#3d9fd6';
+  { const [rx0, rz] = toMM(RIVER.west, RIVER.z); c.fillRect(0, rz - RIVER.bank * MS * 0.6, rx0, RIVER.bank * 1.2 * MS); }
+  c.fillStyle = '#4a4f57';
+  const span = WORLD_HALF + ROAD_HALF;
+  for (const l of GX) { const [ax] = toMM(l, 0); c.fillRect(ax - ROAD_HALF * MS, toMM(0, span)[1], ROAD_HALF * 2 * MS, span * 2 * MS); }
+  for (const l of GZ) { const [x0, az] = toMM(span, l); const [x1] = toMM(GRID_WEST, l); c.fillRect(x0, az - ROAD_HALF * MS, x1 - x0, ROAD_HALF * 2 * MS); }
+  c.strokeStyle = '#4a4f57'; c.lineWidth = HROAD_HALF * 2 * MS; c.lineJoin = c.lineCap = 'round';
+  for (const r of HROADS) {
+    c.beginPath(); r.samples.forEach((p, i) => { const [x, y] = toMM(p.x, p.z); if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+    if (r.closed) c.closePath(); c.stroke();
+    if (r.bulb) { const e = r.samples[r.samples.length - 1]; const [x, y] = toMM(e.x, e.z); c.beginPath(); c.arc(x, y, BULB_R * MS, 0, 7); c.fillStyle = '#4a4f57'; c.fill(); }
+  }
+}
 function drawMinimap() {
   mctx.clearRect(0, 0, MM, MM);
-  mctx.fillStyle = 'rgba(124,195,106,0.92)'; mctx.fillRect(0, 0, MM, MM);
-  mctx.fillStyle = '#4a4f57';
-  for (const l of ROAD_LINES) {
-    const [ax] = toMM(l, 0); const [, az] = toMM(0, l);
-    mctx.fillRect(ax - ROAD_HALF * MS, toMM(0, WORLD_HALF + ROAD_HALF)[1], ROAD_HALF * 2 * MS, (WORLD_HALF + ROAD_HALF) * 2 * MS);
-    mctx.fillRect(toMM(WORLD_HALF + ROAD_HALF, 0)[0], az - ROAD_HALF * MS, (WORLD_HALF + ROAD_HALF) * 2 * MS, ROAD_HALF * 2 * MS);
-  }
-  mctx.fillStyle = '#3d9fd6';
-  { const [, rz] = toMM(0, RIVER.z); mctx.fillRect(0, rz - RIVER.bank * MS * 0.6, MM, RIVER.bank * 1.2 * MS); }
-  mctx.fillStyle = '#4a4f57';
-  for (const l of ROAD_LINES) { const [bx] = toMM(l, 0); const [, bz] = toMM(0, BRIDGE.z1); mctx.fillRect(bx - ROAD_HALF * MS, bz, ROAD_HALF * 2 * MS, (BRIDGE.z1 - BRIDGE.z0) * MS); }
+  mctx.drawImage(mmBase, 0, 0);
   mctx.fillStyle = '#ffd23f';
   for (const p of pickups) if (p.mesh.visible) { const [x, y] = toMM(p.x, p.z); mctx.fillRect(x - 1, y - 1, 2, 2); }
   mctx.font = '13px system-ui';

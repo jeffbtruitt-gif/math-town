@@ -1,7 +1,7 @@
 // Ambient traffic: cars that loop around blocks in the right-hand lane and stop for the player.
 import { buildCarMesh } from './car.js';
 import { npcKeys } from './models.js';
-import { ROAD_LINES, heightAt } from './world.js';
+import { heightAt, TOUR } from './terrain.js';
 
 const LANE = 3.4;
 // Built-in shapes, used only when no realistic model loaded.
@@ -10,8 +10,9 @@ const PAINTS = ['#e0533d', '#f5f5f5', '#222831', '#4fa3ff', '#ffb020', '#00c2c7'
 
 // A loop is a rectangle of road centerlines; cars drive it clockwise (seen from above).
 const LOOPS = [
-  [-150, -90, -30, 30], [-30, 30, 90, 150], [30, 90, -90, -30], [-90, -30, -150, -90],
-  [90, 150, -30, 90], [-150, -30, 90, 150], [-30, 90, -150, -90], [30, 150, 30, 150],
+  [-90, -30, -30, 30], [-30, 30, 90, 150], [30, 90, -90, -30], [-90, -30, -150, -90],
+  [90, 150, -30, 90], [-90, -30, 90, 150], [-30, 90, -150, -90], [30, 150, 30, 150],
+  'tour', 'tour',
 ];
 
 function loopPath([x0, x1, z0, z1]) {
@@ -36,8 +37,8 @@ export class Traffic {
       const key = pool.length ? pool[i % pool.length] : KEYS[i % KEYS.length];
       const m = buildCarMesh(key, PAINTS[i % PAINTS.length], { builtin: !pool.length });
       scene.add(m.group);
-      const path = loopPath(loop);
-      const start = Math.floor((i * 3) % path.length);
+      const path = loop === 'tour' ? TOUR : loopPath(loop);
+      const start = loop === 'tour' ? (i === 8 ? 0 : Math.floor(TOUR.length / 2)) : Math.floor((i * 3) % path.length);
       const [x, z] = path[start];
       this.cars.push({ m, path, next: (start + 1) % path.length, x, z, heading: 0, speed: 0, cruise: 9 + (i % 3) * 2, r: key === 'pickup' ? 2.5 : 2.0 });
     });
@@ -76,4 +77,3 @@ export class Traffic {
   get obstacles() { return this.cars; }
 }
 
-export { ROAD_LINES };
