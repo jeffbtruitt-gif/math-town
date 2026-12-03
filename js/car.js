@@ -5,8 +5,9 @@ import { isRoad, heightAt } from './world.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
-const phong = (color, extra = {}) => new THREE.MeshPhongMaterial({ color, shininess: 80, specular: '#666666', ...extra });
+const lam = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0, ...extra });
+const phong = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.8, ...extra });
+const paintMat = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.35, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 });
 
 // Side profiles (z = along the car, y = height). Body = below the beltline incl. hood/trunk.
 // Cabin = the greenhouse above the beltline: [windshield base, windshield top, roof back, rear window base].
@@ -97,10 +98,10 @@ export function buildCarMesh(key, paint, { builtin = false } = {}) {
   if (!SHAPES[key]) key = 'supercar'; // cars without a built-in shape fall back to the supercar body
   const S = SHAPES[key];
   const color = paint || (CARS[key] ? CARS[key].color : '#ffd400');
-  const bodyM = phong(color);
-  const glassM = phong('#1f3446', { shininess: 120, specular: '#9fc6e6' });
+  const bodyM = paintMat(color);
+  const glassM = new THREE.MeshStandardMaterial({ color: '#16222e', roughness: 0.04, metalness: 0.9 });
   const trimM = lam('#202227');
-  const chromeM = phong('#e3e6ea', { shininess: 140 });
+  const chromeM = new THREE.MeshStandardMaterial({ color: '#e3e6ea', roughness: 0.12, metalness: 1 });
   const headM = lam('#fffbe6', { emissive: '#8a8450' });
   const tailM = lam('#ff2a2a', { emissive: '#5a0000' });
   const g = new THREE.Group();

@@ -5,6 +5,8 @@ import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
 import { CARS, PAYOUT, REPAIR, LOANER } from './data.js';
 import { Traffic } from './traffic.js';
+import { People } from './people.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
 import { loadCarModels, loadHouseModels, CREDITS } from './models.js';
@@ -21,15 +23,15 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 0.82;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#bfe3ff');
-scene.fog = new THREE.Fog('#cfe9ff', 200, 700);
+scene.fog = new THREE.Fog('#d9e6ef', 150, 650);
 // Sky dome: deep blue overhead fading to a pale horizon, plus a sun
 {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1100, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color('#3f8fe0') }, bottom: { value: new THREE.Color('#d6edff') } },
+    uniforms: { top: { value: new THREE.Color('#5a9be0') }, bottom: { value: new THREE.Color('#e2ecf2') } },
     vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = normalize(vP).y; gl_FragColor = vec4(mix(bottom, top, pow(max(h,0.0), 0.6)), 1.0); }',
   }));
@@ -39,8 +41,13 @@ scene.fog = new THREE.Fog('#cfe9ff', 200, 700);
 }
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1400);
 
-scene.add(new THREE.HemisphereLight('#ffffff', '#5a7d4a', 1.6));
-const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.4;
+}
+scene.add(new THREE.HemisphereLight('#cfe4ff', '#5d6b45', 0.75));
+const sun = new THREE.DirectionalLight('#ffdcae', 3.0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
@@ -58,6 +65,7 @@ $('#start').classList.add('open');
 await Promise.all([loadCarModels(), loadHouseModels()]);
 const world = buildWorld(scene);
 const traffic = new Traffic(scene);
+const people = new People(scene);
 const baseColliders = world.colliders;
 let colliders = baseColliders.slice();
 const pickups = buildPickups(scene, 30);
@@ -150,7 +158,7 @@ window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); enterStation(); }
   if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
-  if (e.code === 'KeyM') { muted = !muted; engineSound.setMuted(muted); if (!muted) engineSound.start(); UI.toast(muted ? '🔇 Sound off' : '🔊 Sound on'); }
+  if (e.code === 'KeyM') toggleMute();
   if (e.key === 'Escape') openMenu();
   if (e.code === 'KeyH') UI.openHelp();
 });
@@ -167,7 +175,7 @@ function readInput() {
 }
 
 // ---------- Sound (tiny synth, no files) ----------
-let audio = null, muted = false;
+let audio = null, muted = localStorage.getItem('mathtown.muted') === '1';
 function sfx(name) {
   if (muted) return;
   try {
@@ -183,6 +191,18 @@ function sfx(name) {
     });
   } catch (e) { /* audio not available */ }
 }
+
+function toggleMute(force) {
+  muted = force !== undefined ? force : !muted;
+  localStorage.setItem('mathtown.muted', muted ? '1' : '0');
+  engineSound.setMuted(muted);
+  if (!muted) engineSound.start();
+  $('#muteBtn').textContent = muted ? '🔇' : '🔊';
+  UI.toast(muted ? '🔇 Sound off' : '🔊 Sound on');
+}
+$('#muteBtn').textContent = muted ? '🔇' : '🔊';
+$('#muteBtn').addEventListener('click', (e) => { e.currentTarget.blur(); toggleMute(); });
+engineSound.muted = muted;
 
 // ---------- HUD ----------
 function hudCoins(delta, silent) {
@@ -263,6 +283,7 @@ function openMenu() {
     <div class="menu">
       <button class="btn big" data-m="resume">Keep driving</button>
       <button class="btn ghost" data-m="help">How to play</button>
+      <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
       <button class="btn ghost" data-m="stats">Grown-up stats</button>
       <button class="btn ghost" data-m="home">Drive me home</button>
       <button class="btn ghost" data-m="tow">🛻 Call a tow truck to the repair shop (${REPAIR.tow} coins)</button>
@@ -273,6 +294,7 @@ function openMenu() {
     const m = b.dataset.m;
     if (m === 'resume') UI.closeModal();
     if (m === 'help') UI.openHelp();
+    if (m === 'mute') { toggleMute(); UI.closeModal(); }
     if (m === 'stats') UI.openStats(game);
     if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, Math.PI); }
     if (m === 'tow') {
@@ -366,7 +388,7 @@ function updateCamera(dt, snap) {
   camera.position.copy(camPos);
   camLook.set(car.x + fx * 6, 1.5 * big + cy, car.z + fz * 6);
   camera.lookAt(camLook);
-  sun.position.set(car.x + 40, 90, car.z + 30);
+  sun.position.set(car.x + 70, 75, car.z + 45);
   sun.target.position.set(car.x, 0, car.z);
 }
 
@@ -378,6 +400,7 @@ function frame(now) {
   if (game.playing && game.save) {
     readInput();
     traffic.update(dt, car);
+    people.update(dt, car);
     const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
     if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
     updateSmoke(dt, now);

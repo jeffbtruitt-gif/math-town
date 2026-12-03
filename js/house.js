@@ -4,7 +4,7 @@ import { HOUSES } from './data.js';
 import { buildCarMesh } from './car.js';
 import { cloneHouse } from './models.js';
 
-const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
+const lam = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...e });
 const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; return b; };
 
 function gableRoof(w, d, h, m) {
