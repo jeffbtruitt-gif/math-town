@@ -1336,7 +1336,7 @@ export function buildWorld(scene, renderer) {
   const PARK_COLORS = ['#e0533d', '#f5f5f5', '#222831', '#4fa3ff', '#ffb020', '#00c2c7', '#8d6e63', '#38c172', '#9e9e9e', '#c2185b'];
   // Realistic models are drawn up close only (instanced); built-in shapes are baked if none loaded.
   const pool = npcKeys();
-  const parked = new NearInstances(130);
+  const parked = new NearInstances(95);
   for (const k of pool) parked.addModel(k, buildCarMesh(k).group);
   const nearDriveway = (x, z) => STATIONS.some((st) => Math.abs(x - st.pad.x) < 14 && Math.abs(z - (st.block[1] + 30)) < 8);
   const parkSegs = [];
@@ -1767,7 +1767,9 @@ export function buildWorld(scene, renderer) {
     for (const d of ducks) { const [x, z, ry] = d.path(t); d.o.position.set(x, d.y + Math.sin(t * 1.7) * 0.1, z); d.o.rotation.y = ry; d.o.rotation.z = Math.sin(t * 1.1) * 0.06; }
     if (chest) {
       if (!chest.visible && now > treasure.next) { treasure.i++; placeChest(); }
-      if (chest.visible && Math.hypot(car.x - treasure.x, car.z - treasure.z) < 3.2) { chest.visible = false; treasure.next = now + 5 * 60000; onTreasure && onTreasure(); }
+      const cd = Math.hypot(car.x - treasure.x, car.z - treasure.z);
+      for (const ch of chest.children) ch.visible = cd < 140; // 95k triangles: only draw it when you're near
+      if (chest.visible && cd < 3.2) { chest.visible = false; treasure.next = now + 5 * 60000; onTreasure && onTreasure(); }
     }
   };
   B.flush(scene);

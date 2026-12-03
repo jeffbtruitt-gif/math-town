@@ -25,7 +25,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 31'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 32'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -557,6 +557,9 @@ function frame(now) {
         if (now > p.respawnAt) { const [x, z] = p.spot(); p.x = x; p.z = z; p.mesh.position.set(x, p.yAbs ?? 1.4 + heightAt(x, z), z); p.mesh.visible = true; }
         continue;
       }
+      const far = Math.abs(car.x - p.x) + Math.abs(car.z - p.z) > 170; // skip drawing far-away coins
+      for (const ch of p.mesh.children) ch.visible = !far;
+      if (far) continue;
       p.spin.rotation.y += dt * 3;
       const py = p.yAbs ?? 1.4 + heightAt(p.x, p.z);
       p.mesh.position.y = py + Math.sin(now / 300 + p.x) * 0.25;
