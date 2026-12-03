@@ -221,6 +221,7 @@ export class Foliage {
     this.dirty = true; this.acc = 0;
   }
   add(kind, x, z, y = 0, scale = 1) {
+    if (this.skip && this.skip(x, z)) return null;
     const variant = this.items.length % 3;
     const item = { kind, v: variant, x, y, z, yaw: ((x * 12.9898 + z * 78.233) % 6.283), s: scale * (0.85 + (Math.abs(Math.sin(x * 3.1 + z)) * 0.35)), down: 0, tilt: 0 };
     this.items.push(item);

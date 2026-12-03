@@ -13,7 +13,7 @@ import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane } from './terrain.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -495,7 +495,7 @@ function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
 // Realistic version: plaster facade with real windows/doors from the Poly Haven kit.
 let DT = null;
 let STREET = null; // street furniture drawn near the camera (Poly Haven props)
-const prop = (key, x, y, z, ry = 0, sc = 1) => STREET && STREET.place(key, x, y, z, ry, sc);
+const prop = (key, x, y, z, ry = 0, sc = 1) => STREET && (key === 'tyre' || !inRampLane(x, z)) && STREET.place(key, x, y, z, ry, sc);
 function makeKitBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName) {
   const faceX = Math.sign(x - Math.round(x / 60) * 60) || 1; // the side street this corner building also faces
   const top = DT.add(x, z, w, d, h, faceZ, faceX, rng, shopName);
@@ -1073,6 +1073,7 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
+  foliage.skip = inRampLane;
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
   STREET = new NearInstances(100);
@@ -1171,7 +1172,11 @@ export function buildWorld(scene, renderer) {
   const xs = [RIVER.west - 14, ...GX, ISLAND.town + 30];
   for (let i = 0; i < xs.length - 1; i++) {
     const a = xs[i] + (i === 0 ? 0 : BRIDGE.half), b = xs[i + 1] - (i === xs.length - 2 ? 0 : BRIDGE.half);
-    colliders.push({ minX: a, maxX: b, minZ: RIVER.z - RIVER.bank, maxZ: RIVER.z + RIVER.bank, soft: true });
+    // gaps in the bank where a river-jump ramp runs out over the water
+    const gaps = RAMPS.filter((r) => r.river && r.x0 > a && r.x0 < b).map((r) => [r.x0 - r.w / 2 - 1, r.x0 + r.w / 2 + 1]).sort((p, q) => p[0] - q[0]);
+    let x0 = a;
+    for (const [g0, g1] of gaps) { colliders.push({ minX: x0, maxX: g0, minZ: RIVER.z - RIVER.bank, maxZ: RIVER.z + RIVER.bank, soft: true, river: true }); x0 = g1; }
+    colliders.push({ minX: x0, maxX: b, minZ: RIVER.z - RIVER.bank, maxZ: RIVER.z + RIVER.bank, soft: true, river: true });
   }
   for (let i = 0; i < 26 * 4; i++) rng(); // (distant islands removed; keep the random sequence the same)
 
@@ -1698,7 +1703,7 @@ export function buildWorld(scene, renderer) {
   placeChest();
   const fun = (dt, now, car, onTreasure) => {
     const t = now / 1000;
-    if (ship) { const a = t * 0.012, R = 300; ship.position.set(Math.cos(a) * R, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, Math.sin(a) * R); ship.rotation.set(Math.sin(t * 0.5) * 0.03, -a, Math.sin(t * 0.6) * 0.04); }
+    if (ship) { const a = t * 0.012, R = 300; ship.position.set(Math.cos(a) * R, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, Math.sin(a) * R); ship.rotation.set(Math.sin(t * 0.5) * 0.03, -a + Math.PI / 2, Math.sin(t * 0.6) * 0.04); }
     buoys.forEach((b, i) => { b.position.y = RIVER.water - 0.3 + Math.sin(t * 1.3 + i) * 0.2; b.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.12; });
     for (const d of ducks) { const [x, z, ry] = d.path(t); d.o.position.set(x, d.y + Math.sin(t * 1.7) * 0.1, z); d.o.rotation.y = ry; d.o.rotation.z = Math.sin(t * 1.1) * 0.06; }
     if (chest) {

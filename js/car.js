@@ -317,7 +317,7 @@ export class Car {
       // Steering still turns the car a little, so you can line up the landing.
       const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
       this.steer = steer; this.boosting = false; this.braking = false;
-      const spin = steer * 3.2 * dt; // spin tricks!
+      const spin = steer * 4.4 * dt; // spin tricks!
       this.heading += spin; this.spinAcc += spin;
       this.vx *= 1 - 0.05 * dt; this.vz *= 1 - 0.05 * dt;
     } else {
@@ -392,7 +392,9 @@ export class Car {
   collide(colliders, smalls, now, movers = []) {
     const r = this.tune.radius;
     if (this.air && this.y - heightAt(this.x, this.z) > 1.1) { smalls = []; movers = []; } // jumping over traffic and lamp posts
+    const flying = this.air && this.y - heightAt(this.x, this.z) > 0.4;
     for (const b of colliders) {
+      if (flying && b.river) continue; // sail over the river bank
       const cx = Math.max(b.minX, Math.min(this.x, b.maxX));
       const cz = Math.max(b.minZ, Math.min(this.z, b.maxZ));
       const dx = this.x - cx, dz = this.z - cz;

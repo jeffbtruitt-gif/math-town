@@ -209,9 +209,18 @@ export const RAMPS = [
   kick(-30, -169, Math.PI), kick(30, -169, Math.PI, { H: 2.8, L: 11 }), kick(90, -169, Math.PI),
   kick(169, -30, Math.PI / 2), kick(169, 30, Math.PI / 2, { H: 2.8, L: 11 }), kick(169, 90, Math.PI / 2),
   kick(168, -136, 0, { w: 7 }), kick(168, 136, Math.PI, { w: 7 }), // along the east strip
+  kick(60, -82, 0, { L: 11, H: 3.2, w: 7, river: true }), kick(-60, -38, Math.PI, { L: 11, H: 3.2, w: 7, river: true }), // jump the river!
   kick(-20, -168, Math.PI / 2, { w: 7 }), kick(80, -168, -Math.PI / 2, { w: 7 }), // along the south strip
 ];
 for (const r of RAMPS) { r.s = Math.sin(r.a); r.c = Math.cos(r.a); r.len = r.L + r.back; r.cx = r.x0 + r.s * r.len / 2; r.cz = r.z0 + r.c * r.len / 2; r.rad = Math.hypot(r.len / 2, r.w / 2) + 0.5; }
+// Keep trees and props off a ramp, its run-up and where you land.
+export function inRampLane(x, z) {
+  for (const r of RAMPS) {
+    const u = (x - r.x0) * r.s + (z - r.z0) * r.c, v = (x - r.x0) * r.c - (z - r.z0) * r.s;
+    if (u > -10 && u < r.len + 30 && Math.abs(v) < r.w / 2 + 3) return true;
+  }
+  return false;
+}
 const RAMP_P = 1.45; // a curved kicker: steeper at the lip, so it throws you upward
 // Height of the ramp surface above the ground, plus its slope along x and z (0 when off every ramp).
 export function rampAt(x, z) {
