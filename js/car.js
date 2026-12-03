@@ -389,8 +389,8 @@ export class Car {
       if (dx * dx + dz * dz < rr * rr) {
         if (this.tune.crusher && this.speed > 4) {
           s.down = now + 20000; // knocked over; pops back up in 20 s
-          s.obj.rotation.z = Math.PI / 2.2 * (dx > 0 ? -1 : 1);
-          s.obj.position.y = s.rock ? 0.2 : 0.4;
+          if (s.knock) s.knock(dx > 0 ? -1 : 1);
+          else { s.obj.rotation.z = Math.PI / 2.2 * (dx > 0 ? -1 : 1); s.obj.position.y = s.rock ? 0.2 : 0.4; }
           continue;
         }
         const d = Math.hypot(dx, dz) || 0.001;

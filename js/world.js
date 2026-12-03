@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildCarMesh } from './car.js';
+import { Foliage } from './foliage.js';
+import { pbrMat, normalOnly } from './textures.js';
 
 export const ROAD_LINES = [-150, -90, -30, 30, 90, 150];
 export const ROAD_HALF = 7;
@@ -263,7 +265,7 @@ class Batcher {
   }
 }
 const M = {
-  sidewalk: () => texMat('slab', 15, 15), curb: () => mat('#a9a69e'), white: () => mat('#f4f4f4'), dash: () => mat('#f5d042'),
+  sidewalk: () => pbrMat('concrete_pavers_02', 18, 18, { color: '#e8e4dc' }), curb: () => mat('#a9a69e'), white: () => mat('#f4f4f4'), dash: () => mat('#f5d042'),
   pole: () => mat('#3c4047'), lamp: () => mat('#fff3c4', { emissive: '#c9a84a' }), hydrant: () => mat('#d62828'),
   win: () => new THREE.MeshStandardMaterial({ color: '#557ea8', roughness: 0.1, metalness: 0.45 }), winLit: () => mat('#ffe8a3', { emissive: '#5c4a10' }), door: () => mat('#5d4037'),
   frame: () => mat('#e9e4da'), roofGrey: () => mat('#6d6d6d'), ac: () => mat('#b0b7bf'), wood: () => mat('#8d6e4f'),
@@ -272,7 +274,7 @@ const M = {
   edge: () => mat('#f4f4f4'), bush: () => mat('#3f8f45', { flatShading: true }), bin: () => mat('#2e5e4e'), glassP: () => new THREE.MeshStandardMaterial({ color: '#a8d8f0', transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.3 }),
   red: () => mat('#d32f2f'), yellowM: () => mat('#fbc02d'), blueM: () => mat('#1e88e5'), sand: () => mat('#e8d39a'),
   tire: () => mat('#222222'), mail: () => mat('#2f5f9e'),
-  shingle: () => mat('#8d4a3b'), shingle2: () => mat('#4e5d6c'), shingle3: () => mat('#5b7f4d'),
+  shingle: () => pbrMat('clay_roof_tiles_02', 0.4, 0.4), shingle2: () => pbrMat('grey_roof_tiles', 0.4, 0.4), shingle3: () => pbrMat('clay_roof_tiles_02', 0.4, 0.4, { color: '#e0a080' }),
 };
 const flower = (c) => () => mat(c);
 
@@ -342,7 +344,7 @@ function bladeTexture() {
 }
 export function buildGrass(scene, spots) {
   const geo = new THREE.BufferGeometry();
-  const w = 0.9, h = 0.42;
+  const w = 1.0, h = 0.62;
   const pos = [], uv = [];
   for (const a of [0, Math.PI / 2]) {
     const cx = Math.cos(a) * w / 2, cz = Math.sin(a) * w / 2;
@@ -354,11 +356,19 @@ export function buildGrass(scene, spots) {
   geo.computeVertexNormals();
   const n = new Float32Array(pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; // light them like the ground
   geo.setAttribute('normal', new THREE.BufferAttribute(n, 3));
-  const mat = new THREE.MeshStandardMaterial({ map: bladeTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 });
+  // Real grass clumps cut from Poly Haven's grass_medium_01 texture: 4 kinds + 1 with flowers
+  const atlas = new THREE.TextureLoader().load('textures/foliage/grass_atlas.png', undefined, undefined, () => { mat.map = bladeTexture(); mat.needsUpdate = true; slots = 1; });
+  atlas.colorSpace = THREE.SRGBColorSpace;
+  let slots = 5;
+  const mat = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 });
+  const clump = new Float32Array(spots.length);
+  spots.forEach((_, i) => { const f = Math.abs(Math.sin(i * 91.7)); clump[i] = f < 0.08 ? 4 : Math.floor(f * 4.99) % 4; });
+  geo.setAttribute('clump', new THREE.InstancedBufferAttribute(clump, 1));
   const uTime = { value: 0 };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uTime;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute float clump;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.x = (vMapUv.x + clump) / 5.0;\n#endif')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         float sway = sin(uTime * 1.8 + wp.x * 0.35 + wp.z * 0.27) * 0.18 * position.y;
@@ -407,23 +417,8 @@ function frondGeo(len, droop) {
 }
 
 // Palm tree: a gently curving trunk and drooping fronds (static, baked)
-function addPalm(B, rng, x, z, colliders, baseY = 0) {
-  const lean = (rng() - 0.5) * 0.5, dir = rng() * Math.PI * 2, segs = 6, segH = 1.5 + rng() * 0.3;
-  let px = x, py = baseY, pz = z;
-  for (let i = 0; i < segs; i++) {
-    const t = i / segs, off = lean * t * t * 3;
-    const nx = x + Math.cos(dir) * off, nz = z + Math.sin(dir) * off;
-    B.add(new THREE.CylinderGeometry(0.22 - t * 0.06, 0.28 - t * 0.06, segH + 0.05, 7), 'palmTrunk', () => mat('#8a7354'), { x: (px + nx) / 2, y: py + segH / 2, z: (pz + nz) / 2 });
-    B.add(new THREE.TorusGeometry(0.27 - t * 0.06, 0.05, 4, 8), 'palmTrunk', () => mat('#8a7354'), { x: nx, y: py + segH, z: nz, rx: Math.PI / 2 });
-    px = nx; pz = nz; py += segH;
-  }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + rng() * 0.25, len = 4 + rng() * 1.4, droop = 0.25 + rng() * 0.5;
-    B.add(frondGeo(len, droop), 'frond', frondMat, { x: px, y: py + 0.1, z: pz, ry: a });
-  }
-  B.add(new THREE.SphereGeometry(0.45, 8, 6), 'coco', () => mat('#5a4326'), { x: px, y: py - 0.2, z: pz });
-  colliders.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4 });
-}
+let FOLIAGE = null; // set by buildWorld
+function addPalm(B, rng, x, z, colliders, baseY = 0) { FOLIAGE.add('palm', x, z, baseY + 0.05, 0.9 + rng() * 0.3); }
 
 function gableRoofGeo(w, d, h) {
   const shape = new THREE.Shape();
@@ -461,7 +456,10 @@ function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
   const colors = ['#e8d5b7', '#c9d6df', '#f2c6b4', '#d6e5c3', '#f0e2a8', '#d9c2e8', '#bfc9ca', '#f7f1e3', '#e3b7a0', '#a9c4d8'];
   const kind = rng() < 0.45 ? 'brick' : 'stucco';
   const tint = kind === 'brick' ? ['#b5654a', '#a0553f', '#c07a5a', '#8e4b3a', '#b88a6a'][Math.floor(rng() * 5)] : colors[Math.floor(rng() * colors.length)];
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), texMat(kind, Math.max(1, w / (kind === 'brick' ? 3.5 : 6)), Math.max(1, h / (kind === 'brick' ? 3.5 : 6)), { color: tint }));
+  const wallMat = kind === 'brick'
+    ? pbrMat('brick_wall_02', w / 3, h / 3, { color: ['#ffffff', '#f2e0d6', '#e8d2c0', '#fff4ec'][Math.floor(rng() * 4)] })
+    : pbrMat('white_stucco_02', w / 4, h / 4, { color: tint, normalScale: 0.8 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
   body.position.set(x, h / 2, z); body.castShadow = true; body.receiveShadow = true;
   scene.add(body);
   addWindows(B, rng, x, z, w, d, h, h < 7 ? 3.6 : 2.2);
@@ -491,13 +489,14 @@ function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
     }
   }
   // bushes along the front
-  for (let i = 0; i < 3; i++) B.add(new THREE.IcosahedronGeometry(0.7 + rng() * 0.3, 0), 'bush', M.bush, { x: x - w / 2 + 1 + rng() * (w - 2), y: 0.6, z: z + faceZ * (d / 2 + 0.9) + (rng() - 0.5) * 0.4 });
+  for (let i = 0; i < 3; i++) FOLIAGE.add('bush', x - w / 2 + 1 + rng() * (w - 2), z + faceZ * (d / 2 + 1.0), 0.12, 0.6);
 }
 
 function makeSmallHouse(scene, B, rng, x, z, faceZ) {
   const w = 8 + Math.floor(rng() * 3), d = 7 + Math.floor(rng() * 2), h = 3.6 + rng() * 0.8;
   const colors = ['#f4e1c1', '#cfe8ff', '#ffd6d6', '#d9f2d0', '#fff3b0', '#e2d4f7', '#ffffff'];
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), texMat('siding', w / 3, h / 3, { color: colors[Math.floor(rng() * colors.length)] }));
+  const sidingColor = new THREE.Color(colors[Math.floor(rng() * colors.length)]).multiplyScalar(1.9); // the photo is dark weathered wood
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pbrMat('weathered_plank_siding', w / 2.5, h / 2.5, { color: sidingColor }));
   body.position.set(x, h / 2, z); body.castShadow = true; body.receiveShadow = true; scene.add(body);
   B.box(w + 0.2, 0.5, d + 0.2, 'base', () => mat('#8f8a80'), { x, y: 0.25, z }); // foundation
   // front steps and a low retaining wall along the front yard
@@ -636,7 +635,9 @@ function buildBridge(scene, B, l) {
 
 const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
-export function buildWorld(scene) {
+export function buildWorld(scene, renderer) {
+  const foliage = new Foliage(scene, renderer);
+  FOLIAGE = foliage;
   const rng = seeded(20261202);
   const B = new Batcher();
   const colliders = [];
@@ -691,6 +692,7 @@ export function buildWorld(scene) {
   // Roads with dashed center lines and crosswalks
   const span = (WORLD_HALF + ROAD_HALF + SIDEWALK) * 2;
   const roadMatX = texMat('roadX', span / 14, 1);
+  roadMatX.normalMap = normalOnly('asphalt_02', span / 3, ROAD_HALF * 2 / 3); roadMatX.normalScale.set(0.7, 0.7);
   const roadMatZ = texMat('asphalt', ROAD_HALF * 2 / 10, span / 10);
   for (const l of ROAD_LINES) {
     const rx = new THREE.Mesh(new THREE.PlaneGeometry(span, ROAD_HALF * 2), roadMatX);
@@ -699,6 +701,7 @@ export function buildWorld(scene) {
     for (const [z0, z1] of [[south0, south1], [north0, north1]]) {
       const len = z1 - z0;
       const m = texMat('roadZ', 1, len / 14);
+      m.normalMap = normalOnly('asphalt_02', ROAD_HALF * 2 / 3, len / 3); m.normalScale.set(0.7, 0.7);
       const rz = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF * 2, len), m);
       rz.rotation.x = -Math.PI / 2; rz.position.set(l, 0.021, (z0 + z1) / 2); rz.receiveShadow = true; scene.add(rz);
     }
@@ -826,10 +829,7 @@ export function buildWorld(scene) {
 
   const stationAt = (cx, cz) => STATIONS.find((s) => s.block[0] === cx && s.block[1] === cz);
   const addBox = (x, z, w, d) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
-  const addTree = (x, z) => {
-    const t = makeTree(rng); t.position.set(x, 0, z); scene.add(t);
-    smalls.push({ x, z, r: 0.9, obj: t, down: 0 });
-  };
+  const addTree = (x, z) => { foliage.add(rng() < 0.25 ? 'flower' : 'broad', x, z, 0.12); };
   const inner = 30 - ROAD_HALF - SIDEWALK; // 20
   const grassPlane = (cx, cz, color = '#ffffff') => {
     const gm = new THREE.Mesh(new THREE.PlaneGeometry(inner * 2, inner * 2), texMat('grass', 5, 5, { color }));
@@ -1008,7 +1008,7 @@ export function buildWorld(scene) {
       for (const [ox, oz] of [[-16, 15], [16, 15], [-16, -15], [16, -15], [0, 17]]) addPalm(B, rng, cx + ox, cz + oz, colliders);
       for (const [ox, oz] of [[-15, 4], [-5, 4], [5, 4], [15, 4], [-15, -4], [-5, -4], [5, -4], [15, -4], [-18, 12], [18, 12], [-18, -12], [18, -12]]) plantSpots.push([cx + ox + (rng() - 0.5) * 2, cz + oz + (rng() - 0.5) * 2, 0.12]);
       // hedges between the yards and along the back
-      B.box(36, 1.2, 0.9, 'hedge', () => mat('#2f6f34', { flatShading: true }), { x: cx, y: 0.6, z: cz });
+      for (let hx = -17; hx <= 17; hx += 2.3) foliage.add('bush', cx + hx, cz + (rng() - 0.5) * 0.4, 0.12, 0.8);
       // utility poles + wires along the north side
       const poles = [-18, 0, 18].map((ox) => [cx + ox, cz + inner + 2.6]);
       for (const [x, z] of poles) {
@@ -1088,6 +1088,15 @@ export function buildWorld(scene) {
     grassSpots.push([x, z, y + 0.02, 0.7 + rng() * 0.6]);
   }
   const grassTime = buildGrass(scene, grassSpots);
+  smalls.push(...foliage.smalls());
+  // Forest on the island's peak (far away, so these draw as impostors)
+  for (let i = 0; i < 1300; i++) {
+    const x = -230 + rng() * 520, z = 200 + rng() * 300;
+    const y = terrainY(x, z);
+    if (y < 1.5 || roundedD(x, z) < ISLAND.town + 25) continue;
+    foliage.add(rng() < 0.22 ? 'palm' : rng() < 0.15 ? 'flower' : 'broad', x, z, y - 0.2, 1.1 + rng() * 0.6);
+  }
+  const foliageReady = foliage.build();
 
   B.flush(scene);
 
@@ -1127,7 +1136,7 @@ export function buildWorld(scene) {
   colliders.push({ minX: -E - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
   colliders.push({ minX: -E - 5, maxX: E + 5, minZ: E, maxZ: E + 5 });
 
-  return { colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime };
+  return { colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady };
 }
 
 // ---------- Coin pickups ----------

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { HOUSES } from './data.js';
 import { buildCarMesh } from './car.js';
 import { cloneHouse } from './models.js';
+import { pbrMat } from './textures.js';
 
 const lam = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...e });
 const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; return b; };
@@ -43,8 +44,8 @@ function addAddons(g, addons, roofM, mansion) {
 
 export function buildHouse(tier, color, addons) {
   const g = new THREE.Group();
-  const wall = lam(color);
-  const roofM = lam('#8d4a3b');
+  const wall = pbrMat('weathered_plank_siding', 3, 1.5, { color: new THREE.Color(color).multiplyScalar(1.9) });
+  const roofM = pbrMat('clay_roof_tiles_02', 0.4, 0.4);
   const door = lam('#6d4c41');
   const key = HOUSES[tier].key;
   let footprint = { w: 6, d: 6 };

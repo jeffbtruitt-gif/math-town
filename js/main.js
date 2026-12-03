@@ -7,6 +7,12 @@ import { CARS, PAYOUT, REPAIR, LOANER } from './data.js';
 import { Traffic } from './traffic.js';
 import { People } from './people.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS } from './models.js';
@@ -38,7 +44,34 @@ scene.fog = new THREE.Fog('#d9e6ef', 150, 650);
   scene.add(sky);
   const sunDisk = new THREE.Mesh(new THREE.SphereGeometry(28, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff6d8', fog: false }));
   sunDisk.position.set(500, 600, 380); scene.add(sunDisk);
+  window.__skyDome = [sky, sunDisk];
 }
+// Real sky: a Poly Haven HDRI (360° photo) as the background, the lighting and the reflections.
+const sunDir = new THREE.Vector3(70, 75, 45).normalize();
+new RGBELoader().load('textures/hdri/spiaggia_di_mondello_2k.hdr', (hdr) => {
+  hdr.mapping = THREE.EquirectangularReflectionMapping;
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromEquirectangular(hdr).texture;
+  scene.environmentIntensity = 0.75;
+  scene.background = hdr;
+  scene.backgroundIntensity = 0.85;
+  for (const m of window.__skyDome) m.visible = false;
+  // find the sun: the brightest spot in the upper half of the photo
+  const { data, width, height } = hdr.image;
+  const half = data instanceof Uint16Array;
+  const val = (i) => (half ? THREE.DataUtils.fromHalfFloat(data[i]) : data[i]);
+  let best = 0, bx = 0, by = 0;
+  for (let y = 0; y < height / 2; y += 2) for (let x = 0; x < width; x += 2) {
+    const i = (y * width + x) * 4; const l = val(i) + val(i + 1) + val(i + 2);
+    if (l > best) { best = l; bx = x; by = y; }
+  }
+  const el = (0.5 - by / height) * Math.PI, az = (bx / width) * Math.PI * 2 - Math.PI;
+  // three.js equirect: u = atan(dir.z, dir.x) / 2π + 0.5
+  sunDir.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+  if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows short enough to read
+  // haze color from the horizon
+  scene.fog.color.setRGB(0.78, 0.86, 0.92);
+}, undefined, () => {});
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1400);
 
 {
@@ -53,9 +86,34 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
 scene.add(sun, sun.target);
 
+// ---------- Graphics quality: Low / Medium / High ----------
+let quality = localStorage.getItem('mathtown.quality') || 'medium';
+let composer = null;
+const QUALITY = {
+  low:    { ratio: 1, shadows: false, ao: false, bloom: false, trees: 70 },
+  medium: { ratio: 1.5, shadows: true, ao: false, bloom: true, trees: 120 },
+  high:   { ratio: 2, shadows: true, ao: true, bloom: true, trees: 170 },
+};
+function applyQuality() {
+  const Q = QUALITY[quality];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.ratio));
+  if (typeof sun !== 'undefined') sun.castShadow = Q.shadows;
+  if (typeof world !== 'undefined' && world) { world.foliage.nearDist = Q.trees; world.foliage.dirty = true; }
+  composer = null;
+  if (Q.ao || Q.bloom) {
+    const w = window.innerWidth, h = window.innerHeight;
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    if (Q.ao) { const ao = new GTAOPass(scene, camera, w, h); ao.blendIntensity = 0.85; composer.addPass(ao); }
+    if (Q.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.45, 0.92));
+    composer.addPass(new OutputPass());
+  }
+  resize();
+}
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
+  if (composer) composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize); resize();
@@ -63,10 +121,11 @@ window.addEventListener('resize', resize); resize();
 $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Building the town…</p></div>';
 $('#start').classList.add('open');
 await Promise.all([loadCarModels(), loadHouseModels()]);
-const world = buildWorld(scene);
+const world = buildWorld(scene, renderer);
 loadPlants(scene, world.plantSpots); // loads in the background
 const traffic = new Traffic(scene);
 const people = new People(scene);
+applyQuality();
 const baseColliders = world.colliders;
 let colliders = baseColliders.slice();
 const pickups = buildPickups(scene, 30);
@@ -284,6 +343,7 @@ function openMenu() {
     <div class="menu">
       <button class="btn big" data-m="resume">Keep driving</button>
       <button class="btn ghost" data-m="help">How to play</button>
+      <button class="btn ghost" data-m="quality">🖥️ Graphics: ${quality[0].toUpperCase() + quality.slice(1)} (click to change)</button>
       <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
       <button class="btn ghost" data-m="stats">Grown-up stats</button>
       <button class="btn ghost" data-m="home">Drive me home</button>
@@ -296,6 +356,12 @@ function openMenu() {
     if (m === 'resume') UI.closeModal();
     if (m === 'help') UI.openHelp();
     if (m === 'mute') { toggleMute(); UI.closeModal(); }
+    if (m === 'quality') {
+      quality = quality === 'low' ? 'medium' : quality === 'medium' ? 'high' : 'low';
+      localStorage.setItem('mathtown.quality', quality); applyQuality();
+      b.textContent = `🖥️ Graphics: ${quality[0].toUpperCase() + quality.slice(1)} (click to change)`;
+      UI.toast(quality === 'high' ? '🖥️ High: best look, needs a strong computer' : quality === 'low' ? '🖥️ Low: fastest' : '🖥️ Medium: balanced');
+    }
     if (m === 'stats') UI.openStats(game);
     if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, Math.PI); }
     if (m === 'tow') {
@@ -389,7 +455,7 @@ function updateCamera(dt, snap) {
   camera.position.copy(camPos);
   camLook.set(car.x + fx * 6, 1.5 * big + cy, car.z + fz * 6);
   camera.lookAt(camLook);
-  sun.position.set(car.x + 70, 75, car.z + 45);
+  sun.position.set(car.x + sunDir.x * 120, sunDir.y * 120, car.z + sunDir.z * 120);
   sun.target.position.set(car.x, 0, car.z);
 }
 
@@ -409,7 +475,7 @@ function frame(now) {
     engineSound.update(car.forwardSpeed / car.tune.maxSpeed, input.up, car.tune, !UI.modalOpen());
     if (now - lastRepairCheck > 1000) { lastRepairCheck = now; checkRepairs(); }
     // fallen trees pop back up
-    for (const s of world.smalls) if (s.down && s.down < now) { s.down = 0; s.obj.rotation.z = 0; s.obj.position.y = s.baseY !== undefined ? s.baseY : s.rock ? 0.5 : 0; }
+    for (const s of world.smalls) if (s.down && s.down < now) { s.down = 0; if (s.restore) s.restore(); else { s.obj.rotation.z = 0; s.obj.position.y = s.baseY !== undefined ? s.baseY : s.rock ? 0.5 : 0; } }
     // pickups
     for (const p of pickups) {
       if (!p.mesh.visible) {
@@ -444,6 +510,7 @@ function frame(now) {
     for (const c of world.clouds) { c.position.x += dt * 2; if (c.position.x > 380) c.position.x = -380; }
     world.signals.set(now / 1000);
     world.grassTime.value = now / 1000;
+    world.foliage.update(dt, camera, now);
     world.water.material.map.offset.x += dt * 0.02;
     world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
     for (const b of world.beacons) b.label.position.y = (b.st.type === 'home' ? 16 : 18) + Math.sin(now / 600) * 0.4;
@@ -452,12 +519,13 @@ function frame(now) {
     drawMinimap();
   } else {
     engineSound.update(0, false, {}, false);
+    world.foliage.update(dt, camera, now);
     // idle orbit behind the start screen
     const t = now / 9000;
     camera.position.set(Math.sin(t) * 120, 60, Math.cos(t) * 120);
     camera.lookAt(0, 0, 0);
   }
-  renderer.render(scene, camera);
+  if (composer) composer.render(dt); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
 
@@ -528,6 +596,7 @@ if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
     crash: (v) => onCrash(v),
     carObj: () => car,
     heavy: () => { const out = []; scene.traverse((o) => { if (o.isMesh && o.geometry) { const g = o.geometry; const tri = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); out.push([o.name || o.parent?.name || o.type, Math.round(tri)]); } }); return out.sort((a, b) => b[1] - a[1]).slice(0, 12); },
+    quality: (q) => { quality = q; applyQuality(); },
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }),
     fps: () => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }),
     view(x, z, h, lx, ly, lz) { game.freezeCam = { x, z, h, lx, ly, lz }; },
