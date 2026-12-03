@@ -617,17 +617,29 @@ function makeStationBuilding(scene, B, st) {
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.8), mat('#2e7d32', { side: THREE.DoubleSide }));
     flag.position.set(cx + 16.6, 12.8, bz + 9); scene.add(flag);
   } else if (st.type === 'dealer') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat('#f5f5f5'));
-    base.position.y = h / 2; base.castShadow = true; g.add(base);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(w - 2, h - 2.5, 0.3), new THREE.MeshStandardMaterial({ color: '#7fb3d5', transparent: true, opacity: 0.6, roughness: 0.05, metalness: 0.5 }));
-    glass.position.set(0, (h - 2.5) / 2 + 0.3, d / 2 + 0.1); g.add(glass);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 1.6, d + 0.4), mat(st.color));
-    stripe.position.y = h - 0.86; g.add(stripe); // top sits just below the roof so the two don't flicker
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.35, d + 0.6), mat('#cfd8dc')); cap.position.y = h + 0.12; cap.castShadow = true; g.add(cap);
-    const sign = signMesh('CAR DEALERSHIP', st.color, '#ffffff', 16); sign.position.set(0, h - 0.8, d / 2 + 0.22); g.add(sign);
-    // the real model is 650k triangles: too heavy for a window display
-    const show = buildCarMesh('supercar', undefined, { builtin: true }); show.group.position.set(-4, 0, 3); show.group.rotation.y = 0.6; g.add(show.group);
-    const show2 = buildCarMesh('muscle'); show2.group.position.set(4.5, 0, 3); show2.group.rotation.y = -0.6; g.add(show2.group);
+    // a glass showroom you can see into: polished floor, back and side walls, glass front with
+    // dark mullions, a roof that overhangs as a canopy, ceiling lights and two cars on display
+    const white = mat('#f2f2f0', { roughness: 0.5 });
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), mat('#dedbd6', { roughness: 0.15, metalness: 0.1 })); floor.position.y = 0.15; floor.receiveShadow = true; g.add(floor);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.4), white); back.position.set(0, h / 2, -d / 2 + 0.2); back.castShadow = true; g.add(back);
+    for (const sx of [-1, 1]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.4, h, d * 0.45), white); side.position.set(sx * (w / 2 - 0.2), h / 2, -d / 2 + d * 0.225); side.castShadow = true; g.add(side);
+      const sg = new THREE.Mesh(new THREE.BoxGeometry(0.12, h - 0.6, d * 0.55), new THREE.MeshPhysicalMaterial({ color: '#9cc3d6', transparent: true, opacity: 0.28, roughness: 0.03, metalness: 0.2, envMapIntensity: 1.5 }));
+      sg.position.set(sx * (w / 2 - 0.2), (h - 0.6) / 2 + 0.3, d / 2 - d * 0.275); g.add(sg);
+    }
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 3, 0.7, d + 5), mat('#e9e7e2')); roof.position.set(0, h + 0.35, 2); roof.castShadow = true; g.add(roof);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, h - 0.6, 0.1), new THREE.MeshPhysicalMaterial({ color: '#9cc3d6', transparent: true, opacity: 0.25, roughness: 0.03, metalness: 0.2, envMapIntensity: 1.6, clearcoat: 1 }));
+    glass.position.set(0, (h - 0.6) / 2 + 0.3, d / 2); g.add(glass);
+    const frame = mat('#2b2f36', { roughness: 0.4, metalness: 0.6 });
+    for (let x = -w / 2 + 0.2; x <= w / 2 - 0.19; x += (w - 0.4) / 6) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, h - 0.3, 0.18), frame); m.position.set(x, (h - 0.3) / 2 + 0.15, d / 2 + 0.05); g.add(m); }
+    for (const y of [0.35, h - 2.2]) { const t = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, 0.18), frame); t.position.set(0, y, d / 2 + 0.05); g.add(t); }
+    for (const x of [-w / 2 - 1, w / 2 + 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, h, 12), frame); c.position.set(x, h / 2, d / 2 + 3.6); c.castShadow = true; g.add(c); }
+    for (let i = -2; i <= 2; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.06, 1.2), new THREE.MeshStandardMaterial({ color: '#fffaf0', emissive: '#fff2d6', emissiveIntensity: 1.2 })); l.position.set(i * 4, h - 0.05, 0.5); g.add(l); }
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 3.1, 1.6, 0.3), mat(st.color)); stripe.position.set(0, h + 0.35, d / 2 + 4.6); g.add(stripe);
+    const sign = signMesh('CAR DEALERSHIP', st.color, '#ffffff', 16); sign.position.set(0, h + 0.35, d / 2 + 4.77); g.add(sign);
+    // the real Falcon 4S model is 650k triangles: too heavy for a window display, so the showroom uses simpler cars
+    const show = buildCarMesh('supercar', undefined, { builtin: true }); show.group.position.set(-4.5, 0.3, 1); show.group.rotation.y = 0.6; g.add(show.group);
+    const show2 = buildCarMesh('muscle'); show2.group.position.set(4.5, 0.3, 1); show2.group.rotation.y = -0.6; g.add(show2.group);
     for (let i = 0; i < 6; i++) {
       const fx = cx - 9.5 + (i % 2) * 19, fz = cz + 5 + Math.floor(i / 2) * 8;
       B.add(new THREE.CylinderGeometry(0.08, 0.08, 6, 6), 'metal', M.metal, { x: fx, y: 3, z: fz });
@@ -1035,19 +1047,23 @@ export function buildWorld(scene, renderer) {
     }
     if (has(DIRT, cx, cz)) {
       // Hill-climb lot: a real hill with bumps, built from the same height function the cars use
-      const hg = new THREE.PlaneGeometry(inner * 2, inner * 2, 40, 40);
+      const hg = new THREE.PlaneGeometry(inner * 2, inner * 2, 90, 90);
       hg.rotateX(-Math.PI / 2);
       const hp = hg.attributes.position;
       for (let i = 0; i < hp.count; i++) hp.setY(i, hillAt(hp.getX(i) + cx, hp.getZ(i) + cz) + 0.12);
       hg.computeVertexNormals();
-      const hill = new THREE.Mesh(hg, texMat('dirt', 5, 5));
+      const hill = new THREE.Mesh(hg, pbrMat('rocky_trail', 7, 7, { color: '#d8c8b0', normalScale: 1.2 })); // Poly Haven rocky trail
       hill.position.set(cx, 0, cz); hill.receiveShadow = true; hill.castShadow = true; scene.add(hill);
       for (let i = 0; i < 10; i++) {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7 + rng() * 0.7, 0), mat('#8d8d8d', { flatShading: true }));
+        const size = 0.7 + rng() * 0.7;
+        const rockKeys = Object.keys(PROPS).filter((k) => /^rock[AB]\d+$/.test(k));
+        const rock = rockKeys.length ? PROPS[rockKeys[i % rockKeys.length]].clone() : new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), mat('#8d8d8d', { flatShading: true }));
+        if (rockKeys.length) rock.scale.setScalar(size * 0.9);
         const x = cx - 16 + rng() * 32, z = cz - 16 + rng() * 32;
         if (Math.hypot(x - cx, z - cz) < 6) continue;
-        rock.position.set(x, hillAt(x, z) + 0.4, z); rock.castShadow = true; scene.add(rock);
-        smalls.push({ x, z, r: 1.0, obj: rock, down: 0, rock: true, baseY: hillAt(x, z) + 0.4 });
+        const ry = rockKeys.length ? hillAt(x, z) - 0.2 : hillAt(x, z) + 0.4;
+        rock.position.set(x, ry, z); rock.castShadow = true; scene.add(rock);
+        smalls.push({ x, z, r: 1.0, obj: rock, down: 0, rock: true, baseY: ry });
       }
       // flag on the summit
       B.add(new THREE.CylinderGeometry(0.08, 0.08, 5, 6), 'metal', M.metal, { x: cx, y: hillAt(cx, cz) + 2.5, z: cz });
