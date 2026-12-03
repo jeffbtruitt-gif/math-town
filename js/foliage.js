@@ -169,6 +169,7 @@ function addWind(mat, uTime, strength) {
         float w = sin(uTime * 1.3 + wpos.x * 0.21 + wpos.z * 0.17) + 0.4 * sin(uTime * 3.1 + position.x * 1.7);
         transformed.x += w * ${strength.toFixed(3)} * h;
         transformed.z += w * ${(strength * 0.6).toFixed(3)} * h;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal); // both sides lit the same way (no dark back faces)');
   };
 }
 

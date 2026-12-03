@@ -356,6 +356,7 @@ export function buildGrass(scene, spots) {
   atlas.colorSpace = THREE.SRGBColorSpace;
   let slots = 5;
   const mat = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 });
+  mat.color.setRGB(1.5, 1.55, 1.15); // the photo is darker than the lawns; without this the tufts read as dark specks
   const clump = new Float32Array(spots.length);
   spots.forEach((_, i) => { const f = Math.abs(Math.sin(i * 91.7)); clump[i] = f < 0.08 ? 4 : Math.floor(f * 4.99) % 4; });
   geo.setAttribute('clump', new THREE.InstancedBufferAttribute(clump, 1));
@@ -368,6 +369,7 @@ export function buildGrass(scene, spots) {
         vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         float sway = sin(uTime * 1.8 + wp.x * 0.35 + wp.z * 0.27) * 0.18 * position.y;
         transformed.x += sway; transformed.z += sway * 0.6;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal); // both sides lit the same way (no dark back faces)');
   };
   const inst = new THREE.InstancedMesh(geo, mat, spots.length);
   inst.name = 'grassTufts';
@@ -535,23 +537,59 @@ function makeKitBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName) {
   if (rng() < 0.5) prop('trashbag', bx + 1.7, 0.12, bz - 0.3, rng() * 6, 0.85);
 }
 
+const houseMats = new Map();
+// Painted clapboard siding: white boards with a shadow under each one (tinted per house).
+let clapCache = null;
+function clapboardTex() {
+  if (clapCache) return clapCache;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  for (let b = 0; b < 8; b++) {
+    const g = x.createLinearGradient(0, b * 32, 0, b * 32 + 32);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.8, '#ecebe6'); g.addColorStop(0.93, '#b9b7b0'); g.addColorStop(1, '#8f8d87');
+    x.fillStyle = g; x.fillRect(0, b * 32, 256, 32);
+  }
+  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * 0.04})`; x.fillRect(Math.random() * 256, Math.random() * 256, 3, 1); }
+  clapCache = new THREE.CanvasTexture(c); clapCache.colorSpace = THREE.SRGBColorSpace; clapCache.wrapS = clapCache.wrapT = THREE.RepeatWrapping; clapCache.repeat.set(0.35, 0.35); clapCache.anisotropy = 8;
+  return clapCache;
+}
 function makeSmallHouse(scene, B, rng, x, z, faceZ) {
   const w = 8 + Math.floor(rng() * 3), d = 7 + Math.floor(rng() * 2), h = 3.6 + rng() * 0.8;
-  const colors = ['#f4e1c1', '#cfe8ff', '#ffd6d6', '#d9f2d0', '#fff3b0', '#e2d4f7', '#ffffff'];
-  const sidingColor = new THREE.Color(colors[Math.floor(rng() * colors.length)]).multiplyScalar(1.9); // the photo is dark weathered wood
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pbrMat('weathered_plank_siding', w / 2.5, h / 2.5, { color: sidingColor }));
+  // island cottages: pastel stucco or painted siding, white trim, coloured shutters
+  const colors = ['#f6e3c3', '#cfe6fb', '#ffd9d2', '#d6f0cf', '#fff1a8', '#e3d7f6', '#fdfdfb', '#c9efe8'];
+  const ci = Math.floor(rng() * colors.length), stucco = rng() < 0.5;
+  const mkey = (stucco ? 's' : 'p') + ci;
+  if (!houseMats.has(mkey)) houseMats.set(mkey, stucco
+    ? pbrMat('white_stucco_02', 0.35, 0.35, { color: new THREE.Color(colors[ci]).multiplyScalar(1.25), normalScale: 0.7 })
+    : new THREE.MeshStandardMaterial({ map: clapboardTex(), bumpMap: clapboardTex(), bumpScale: 2, color: colors[ci], roughness: 0.8 }));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), houseMats.get(mkey));
+  // box UVs: scale so the texture keeps the same size on every wall
+  { const uv = body.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); const sx = f < 2 ? d : w, sy = f === 2 || f === 3 ? d : h; uv.setXY(i, uv.getX(i) * sx, uv.getY(i) * sy); } }
   body.position.set(x, h / 2, z); body.castShadow = true; body.receiveShadow = true; scene.add(body);
   B.box(w + 0.2, 0.5, d + 0.2, 'base', () => mat('#8f8a80'), { x, y: 0.25, z }); // foundation
-  // front steps and a low retaining wall along the front yard
+  // white corner boards and a band under the eaves
+  for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.box(0.22, h, 0.22, 'frame', M.frame, { x: x + ox * w / 2, y: h / 2, z: z + oz * d / 2 });
+  B.box(w + 0.3, 0.3, d + 0.3, 'frame', M.frame, { x, y: h - 0.15, z });
+  // front steps and a small porch roof on two posts over the door
   B.box(2, 0.25, 1.2, 'stone', M.stone, { x, y: 0.12, z: z + faceZ * (d / 2 + 0.6) });
+  B.box(2.8, 0.15, 1.8, 'frame', M.frame, { x, y: 2.75, z: z + faceZ * (d / 2 + 0.9) });
+  for (const ox of [-1.25, 1.25]) B.box(0.16, 2.7, 0.16, 'frame', M.frame, { x: x + ox, y: 1.35, z: z + faceZ * (d / 2 + 1.65) });
+  const shutter = ['#2f6f8f', '#3c7a4a', '#9b3d3d', '#5c5c8a', '#2b4c6f'][Math.floor(rng() * 5)];
+  const shutterKey = 'shut' + shutter;
+  const win = (wx, wz, face, rot) => { // a window with frame, sill and shutters, on any wall
+    B.box(1.5, 1.4, 0.12, 'frame', M.frame, { x: wx, y: 2.1, z: wz, ry: rot });
+    B.box(1.2, 1.1, 0.16, 'win', M.win, { x: wx, y: 2.1, z: wz, ry: rot });
+    B.box(1.7, 0.1, 0.3, 'frame', M.frame, { x: wx + Math.sin(rot) * 0.1 * face, y: 1.38, z: wz + Math.cos(rot) * 0.1 * face, ry: rot });
+    for (const s of [-1, 1]) B.box(0.5, 1.4, 0.08, shutterKey, () => mat(shutter), { x: wx + Math.cos(rot) * s * 1.05, y: 2.1, z: wz - Math.sin(rot) * s * 1.05, ry: rot });
+  };
   const roofKey = ['shingle', 'shingle2', 'shingle3'][Math.floor(rng() * 3)];
   B.add(gableRoofGeo(w, d, 2.6), roofKey, M[roofKey], { x, y: h, z });
   const fz = z + faceZ * (d / 2 + 0.08);
+  B.box(1.5, 2.45, 0.14, 'frame', M.frame, { x, y: 1.2, z: fz });
   B.box(1.2, 2.2, 0.2, 'door', M.door, { x, y: 1.1, z: fz });
-  for (const ox of [-w / 4 - 0.4, w / 4 + 0.4]) {
-    B.box(1.5, 1.4, 0.12, 'frame', M.frame, { x: x + ox, y: 2.1, z: fz });
-    B.box(1.2, 1.1, 0.16, 'win', M.win, { x: x + ox, y: 2.1, z: fz });
-  }
+  for (const ox of [-w / 4 - 0.4, w / 4 + 0.4]) win(x + ox, fz, faceZ, 0);
+  for (const sx of [-1, 1]) win(x + sx * (w / 2 + 0.08), z, sx, Math.PI / 2);   // side windows
+  win(x, z - faceZ * (d / 2 + 0.08), -faceZ, 0);                                  // back window
   B.box(1.1, 1.5, 1.1, 'stone', M.stone, { x: x + w / 4, y: h + 1.6, z: z - d / 5 }); // chimney
   // picket fence across the front yard with a gate gap
   const fy = z + faceZ * (d / 2 + 3.2);
