@@ -29,7 +29,8 @@ export function toast(msg, kind = '') {
   setTimeout(() => t.remove(), 3200);
 }
 
-export function stallCount(save) { return HOUSES[save.house.tier].stalls + (save.house.addons.stall || 0); }
+// Parking spots shown beside the house (display only: you can own any number of cars).
+export function stallCount(save) { return Math.min(6, Math.max(HOUSES[save.house.tier].stalls + (save.house.addons.stall || 0), Object.keys(save.cars).length - 1)); }
 const ownedCount = (save) => Object.keys(save.cars).length;
 
 // ================= Profile picker =================
@@ -241,7 +242,7 @@ export function openDealer(game) {
     const ac = save.cars[active];
     box.innerHTML = `
       <div class="ms-head" style="--sc:#c62828"><div><span class="ms-icon">🚗</span> <b>Car Dealership</b></div>
-        <div class="ms-meta">Wallet ${coins(save.coins)} · Garage ${owned}/${stalls} stalls · Equation level ${lvl}</div></div>
+        <div class="ms-meta">Wallet ${coins(save.coins)} · You own ${owned} car${owned > 1 ? 's' : ''} · Equation level ${lvl}</div></div>
       <div class="tabs"><button class="${tab === 'cars' ? 'on' : ''}" data-t="cars">Cars</button><button class="${tab === 'tune' ? 'on' : ''}" data-t="tune">Upgrade my ${esc(CARS[active].name)}</button><button class="${tab === 'repair' ? 'on' : ''}" data-t="repair">🔧 Repair shop</button></div>
       <div class="dl-body">${tab === 'cars' ? carsHTML() : tab === 'tune' ? tuneHTML() : repairHTML()}</div>`;
     box.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => { tab = b.dataset.t; render(); });
@@ -253,9 +254,8 @@ export function openDealer(game) {
         let action;
         if (own && k === active) action = `<span class="pill on">Driving</span>`;
         else if (own && game.inShop(k)) action = `<span class="pill lock">🔧 In the repair shop</span>`;
-        else if (own) action = `<button class="btn" data-drive="${k}">Drive it</button>${k !== 'compact' ? `<button class="link" data-sell="${k}">Sell for ${Math.round(c.price * SELL_BACK)}</button>` : ''}`;
+        else if (own) action = `<span class="pill">Owned: switch at a garage</span>${k !== 'compact' ? `<button class="link" data-sell="${k}">Sell for ${Math.round(c.price * SELL_BACK)}</button>` : ''}`;
         else if (lvl < c.unlockLevel) action = `<span class="pill lock">🔒 Equation level ${c.unlockLevel}</span>`;
-        else if (owned >= stalls) action = `<span class="pill lock">Garage full: upgrade your house</span>`;
         else action = `<button class="btn" data-buy="${k}" ${save.coins < c.price ? 'disabled' : ''}>Buy ${coins(c.price)}</button>`;
         return `<div class="car-card ${own ? 'own' : ''}" style="--cc:${c.color}">
           <div class="car-swatch"></div>
@@ -279,13 +279,13 @@ export function openDealer(game) {
     }
     function tuneHTML() {
       return `<div class="tune">${UPGRADE_ORDER.map((u) => {
-        const U = UPGRADES[u]; const st = ac[u] || 0;
+        const U = UPGRADES[u]; const st = ac[u] || 0; const max = U.costs.length;
         let action;
-        if (st >= 3) action = `<span class="pill on">Maxed out</span>`;
-        else if (lvl < U.levels[st]) action = `<span class="pill lock">🔒 Equation level ${U.levels[st]}</span>`;
-        else action = `<button class="btn" data-up="${u}" ${save.coins < U.costs[st] ? 'disabled' : ''}>Stage ${st + 1}: ${coins(U.costs[st])}</button>`;
-        return `<div class="up-row"><div><b>${U.name}</b><p>${U.desc}</p></div>
-          <div class="pips">${[0, 1, 2].map((i) => `<i class="${i < st ? 'on' : ''}"></i>`).join('')}</div><div>${action}</div></div>`;
+        if (st >= max) action = `<span class="pill on">Maxed out</span>`;
+        else if (lvl < U.levels[st]) action = `<span class="pill lock">🔒 ${esc(U.tiers[st])}: equation level ${U.levels[st]}</span>`;
+        else action = `<button class="btn" data-up="${u}" ${save.coins < U.costs[st] ? 'disabled' : ''}>${esc(U.tiers[st])}: ${coins(U.costs[st])}</button>`;
+        return `<div class="up-row"><div><b>${U.name}</b>${st ? ` <small>· ${esc(U.tiers[st - 1])}</small>` : ''}<p>${U.desc}</p></div>
+          <div class="pips">${U.costs.map((_, i) => `<i class="${i < st ? 'on' : ''}"></i>`).join('')}</div><div>${action}</div></div>`;
       }).join('')}
         ${!canPaint(active) ? `<div class="up-row"><div><b>Paint</b><p>This car keeps its original look.</p></div></div>` : ''}
         ${canPaint(active) ? `<div class="up-row"><div><b>Paint</b><p>Free for cars you own</p></div><div class="pick-row">${PAINTS.map((c) => `<button class="swatch ${((ac.paint || CARS[active].color) === c) ? 'sel' : ''}" data-paint="${c}" style="background:${c}"></button>`).join('')}</div></div>` : ''}
@@ -299,7 +299,7 @@ export function openDealer(game) {
       save.cars[k] = { engine: 0, tires: 0, nitro: 0, paint: null };
       save.activeCar = k;
       game.refreshCar(); game.refreshHouse();
-      toast(`🎉 You bought the ${CARS[k].name}!`, 'gold'); game.sfx('buy');
+      toast(`🎉 You bought the ${CARS[k].name}! Drive it off the lot. Switch cars any time at your garages.`, 'gold'); game.sfx('buy');
       render();
     });
     box.querySelectorAll('[data-fix]').forEach((b) => b.onclick = () => {
@@ -327,7 +327,7 @@ export function openDealer(game) {
       game.spend(cost);
       ac[u] = st + 1;
       game.refreshCar(true);
-      toast(`🔧 ${UPGRADES[u].name} stage ${st + 1} installed!`, 'gold'); game.sfx('buy');
+      toast(`🔧 ${UPGRADES[u].tiers[st]} ${UPGRADES[u].name.toLowerCase()} installed!`, 'gold'); game.sfx('buy'); game.rev && game.rev();
       render();
     });
     box.querySelectorAll('[data-paint]').forEach((b) => b.onclick = () => { ac.paint = b.dataset.paint; game.refreshCar(true); render(); });
@@ -348,10 +348,10 @@ export function openHome(game) {
     else upgrade = `<button class="btn big" id="upHouse" ${save.coins < next.price ? 'disabled' : ''}>Upgrade to ${next.name}: ${coins(next.price)}</button>`;
     box.innerHTML = `
       <div class="ms-head" style="--sc:#f9a825"><div><span class="ms-icon">🏠</span> <b>Home</b></div>
-        <div class="ms-meta">Wallet ${coins(save.coins)} · ${cur.name} · Garage ${ownedCount(save)}/${stallCount(save)}</div></div>
+        <div class="ms-meta">Wallet ${coins(save.coins)} · ${cur.name} · ${ownedCount(save)} car${ownedCount(save) > 1 ? 's' : ''}</div></div>
       <div class="home-grid">
         <section><h3>Your house: ${cur.name}</h3>
-          <div class="tiers">${HOUSES.map((x, i) => `<span class="tier ${i <= h.tier ? 'on' : ''}">${x.name}<small>${x.stalls} stall${x.stalls > 1 ? 's' : ''}</small></span>`).join('<span class="arr">›</span>')}</div>
+          <div class="tiers">${HOUSES.map((x, i) => `<span class="tier ${i <= h.tier ? 'on' : ''}">${x.name}<small>${x.stalls} parking spot${x.stalls > 1 ? 's' : ''}</small></span>`).join('<span class="arr">›</span>')}</div>
           ${upgrade}
           <h4>House color</h4>
           <div class="pick-row">${HOUSE_COLORS.map((c) => `<button class="swatch ${h.color === c ? 'sel' : ''}" data-hc="${c}" style="background:${c}"></button>`).join('')}</div>
@@ -365,7 +365,7 @@ export function openHome(game) {
             else act = `<button class="btn" data-add="${k}" ${save.coins < A.price ? 'disabled' : ''}>${coins(A.price)}</button>`;
             return `<div class="up-row"><div><b>${A.name}</b>${A.max > 1 ? ` <small>(${have}/${A.max})</small>` : ''}<p>${A.desc}</p></div><div>${act}</div></div>`;
           }).join('')}
-          <h3>Garage</h3>
+          <h3>Garage: pick a car to drive</h3>
           <div class="garage">${Object.keys(save.cars).map((k) => `<button class="gcar ${k === save.activeCar ? 'on' : ''}" data-g="${k}" style="--cc:${save.cars[k].paint || CARS[k].color}"><i></i>${esc(CARS[k].name)}${k === save.activeCar ? ' · driving' : ''}${game.inShop(k) ? ' · 🔧 in the shop' : save.cars[k].damage >= 100 ? ' · broken down' : ''}</button>`).join('')}</div>
         </section>
       </div>
@@ -383,7 +383,7 @@ export function openHome(game) {
       game.spend(A.price); h.addons[k] = (h.addons[k] || 0) + 1;
       game.refreshHouse(); toast(`✨ ${A.name} added!`, 'gold'); game.sfx('buy'); render();
     });
-    box.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { save.activeCar = b.dataset.g; game.refreshCar(); game.refreshHouse(); render(); });
+    box.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { game.switchCar(b.dataset.g); render(); });
     $('#statsBtn', box).onclick = () => openStats(game);
   };
   render();
@@ -442,7 +442,9 @@ export function openHelp() {
         <li>❓ <b>Quiz Kiosks</b>: word problems, multiplication, fractions and more.</li>
         <li>🚗 <b>Dealership</b>: buy cars, upgrade your engine, tires and nitro, and fix crash damage in the 🔧 Repair Shop.</li>
         <li>💥 Crashing hurts your car's condition and makes it slower. Repairs cost coins and take a little time.</li>
-        <li>🏠 <b>Home</b>: upgrade your house to get more garage stalls.</li>
+        <li>🏠 <b>Home</b>: upgrade your house all the way to a mansion. Switch cars at your home garage.</li>
+        <li>🅿️ <b>Garages</b>: buy the East and South garages to switch cars there too.</li>
+        <li>🌉 Cross the river on the bridges, and try the ⛰️ Hill Climb!</li>
         <li>● Grab gold coins on the roads, and follow the map in the corner.</li>
       </ul>
     </div>`, { wide: true });
@@ -453,4 +455,31 @@ export function openCredits(credits) {
     <div class="ms-head" style="--sc:#5c6bc0"><div><span class="ms-icon">🎨</span> <b>Car model credits</b></div></div>
     <div class="help"><ul class="credits">${credits.map((c) => `<li><b>${esc(c.title || c.car)}</b> by ${esc(c.author || 'unknown')}${c.license ? ` · ${esc(c.license)}` : ''}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">source</a>` : ''}</li>`).join('')}</ul>
     <p class="note">Models are used under their Creative Commons licenses.</p></div>`, { wide: true });
+}
+
+// ================= Garages around town =================
+export function openGarage(game, station) {
+  const card = openModal(`<div id="gg"></div>`, { wide: true, onClose: () => game.persist() });
+  const box = $('#gg', card);
+  const render = () => {
+    const save = game.save;
+    const owned = save.garages.includes(station.id);
+    box.innerHTML = `
+      <div class="ms-head" style="--sc:${station.color}"><div><span class="ms-icon">${station.icon}</span> <b>${esc(station.name)}</b></div>
+        <div class="ms-meta">Wallet ${coins(save.coins)} · You own ${ownedCount(save)} car${ownedCount(save) > 1 ? 's' : ''}</div></div>
+      <div class="help">${owned ? `
+        <h3>Pick a car to drive</h3>
+        <div class="garage">${Object.keys(save.cars).map((k) => `<button class="gcar ${k === save.activeCar ? 'on' : ''}" data-g="${k}" ${game.inShop(k) ? 'disabled' : ''} style="--cc:${save.cars[k].paint || CARS[k].color}"><i></i>${esc(CARS[k].name)}${k === save.activeCar ? ' · driving' : ''}${game.inShop(k) ? ' · 🔧 in the shop' : save.cars[k].damage >= 100 ? ' · broken down' : ''}</button>`).join('')}</div>`
+      : `<p class="prompt">Buy this garage and you can switch cars here, not just at home.</p>
+         <button class="btn big" id="buyG" ${save.coins < station.price ? 'disabled' : ''}>Buy ${esc(station.name)}: ${coins(station.price)}</button>`}
+      </div>`;
+    const bg = $('#buyG', box);
+    if (bg) bg.onclick = () => {
+      if (save.coins < station.price) return;
+      game.spend(station.price); save.garages.push(station.id);
+      toast(`🅿️ ${station.name} is yours!`, 'gold'); game.sfx('buy'); render();
+    };
+    box.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { game.switchCar(b.dataset.g); render(); });
+  };
+  render();
 }

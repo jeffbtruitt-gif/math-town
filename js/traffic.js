@@ -1,6 +1,6 @@
 // Ambient traffic: cars that loop around blocks in the right-hand lane and stop for the player.
 import { buildCarMesh } from './car.js';
-import { ROAD_LINES } from './world.js';
+import { ROAD_LINES, heightAt } from './world.js';
 
 const LANE = 3.4;
 const KEYS = ['compact', 'pickup', 'muscle', 'compact', 'pickup', 'supercar', 'compact', 'muscle'];
@@ -59,8 +59,10 @@ export class Traffic {
       for (const o of this.cars) if (o !== c && blocked(o.x, o.z)) target = Math.min(target, 0);
       c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));
       c.x += fx * c.speed * dt; c.z += fz * c.speed * dt;
-      c.m.group.position.set(c.x, 0, c.z);
-      c.m.group.rotation.y = c.heading;
+      const hf = heightAt(c.x + fx * 1.7, c.z + fz * 1.7), hb = heightAt(c.x - fx * 1.7, c.z - fz * 1.7);
+      c.m.group.position.set(c.x, heightAt(c.x, c.z), c.z);
+      c.m.group.rotation.order = 'YXZ';
+      c.m.group.rotation.set(-Math.atan2(hf - hb, 3.4), c.heading, 0);
       for (const w of c.m.wheels) w.children[0].rotation.x += c.speed * dt * 1.6;
       c.m.tailM.emissive.set(c.speed < target - 0.5 || target === 0 ? '#ff1a1a' : '#5a0000');
     }

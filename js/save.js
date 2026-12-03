@@ -43,6 +43,7 @@ export function newSave() {
     house: { tier: 0, color: '#f4e1c1', addons: { stall: 0, treehouse: 0, pool: 0 } },
     math: { eqLevel: 1, streak: 0, bestStreak: 0, skills: {}, misses: { answer: 0, check: 0, hint: 0 }, log: [] },
     stats: { questions: 0, correct: 0, checks: 0, pickups: 0, playSeconds: 0 },
+    garages: [],
   };
 }
 
@@ -56,6 +57,7 @@ export function migrate(data) {
   d.math = Object.assign({}, base.math, d.math);
   d.math.misses = Object.assign({}, base.math.misses, d.math.misses);
   d.stats = Object.assign({}, base.stats, d.stats);
+  d.garages = Array.isArray(d.garages) ? d.garages : [];
   return d;
 }
 

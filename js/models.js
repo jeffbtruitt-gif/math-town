@@ -3,9 +3,10 @@
 // Any car without a model keeps its built-in shape.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Target length (meters along the car) so every model matches the physics size.
-const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.1, monster: 5.6, supercar: 4.8 };
+const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.1, monster: 5.6, supercar: 4.8, diablo: 4.5 };
 
 export const MODELS = {};   // key -> { scene, credit, paintable }
 export const CREDITS = [];  // [{ car, title, author, url, license }]
@@ -43,6 +44,7 @@ export async function loadCarModels(base = 'models/cars/') {
         if (sz.x > rs.x * 1.3 && sz.z > rs.z * 1.3) drop.push(m); // a ground/shadow plane
       }
       for (const m of drop) m.removeFromParent();
+      if (entry.merge) mergeModel(root);
       // Normalize: length along +z, sitting on the ground, centered.
       const wrap = new THREE.Group();
       wrap.add(root);
@@ -75,6 +77,37 @@ export async function loadCarModels(base = 'models/cars/') {
       console.warn(`Could not load model for ${key}:`, e.message);
     }
   }));
+}
+
+// Join all meshes that share a material (and the same vertex layout) into one mesh each,
+// so a model made of hundreds of parts draws quickly.
+function mergeModel(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const groups = new Map();
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && !Array.isArray(o.material)) meshes.push(o); });
+  for (const o of meshes) {
+    const g = o.geometry.clone();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    for (const n of Object.keys(g.morphAttributes)) delete g.morphAttributes[n];
+    const sig = o.material.uuid + '|' + Object.keys(g.attributes).sort().join(',') + '|' + (g.index ? 'i' : 'n');
+    if (!groups.has(sig)) groups.set(sig, { mat: o.material, geos: [] });
+    groups.get(sig).geos.push(g);
+    o.removeFromParent();
+  }
+  for (const { mat, geos } of groups.values()) {
+    let merged = null;
+    try { merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false); } catch (e) { merged = null; }
+    for (const g of merged ? [merged] : geos) {
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.name = mat.name || '';
+      root.add(mesh);
+    }
+  }
+  // merged meshes now live in root's space
+  for (const c of root.children) if (c.isMesh) { c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.set(1, 1, 1); }
 }
 
 // The axis a wheel spins around = its thinnest direction, measured in the node's own space.
@@ -140,3 +173,32 @@ export function cloneModel(key, paint) {
 
 // True when a loaded model has materials the paint color can change.
 export function canPaint(key) { return !MODELS[key] || MODELS[key].paintable.size > 0; }
+
+// ---------- House models (models/houses/manifest.json) ----------
+export const HOUSE_MODELS = {};
+export async function loadHouseModels(base = 'models/houses/') {
+  let manifest;
+  try { const res = await fetch(base + 'manifest.json', { cache: 'no-cache' }); if (!res.ok) return; manifest = await res.json(); } catch (e) { return; }
+  const loader = new GLTFLoader();
+  await Promise.all(Object.entries(manifest).map(async ([key, entry]) => {
+    try {
+      const gltf = await loader.loadAsync(base + entry.file);
+      const root = gltf.scene;
+      root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      if (entry.rotateY) root.rotation.y = (entry.rotateY * Math.PI) / 180;
+      root.updateMatrixWorld(true);
+      let box = new THREE.Box3().setFromObject(root);
+      const size = box.getSize(new THREE.Vector3());
+      root.scale.multiplyScalar((entry.width || 20) / Math.max(size.x, size.z));
+      root.updateMatrixWorld(true);
+      box = new THREE.Box3().setFromObject(root);
+      const c = box.getCenter(new THREE.Vector3());
+      root.position.x -= c.x; root.position.z -= c.z; root.position.y -= box.min.y;
+      const wrap = new THREE.Group(); wrap.add(root);
+      const fb = new THREE.Box3().setFromObject(wrap);
+      HOUSE_MODELS[key] = { scene: wrap, size: fb.getSize(new THREE.Vector3()) };
+      if (entry.credit) CREDITS.push({ car: key, ...entry.credit });
+    } catch (e) { console.warn(`Could not load house model ${key}:`, e.message); }
+  }));
+}
+export function cloneHouse(key) { const M = HOUSE_MODELS[key]; return M ? { group: M.scene.clone(true), size: M.size } : null; }

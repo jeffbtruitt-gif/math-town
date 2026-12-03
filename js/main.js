@@ -1,11 +1,13 @@
 // Math Town: game bootstrap, loop, HUD, minimap and station triggers.
 import * as THREE from 'three';
-import { buildWorld, buildPickups, STATIONS, ROAD_LINES, ROAD_HALF, WORLD_HALF } from './world.js';
+import { buildWorld, buildPickups, STATIONS, ROAD_LINES, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE } from './world.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
 import { CARS, PAYOUT, REPAIR, LOANER } from './data.js';
 import { Traffic } from './traffic.js';
-import { loadCarModels, CREDITS } from './models.js';
+import { EngineSound } from './audio.js';
+const engineSound = new EngineSound();
+import { loadCarModels, loadHouseModels, CREDITS } from './models.js';
 import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
 import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
@@ -18,9 +20,23 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#9fd8ff');
-scene.fog = new THREE.Fog('#9fd8ff', 180, 640);
+scene.background = new THREE.Color('#bfe3ff');
+scene.fog = new THREE.Fog('#cfe9ff', 200, 700);
+// Sky dome: deep blue overhead fading to a pale horizon, plus a sun
+{
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1100, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color('#3f8fe0') }, bottom: { value: new THREE.Color('#d6edff') } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = normalize(vP).y; gl_FragColor = vec4(mix(bottom, top, pow(max(h,0.0), 0.6)), 1.0); }',
+  }));
+  scene.add(sky);
+  const sunDisk = new THREE.Mesh(new THREE.SphereGeometry(28, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff6d8', fog: false }));
+  sunDisk.position.set(500, 600, 380); scene.add(sunDisk);
+}
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1400);
 
 scene.add(new THREE.HemisphereLight('#ffffff', '#5a7d4a', 1.6));
@@ -39,7 +55,7 @@ window.addEventListener('resize', resize); resize();
 
 $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Building the town…</p></div>';
 $('#start').classList.add('open');
-await loadCarModels();
+await Promise.all([loadCarModels(), loadHouseModels()]);
 const world = buildWorld(scene);
 const traffic = new Traffic(scene);
 const baseColliders = world.colliders;
@@ -70,6 +86,11 @@ const game = {
     updateHud();
   },
   refreshHouse() { rebuildHome(); updateHud(); },
+  switchCar(k) {
+    if (this.inShop(k) || k === this.save.activeCar) return;
+    this.save.activeCar = k; this.refreshCar(true); this.refreshHouse(); this.persist();
+    UI.toast(`🚗 Now driving the ${CARS[k].name}`);
+  },
   sfx(name) { sfx(name); },
 };
 
@@ -97,15 +118,21 @@ function rebuildHome() {
   const h = buildHouse(save.house.tier, save.house.color, save.house.addons);
   h.group.position.set(cx, 0, cz - 8);
   houseGroup = h.group; scene.add(houseGroup);
+  homeDoor = h.door ? { door: h.door, x: cx + h.doorAt.x, z: cz - 8 + h.doorAt.z, open: 0 } : null;
   const stalls = UI.stallCount(save);
-  parkedGroup = buildParkedCars(save, cx, cz, stalls);
+  parkedGroup = buildParkedCars(save, cx, cz, stalls, !!h.mansion);
   scene.add(parkedGroup);
-  // colliders: house footprint + parked cars
   colliders = baseColliders.slice();
-  const f = h.footprint;
-  colliders.push({ minX: cx - f.w / 2, maxX: cx + f.w / 2, minZ: cz - 8 - f.d / 2, maxZ: cz - 8 + f.d / 2 });
+  for (const b of h.boxes) if (b.w > 0) colliders.push({ minX: cx + b.x - b.w / 2, maxX: cx + b.x + b.w / 2, minZ: cz - 8 + b.z - b.d / 2, maxZ: cz - 8 + b.z + b.d / 2 });
   const others = Object.keys(save.cars).filter((k) => k !== save.activeCar).length;
-  stallSpots(cx, cz, stalls).slice(0, others).forEach((s) => colliders.push({ minX: s.x - 1.3, maxX: s.x + 1.3, minZ: s.z - 2.6, maxZ: s.z + 2.6 }));
+  stallSpots(cx, cz, stalls, !!h.mansion).slice(0, others).forEach((s) => colliders.push({ minX: s.x - 1.3, maxX: s.x + 1.3, minZ: s.z - 2.6, maxZ: s.z + 2.6 }));
+}
+let homeDoor = null;
+function updateHomeDoor(dt) {
+  if (!homeDoor) return;
+  const near = Math.hypot(car.x - homeDoor.x, car.z - homeDoor.z) < 16;
+  homeDoor.open += ((near ? 1 : 0) - homeDoor.open) * Math.min(1, dt * 2.5);
+  homeDoor.door.rotation.x = homeDoor.open * 1.45; // tilts up and in
 }
 
 // ---------- Input ----------
@@ -118,11 +145,12 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!game.playing) return;
+  if (!muted) engineSound.start();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); enterStation(); }
   if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
-  if (e.code === 'KeyM') { muted = !muted; UI.toast(muted ? '🔇 Sound off' : '🔊 Sound on'); }
+  if (e.code === 'KeyM') { muted = !muted; engineSound.setMuted(muted); if (!muted) engineSound.start(); UI.toast(muted ? '🔇 Sound off' : '🔊 Sound on'); }
   if (e.key === 'Escape') openMenu();
   if (e.code === 'KeyH') UI.openHelp();
 });
@@ -197,13 +225,17 @@ function drawMinimap() {
     mctx.fillRect(ax - ROAD_HALF * MS, toMM(0, WORLD_HALF + ROAD_HALF)[1], ROAD_HALF * 2 * MS, (WORLD_HALF + ROAD_HALF) * 2 * MS);
     mctx.fillRect(toMM(WORLD_HALF + ROAD_HALF, 0)[0], az - ROAD_HALF * MS, (WORLD_HALF + ROAD_HALF) * 2 * MS, ROAD_HALF * 2 * MS);
   }
+  mctx.fillStyle = '#3d9fd6';
+  { const [, rz] = toMM(0, RIVER.z); mctx.fillRect(0, rz - RIVER.bank * MS * 0.6, MM, RIVER.bank * 1.2 * MS); }
+  mctx.fillStyle = '#4a4f57';
+  for (const l of ROAD_LINES) { const [bx] = toMM(l, 0); const [, bz] = toMM(0, BRIDGE.z1); mctx.fillRect(bx - ROAD_HALF * MS, bz, ROAD_HALF * 2 * MS, (BRIDGE.z1 - BRIDGE.z0) * MS); }
   mctx.fillStyle = '#ffd23f';
   for (const p of pickups) if (p.mesh.visible) { const [x, y] = toMM(p.x, p.z); mctx.fillRect(x - 1, y - 1, 2, 2); }
   mctx.font = '13px system-ui';
   mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
   for (const s of STATIONS) {
     const [x, y] = toMM(s.pad.x, s.block[1]);
-    mctx.fillStyle = s.color; mctx.beginPath(); mctx.arc(x, y, 8, 0, Math.PI * 2); mctx.fill();
+    mctx.fillStyle = s.type === 'garage' && !(game.save && game.save.garages.includes(s.id)) ? '#9e9e9e' : s.color; mctx.beginPath(); mctx.arc(x, y, 8, 0, Math.PI * 2); mctx.fill();
     mctx.fillText(s.icon, x, y + 1);
   }
   const [cx, cy] = toMM(car.x, car.z);
@@ -222,6 +254,7 @@ function enterStation() {
   if (st.type === 'math') UI.openMathStation(game, st);
   else if (st.type === 'dealer') UI.openDealer(game);
   else if (st.type === 'home') UI.openHome(game);
+  else if (st.type === 'garage') UI.openGarage(game, st);
 }
 
 function openMenu() {
@@ -326,11 +359,12 @@ function updateCamera(dt, snap) {
   const big = car.key === 'monster' ? 1.35 : 1;
   const dist = (camMode === 0 ? 13 : 26) * big, height = (camMode === 0 ? 6 : 24) * big;
   const speedPull = Math.min(5, car.speed * 0.12);
-  const target = new THREE.Vector3(car.x - fx * (dist + speedPull), height, car.z - fz * (dist + speedPull));
+  const cy = car.y || 0;
+  const target = new THREE.Vector3(car.x - fx * (dist + speedPull), height + cy, car.z - fz * (dist + speedPull));
   const k = snap ? 1 : 1 - Math.exp(-dt * 5);
   camPos.lerp(target, k);
   camera.position.copy(camPos);
-  camLook.set(car.x + fx * 6, 1.5 * big, car.z + fz * 6);
+  camLook.set(car.x + fx * 6, 1.5 * big + cy, car.z + fz * 6);
   camera.lookAt(camLook);
   sun.position.set(car.x + 40, 90, car.z + 30);
   sun.target.position.set(car.x, 0, car.z);
@@ -347,17 +381,19 @@ function frame(now) {
     const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
     if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
     updateSmoke(dt, now);
+    updateHomeDoor(dt);
+    engineSound.update(car.forwardSpeed / car.tune.maxSpeed, input.up, car.tune, !UI.modalOpen());
     if (now - lastRepairCheck > 1000) { lastRepairCheck = now; checkRepairs(); }
     // fallen trees pop back up
-    for (const s of world.smalls) if (s.down && s.down < now) { s.down = 0; s.obj.rotation.z = 0; s.obj.position.y = s.rock ? 0.5 : 0; }
+    for (const s of world.smalls) if (s.down && s.down < now) { s.down = 0; s.obj.rotation.z = 0; s.obj.position.y = s.baseY !== undefined ? s.baseY : s.rock ? 0.5 : 0; }
     // pickups
     for (const p of pickups) {
       if (!p.mesh.visible) {
-        if (now > p.respawnAt) { const [x, z] = p.spot(); p.x = x; p.z = z; p.mesh.position.set(x, 1.4, z); p.mesh.visible = true; }
+        if (now > p.respawnAt) { const [x, z] = p.spot(); p.x = x; p.z = z; p.mesh.position.set(x, 1.4 + heightAt(x, z), z); p.mesh.visible = true; }
         continue;
       }
       p.mesh.rotation.z += dt * 3;
-      p.mesh.position.y = 1.4 + Math.sin(now / 300 + p.x) * 0.25;
+      p.mesh.position.y = 1.4 + heightAt(p.x, p.z) + Math.sin(now / 300 + p.x) * 0.25;
       if (Math.hypot(car.x - p.x, car.z - p.z) < car.tune.radius + 1.2) {
         p.mesh.visible = false; p.respawnAt = now + 60000;
         game.save.stats.pickups++;
@@ -382,11 +418,15 @@ function frame(now) {
     playAcc += dt;
     if (playAcc > 10) { game.save.stats.playSeconds += Math.round(playAcc); playAcc = 0; }
     for (const c of world.clouds) { c.position.x += dt * 2; if (c.position.x > 380) c.position.x = -380; }
+    world.signals.set(now / 1000);
+    world.water.material.map.offset.x += dt * 0.02;
+    world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
     for (const b of world.beacons) b.label.position.y = (b.st.type === 'home' ? 16 : 18) + Math.sin(now / 600) * 0.4;
     if (game.freezeCam) { const f = game.freezeCam; if (f.lx !== undefined) { camera.position.set(f.x, f.h, f.z); camera.lookAt(f.lx, f.ly, f.lz); } else { camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); } }
     else updateCamera(dt, false);
     drawMinimap();
   } else {
+    engineSound.update(0, false, {}, false);
     // idle orbit behind the start screen
     const t = now / 9000;
     camera.position.set(Math.sin(t) * 120, 60, Math.cos(t) * 120);

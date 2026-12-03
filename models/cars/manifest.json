@@ -29,5 +29,16 @@
       "url": "https://sketchfab.com/3d-models/chevrolet-silverado-2500hd-pickup-9db7fc0f8c974008a2d1532af80755c9",
       "license": "CC BY 4.0"
     }
+  },
+  "diablo": {
+    "file": "diablo.glb",
+    "merge": true,
+    "paintMaterial": "^Body$",
+    "credit": {
+      "title": "Lamborghini Diablo SV",
+      "author": "temich",
+      "url": "https://sketchfab.com/3d-models/lamborghini-diablo-sv-fe8ae38d041d4d2ab75d7368d2ff43d4",
+      "license": "CC BY-NC 4.0"
+    }
   }
 }

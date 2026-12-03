@@ -32,16 +32,25 @@ export const CARS = {
     stats: { speed: 10, accel: 8, handling: 8, offroad: 1 },
     color: '#9b5de5',
   },
+  diablo: {
+    name: 'Toro SV', brand: 'Toro', price: 15000, unlockLevel: 6,
+    strength: 'The fastest car in town',
+    stats: { speed: 10, accel: 10, handling: 9, offroad: 1 },
+    color: '#ffd400', topBonus: 3,
+  },
 };
-export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'monster', 'supercar'];
+export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'monster', 'supercar', 'diablo'];
 
 // Each upgrade has 3 stages: cost and minimum equation level for each stage.
 export const UPGRADES = {
-  engine: { name: 'Engine', desc: 'Top speed and acceleration', costs: [200, 500, 1000], levels: [1, 3, 5] },
-  tires:  { name: 'Tires', desc: 'Grip and handling', costs: [150, 400, 800], levels: [1, 2, 4] },
-  nitro:  { name: 'Nitro', desc: 'Hold Shift for a boost', costs: [250, 600, 1200], levels: [2, 4, 6] },
+  engine: { name: 'Engine', desc: 'More speed and power, and a deeper sound', costs: [200, 450, 800, 1400, 2400], levels: [1, 2, 3, 4, 6],
+    tiers: ['Tuned', 'Sport', 'Performance', 'Race', 'Champion'] },
+  turbo:  { name: 'Turbo', desc: 'A little faster, a lot louder (listen for the whistle!)', costs: [400, 900, 1700], levels: [2, 4, 5],
+    tiers: ['Single turbo', 'Twin turbo', 'Race turbo'] },
+  tires:  { name: 'Tires', desc: 'Grip and handling', costs: [150, 400, 800], levels: [1, 2, 4], tiers: ['Street', 'Sport', 'Racing slicks'] },
+  nitro:  { name: 'Nitro', desc: 'Hold Shift for a boost', costs: [250, 600, 1200], levels: [2, 4, 6], tiers: ['Small tank', 'Big tank', 'Double bottle'] },
 };
-export const UPGRADE_ORDER = ['engine', 'tires', 'nitro'];
+export const UPGRADE_ORDER = ['engine', 'turbo', 'tires', 'nitro'];
 
 export const PAINTS = ['#4fa3ff', '#e0533d', '#ffb020', '#38c172', '#9b5de5', '#f5f5f5', '#222831', '#ff6fb5', '#00c2c7', '#8d6e63'];
 
@@ -54,7 +63,6 @@ export const HOUSES = [
 ];
 
 export const ADDONS = {
-  stall:     { name: 'Extra garage stall', desc: 'Room for one more car', price: 600, max: 2, minTier: 1 },
   treehouse: { name: 'Treehouse', desc: 'A hangout in the yard', price: 300, max: 1, minTier: 1 },
   pool:      { name: 'Pool', desc: 'Splash!', price: 800, max: 1, minTier: 2 },
 };
@@ -75,7 +83,7 @@ export const SELL_BACK = 0.5;
 
 // Repairs: coins per 1% of damage, and real seconds in the shop per 1% of damage.
 export const REPAIR = {
-  coinsPerPct: { compact: 1, pickup: 2, muscle: 3, monster: 4, supercar: 6 },
+  coinsPerPct: { compact: 0.75, pickup: 1.5, muscle: 2.25, monster: 3, supercar: 4.5, diablo: 6 }, // 25% cheaper than launch
   secondsPerPct: 1.2,   // 100% damage = 2 minutes in the shop
   tow: 20,
 };

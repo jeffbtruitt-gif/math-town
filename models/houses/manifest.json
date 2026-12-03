@@ -1,0 +1,12 @@
+{
+  "mansion": {
+    "file": "mansion.glb",
+    "width": 28,
+    "credit": {
+      "title": "Mansion 1",
+      "author": "aitortilla01",
+      "url": "https://sketchfab.com/3d-models/mansion-1-c68044a625e9429f9ca6c11fc1756037",
+      "license": "CC BY 4.0 (material converted to the current glTF format)"
+    }
+  }
+}

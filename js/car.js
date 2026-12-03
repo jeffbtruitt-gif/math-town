@@ -1,7 +1,7 @@
 // Car models (built from simple shapes) and arcade driving physics.
 import * as THREE from 'three';
 import { CARS } from './data.js';
-import { isRoad } from './world.js';
+import { isRoad, heightAt } from './world.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -94,8 +94,9 @@ function wheel(r, w, rimColor = '#d7dbe0') {
 // Returns a group facing +z, plus its wheels so they can spin and steer.
 export function buildCarMesh(key, paint, { builtin = false } = {}) {
   if (MODELS[key] && !builtin) return buildFromModel(key, paint);
+  if (!SHAPES[key]) key = 'supercar'; // cars without a built-in shape fall back to the supercar body
   const S = SHAPES[key];
-  const color = paint || CARS[key].color;
+  const color = paint || (CARS[key] ? CARS[key].color : '#ffd400');
   const bodyM = phong(color);
   const glassM = phong('#1f3446', { shininess: 120, specular: '#9fc6e6' });
   const trimM = lam('#202227');
@@ -250,10 +251,12 @@ function buildFromModel(key, paint) {
 // Turn a car's stats and upgrades into physics numbers.
 export function carTuning(key, up) {
   const s = CARS[key].stats;
-  const e = up.engine || 0, t = up.tires || 0, n = up.nitro || 0;
+  const bonus = CARS[key].topBonus || 0;
+  const e = up.engine || 0, t = up.tires || 0, n = up.nitro || 0, tb = up.turbo || 0;
   return {
-    maxSpeed: 16 + s.speed * 2.6 + e * 4,          // units/sec
-    accel: 7 + s.accel * 1.5 + e * 2.5,
+    maxSpeed: 16 + s.speed * 2.6 + bonus + e * 2.6 + tb * 1.8,          // units/sec
+    accel: 7 + s.accel * 1.5 + e * 1.6 + tb * 1.4,
+    engine: e, turbo: tb,
     grip: 2.2 + s.handling * 0.35 + t * 0.9,         // lateral slip damping
     turn: 1.5 + s.handling * 0.1 + t * 0.14,
     offroad: s.offroad,
@@ -337,6 +340,9 @@ export class Car {
     vL *= Math.exp(-grip * dt);
     if (input.brake) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 6 * dt);
 
+    // Hills and bridges: gravity slows you going up and speeds you going down
+    if (this.pitch) vF -= Math.sin(this.pitch) * 9 * dt;
+
     const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
     const nrx = nfz, nrz = -nfx;
     this.vx = nfx * vF + nrx * vL;
@@ -367,7 +373,7 @@ export class Car {
         const nz = d2 ? dz / d : 0;
         this.x += nx * (r - d); this.z += nz * (r - d);
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.impact(-vn); this.vx -= vn * nx * 1.4; this.vz -= vn * nz * 1.4; this.vx *= 0.7; this.vz *= 0.7; }
+        if (vn < 0) { this.impact(-vn, b.soft ? 0.3 : 1); this.vx -= vn * nx * 1.4; this.vz -= vn * nz * 1.4; this.vx *= 0.7; this.vz *= 0.7; }
       }
     }
     for (const s of smalls) {
@@ -404,8 +410,16 @@ export class Car {
   syncMesh(dt = 0, vF = 0) {
     if (!this.mesh) return;
     const g = this.mesh.group;
-    g.position.set(this.x, 0, this.z);
-    g.rotation.y = this.heading;
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    const y = heightAt(this.x, this.z);
+    const hf = heightAt(this.x + fx * 1.7, this.z + fz * 1.7), hb = heightAt(this.x - fx * 1.7, this.z - fz * 1.7);
+    const hr = heightAt(this.x + fz * 0.9, this.z - fx * 0.9), hl = heightAt(this.x - fz * 0.9, this.z + fx * 0.9);
+    this.pitch = Math.atan2(hf - hb, 3.4);
+    const roll = Math.atan2(hr - hl, 1.8);
+    this.y = y;
+    g.position.set(this.x, y, this.z);
+    g.rotation.order = 'YXZ';
+    g.rotation.set(-this.pitch, this.heading, roll);
     for (const w of this.mesh.wheels) w.children[0].rotation.x += vF * dt * 1.6;
     for (const w of this.mesh.modelSpin || []) w.node.rotation[w.axis] += w.sign * vF * dt * 1.6;
     for (const w of this.mesh.modelSteer || []) w.node.rotation[w.axis] += (w.base + (this.steer || 0) * 0.45 - w.node.rotation[w.axis]) * Math.min(1, dt * 10);

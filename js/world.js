@@ -15,11 +15,13 @@ export const STATIONS = [
   { id: 'kiosk2', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [120, 120], color: '#1565c0', icon: '❓' },
   { id: 'dealer', name: 'Car Dealership', type: 'dealer', block: [60, 0], color: '#c62828', icon: '🚗' },
   { id: 'home', name: 'Home', type: 'home', block: [-60, 60], color: '#f9a825', icon: '🏠' },
+  { id: 'garageE', name: 'East Garage', type: 'garage', price: 600, block: [120, 60], color: '#6d4c41', icon: '🅿️' },
+  { id: 'garageS', name: 'South Garage', type: 'garage', price: 900, block: [-60, -120], color: '#6d4c41', icon: '🅿️' },
 ];
 for (const s of STATIONS) s.pad = { x: s.block[0], z: s.block[1] + 17, r: 7 };
 
 const PARKS = [[0, 60], [-120, 0]];
-const DIRT = [[120, -120]];
+const DIRT = [[120, -120]]; // hill-climb lot
 const RESIDENTIAL = [[-120, 60], [-120, 120], [-60, 120], [0, 120], [60, 120]];
 const has = (list, cx, cz) => list.some(([a, b]) => a === cx && b === cz);
 
@@ -29,18 +31,88 @@ function seeded(seed) {
   return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
 }
 
+// ---------- Elevation ----------
+// A river runs east-west across the south of town. Every north-south road crosses it on an arched bridge.
+export const RIVER = { z: -60, bank: 12, bed: 7, depth: 2.6, water: -0.75 };
+export const BRIDGE = { z0: -78, z1: -42, h: 3.4, half: ROAD_HALF + 1.5 };
+export const HILL = { x: 120, z: -120, half: 20 };
+const smooth = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+export function hump(z) {
+  if (z <= BRIDGE.z0 || z >= BRIDGE.z1) return 0;
+  const t = (z - RIVER.z) / ((BRIDGE.z1 - BRIDGE.z0) / 2);
+  return BRIDGE.h * Math.cos((t * Math.PI) / 2) ** 2;
+}
+export function hillAt(x, z) {
+  const dx = x - HILL.x, dz = z - HILL.z;
+  const edge = Math.max(Math.abs(dx), Math.abs(dz));
+  if (edge >= HILL.half) return 0;
+  const fade = smooth(HILL.half, HILL.half - 7, edge);
+  const big = 9 * Math.exp(-(dx * dx + dz * dz) / (2 * 7.5 * 7.5));
+  const bumps = 0.7 * (Math.sin(dx * 0.55) * Math.sin(dz * 0.5) + 1);
+  return (big + bumps) * fade;
+}
+// Ground height where cars drive.
+export function heightAt(x, z) {
+  if (z > BRIDGE.z0 && z < BRIDGE.z1) for (const l of ROAD_LINES) if (Math.abs(x - l) <= BRIDGE.half + 1) return hump(z);
+  return hillAt(x, z);
+}
+// Terrain mesh height: flat town, river valley, rolling hills outside the town.
+function terrainY(x, z) {
+  const dz = Math.abs(z - RIVER.z);
+  const river = dz < RIVER.bed ? -RIVER.depth : dz < RIVER.bank ? -RIVER.depth * (1 - smooth(RIVER.bed, RIVER.bank, dz)) : 0;
+  const d = Math.max(Math.abs(x), Math.abs(z));
+  const hills = smooth(192, 290, d) * (14 + 9 * Math.sin(x * 0.013) * Math.cos(z * 0.011) + 5 * Math.sin(x * 0.031 + z * 0.02));
+  return river + hills * smooth(RIVER.bank, 45, dz);
+}
+
 export function isRoad(x, z) {
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
   if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
   const edge = ROAD_HALF + SIDEWALK;
   for (const l of ROAD_LINES) if (Math.abs(x - l) <= edge || Math.abs(z - l) <= edge) return true;
   for (const s of STATIONS) {
-    if (Math.abs(x - s.pad.x) <= 9 && z >= s.pad.z - 8 && z <= s.block[1] + 30) return true;
+    const wide = s.type === 'home' ? [-13, 21] : [-9, 9];
+    if (x - s.pad.x >= wide[0] && x - s.pad.x <= wide[1] && z >= s.pad.z - 8 && z <= s.block[1] + 30) return true;
   }
   return false;
 }
 
 const mat = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+
+// Small procedural textures so big flat surfaces don't look like plastic.
+function noiseTex(base, spots, { size = 128, count = 900, tile = null, repeat = 1, seed = 7 } = {}) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d');
+  x.fillStyle = base; x.fillRect(0, 0, size, size);
+  const r = seeded(seed);
+  for (let i = 0; i < count; i++) {
+    x.fillStyle = spots[Math.floor(r() * spots.length)];
+    x.globalAlpha = 0.25 + r() * 0.5;
+    const w = 1 + r() * 2.5;
+    x.fillRect(r() * size, r() * size, w, w);
+  }
+  x.globalAlpha = 1;
+  if (tile) { x.strokeStyle = tile; x.lineWidth = 2; x.strokeRect(1, 1, size - 2, size - 2); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  t.repeat.set(repeat, repeat);
+  return t;
+}
+const TEX = {};
+function tex(name) {
+  if (TEX[name]) return TEX[name];
+  if (name === 'asphalt') TEX[name] = noiseTex('#4b5058', ['#3c4047', '#5c616a', '#6b7079', '#353840'], { count: 1400 });
+  if (name === 'grass') TEX[name] = noiseTex('#77c064', ['#6cb35a', '#84cc70', '#5fa64e', '#8fd47a'], { count: 1600, seed: 3 });
+  if (name === 'sidewalk') TEX[name] = noiseTex('#cbc8c1', ['#bdb9b1', '#d6d3cc'], { count: 300, tile: '#aaa69e', seed: 5 });
+  if (name === 'dirt') TEX[name] = noiseTex('#b08a5a', ['#9c784c', '#c29c6a', '#8a6a42'], { count: 1400, seed: 9 });
+  if (name === 'lot') TEX[name] = noiseTex('#8c9199', ['#7d828a', '#9aa0a8'], { count: 900, seed: 11 });
+  return TEX[name];
+}
+function texMat(name, repeatX, repeatY = repeatX, extra = {}) {
+  const t = tex(name).clone(); t.needsUpdate = true; t.repeat.set(repeatX, repeatY);
+  return new THREE.MeshLambertMaterial({ map: t, ...extra });
+}
 
 // ---------- Batcher: merges thousands of small static pieces into a few meshes ----------
 class Batcher {
@@ -54,6 +126,20 @@ class Batcher {
     this.groups.get(key).geos.push(g);
   }
   box(w, h, d, key, matFn, o) { this.add(new THREE.BoxGeometry(w, h, d), key, matFn, o); }
+  // Bake every mesh of a group (already positioned) into the batch, sharing materials by color.
+  bake(group) {
+    group.updateMatrixWorld(true);
+    group.traverse((o) => {
+      if (!o.isMesh || Array.isArray(o.material)) return;
+      const m = o.material;
+      const key = 'bk' + m.type + m.color.getHexString() + (m.emissive ? m.emissive.getHexString() : '') + (m.transparent ? 't' : '');
+      const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+      for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+      if (!g.attributes.uv) return;
+      if (!this.groups.has(key)) this.groups.set(key, { mat: m, geos: [] });
+      this.groups.get(key).geos.push(g);
+    });
+  }
   flush(scene) {
     for (const { mat: m, geos } of this.groups.values()) {
       for (let i = 0; i < geos.length; i += 4000) {
@@ -68,12 +154,14 @@ class Batcher {
   }
 }
 const M = {
-  sidewalk: () => mat('#c9c7c1'), curb: () => mat('#a9a69e'), white: () => mat('#f4f4f4'), dash: () => mat('#f5d042'),
+  sidewalk: () => texMat('sidewalk', 16, 16), curb: () => mat('#a9a69e'), white: () => mat('#f4f4f4'), dash: () => mat('#f5d042'),
   pole: () => mat('#3c4047'), lamp: () => mat('#fff3c4', { emissive: '#c9a84a' }), hydrant: () => mat('#d62828'),
   win: () => mat('#3d5a80'), winLit: () => mat('#ffe8a3', { emissive: '#5c4a10' }), door: () => mat('#5d4037'),
   frame: () => mat('#e9e4da'), roofGrey: () => mat('#6d6d6d'), ac: () => mat('#b0b7bf'), wood: () => mat('#8d6e4f'),
   fence: () => mat('#f2efe8'), path: () => mat('#d9c7a1'), bench: () => mat('#8a5a3b'), metal: () => mat('#505860'),
-  water: () => mat('#4fc3f7', { emissive: '#0a3a52' }), stone: () => mat('#cfcac0'), dirt: () => mat('#b08a5a'),
+  water: () => new THREE.MeshPhongMaterial({ color: '#4fc3f7', emissive: '#0a3a52', shininess: 120, specular: '#ffffff' }), stone: () => mat('#cfcac0'), dirt: () => mat('#b08a5a'),
+  edge: () => mat('#f4f4f4'), bush: () => mat('#3f8f45', { flatShading: true }), bin: () => mat('#2e5e4e'), glassP: () => new THREE.MeshPhongMaterial({ color: '#a8d8f0', transparent: true, opacity: 0.45, shininess: 100 }),
+  red: () => mat('#d32f2f'), yellowM: () => mat('#fbc02d'), blueM: () => mat('#1e88e5'), sand: () => mat('#e8d39a'),
   tire: () => mat('#222222'), mail: () => mat('#2f5f9e'),
   shingle: () => mat('#8d4a3b'), shingle2: () => mat('#4e5d6c'), shingle3: () => mat('#5b7f4d'),
 };
@@ -161,7 +249,7 @@ function addWindows(B, rng, x, z, w, d, h, startY = 2.2) {
   }
 }
 
-function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ) {
+function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
   const colors = ['#e8d5b7', '#c9d6df', '#f2c6b4', '#d6e5c3', '#f0e2a8', '#d9c2e8', '#bfc9ca', '#f7f1e3', '#e3b7a0', '#a9c4d8'];
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(colors[Math.floor(rng() * colors.length)]));
   body.position.set(x, h / 2, z); body.castShadow = true; body.receiveShadow = true;
@@ -178,12 +266,21 @@ function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ) {
   }
   // street-facing door + awning
   B.box(1.8, 2.6, 0.2, 'door', M.door, { x, y: 1.3, z: z + faceZ * (d / 2 + 0.08) });
-  if (h < 10 || rng() < 0.5) {
+  if (h < 10 || rng() < 0.5 || shopName) {
     const awn = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#8338ec'][Math.floor(rng() * 5)];
     const aw = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w - 1, 8), 0.25, 1.8), mat(awn));
     aw.position.set(x, 3.3, z + faceZ * (d / 2 + 0.9)); aw.rotation.x = faceZ * 0.25; aw.castShadow = true;
     scene.add(aw);
+    if (shopName) {
+      const sg = signMesh(shopName, '#fffdf5', awn, 6);
+      sg.position.set(x, 4.5, z + faceZ * (d / 2 + 0.07)); if (faceZ < 0) sg.rotation.y = Math.PI;
+      scene.add(sg);
+      // shop windows
+      for (const ox of [-2.6, 2.6]) B.box(2.2, 1.8, 0.14, 'shopwin', () => new THREE.MeshPhongMaterial({ color: '#9fd3f5', shininess: 120 }), { x: x + ox, y: 1.6, z: z + faceZ * (d / 2 + 0.06) });
+    }
   }
+  // bushes along the front
+  for (let i = 0; i < 3; i++) B.add(new THREE.IcosahedronGeometry(0.7 + rng() * 0.3, 0), 'bush', M.bush, { x: x - w / 2 + 1 + rng() * (w - 2), y: 0.6, z: z + faceZ * (d / 2 + 0.9) + (rng() - 0.5) * 0.4 });
 }
 
 function makeSmallHouse(scene, B, rng, x, z, faceZ) {
@@ -256,6 +353,15 @@ function makeStationBuilding(scene, B, st) {
       const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.4), mat(['#e53935', '#fdd835', '#1e88e5'][i % 3], { side: THREE.DoubleSide }));
       fl.position.set(fx + 0.5, 4.6, fz); scene.add(fl);
     }
+  } else if (st.type === 'garage') {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 7, d), mat('#d7ccc8'));
+    base.position.y = 3.5; base.castShadow = true; base.receiveShadow = true; g.add(base);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.6, d + 0.6), mat('#5d4037')); roof.position.y = 7.3; g.add(roof);
+    for (const ox of [-6.5, 0, 6.5]) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.6, 0.2), mat('#eceff1')); door.position.set(ox, 2.3, d / 2 + 0.05); g.add(door);
+      for (let r = 0; r < 5; r++) { const ln = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.06, 0.24), mat('#b0bec5')); ln.position.set(ox, 0.6 + r * 0.9, d / 2 + 0.06); g.add(ln); }
+    }
+    const sign = signMesh(st.name.toUpperCase(), '#5d4037', '#ffffff', 12); sign.position.set(0, 6.0, d / 2 + 0.12); g.add(sign);
   } else if (st.type === 'math') {
     const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat('#e3f2fd'));
     base.position.y = h / 2; base.castShadow = true; g.add(base);
@@ -269,6 +375,51 @@ function makeStationBuilding(scene, B, st) {
   return { w, d };
 }
 
+function makeBoat(scene, x, z, color) {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 5), mat(color)); hull.position.y = 0.2; hull.castShadow = true; g.add(hull);
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.6, 4), mat(color)); bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.55); bow.position.set(0, 0.2, 3.2); g.add(bow);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(2, 0.2, 0.6), mat('#f5f5f5')); seat.position.set(0, 0.5, -0.5); g.add(seat);
+  g.position.set(x, RIVER.water, z); g.rotation.y = Math.random() * 0.6 - 0.3;
+  scene.add(g);
+  return g;
+}
+
+// An arched bridge carrying the north-south road at x = l over the river.
+function buildBridge(scene, B, l) {
+  const W = BRIDGE.half * 2, L = BRIDGE.z1 - BRIDGE.z0, segs = 36;
+  const geo = new THREE.PlaneGeometry(W, L, 1, segs);
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, hump(p.getZ(i) + RIVER.z) + 0.03);
+  geo.computeVertexNormals();
+  const deck = new THREE.Mesh(geo, texMat('asphalt', W / 10, L / 10));
+  deck.position.set(l, 0, RIVER.z); deck.receiveShadow = true; deck.castShadow = true; scene.add(deck);
+  // underside (so it reads as a thick bridge from the riverbank)
+  const under = new THREE.Mesh(geo.clone(), mat('#9e9a92', { side: THREE.BackSide }));
+  under.position.set(l, -0.9, RIVER.z); scene.add(under);
+  const step = L / segs;
+  for (let k = 0; k < segs; k++) {
+    const z1 = BRIDGE.z0 + k * step, z2 = z1 + step, y1 = hump(z1), y2 = hump(z2);
+    const len = Math.hypot(step, y2 - y1), rx = -Math.atan2(y2 - y1, step), zm = (z1 + z2) / 2, ym = (y1 + y2) / 2;
+    for (const sd of [1, -1]) {
+      B.box(0.5, 1.0, len + 0.05, 'stone', M.stone, { x: l + sd * (BRIDGE.half + 0.25), y: ym - 0.35, z: zm, rx });            // side wall
+      B.box(0.22, 0.14, len + 0.05, 'pole', M.pole, { x: l + sd * (BRIDGE.half + 0.2), y: ym + 1.05, z: zm, rx });            // top rail
+      if (k % 2 === 0) B.box(0.12, 0.9, 0.12, 'pole', M.pole, { x: l + sd * (BRIDGE.half + 0.2), y: ym + 0.55, z: zm });     // posts
+      B.box(0.25, 0.02, len, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: ym + 0.06, z: zm, rx });                   // lane edge
+    }
+    if (k % 3 === 0) B.box(0.4, 0.02, len, 'dash', M.dash, { x: l, y: ym + 0.065, z: zm, rx });
+  }
+  // stone piers and an arch underneath
+  for (const pz of [RIVER.z - 6, RIVER.z + 6]) B.box(W - 2, hump(pz) + RIVER.depth - 0.6, 2.2, 'stone', M.stone, { x: l, y: (hump(pz) - 0.9 - RIVER.depth) / 2, z: pz });
+  // lamps on the bridge
+  for (const sd of [1, -1]) {
+    const lz = RIVER.z + sd * 8;
+    B.add(new THREE.CylinderGeometry(0.12, 0.14, 4, 8), 'pole', M.pole, { x: l + sd * (BRIDGE.half + 0.2), y: hump(lz) + 2.6, z: lz });
+    B.add(new THREE.SphereGeometry(0.4, 10, 8), 'lamp', M.lamp, { x: l + sd * (BRIDGE.half + 0.2), y: hump(lz) + 4.7, z: lz });
+  }
+}
+
 const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
 export function buildWorld(scene) {
@@ -276,11 +427,27 @@ export function buildWorld(scene) {
   const B = new Batcher();
   const colliders = [];
   const smalls = [];
+  const boats = [];
 
   // Ground and far mountains
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), mat('#7cc36a'));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+  const tgeo = new THREE.PlaneGeometry(1600, 1600, 220, 220);
+  tgeo.rotateX(-Math.PI / 2);
+  const tp = tgeo.attributes.position;
+  for (let i = 0; i < tp.count; i++) tp.setY(i, terrainY(tp.getX(i), tp.getZ(i)));
+  tgeo.computeVertexNormals();
+  const ground = new THREE.Mesh(tgeo, texMat('grass', 200, 200));
+  ground.receiveShadow = true;
   scene.add(ground);
+  const waterTex = noiseTex('#3d9fd6', ['#5bb6e6', '#2f8cc4', '#7cc9ee'], { count: 700, seed: 21 });
+  waterTex.repeat.set(160, 3);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, RIVER.bank * 2 + 4), new THREE.MeshPhongMaterial({ map: waterTex, color: '#ffffff', transparent: true, opacity: 0.9, shininess: 110, specular: '#ffffff' }));
+  water.rotation.x = -Math.PI / 2; water.position.set(0, RIVER.water, RIVER.z); scene.add(water);
+  // River banks block cars except on bridges
+  const xs = [-200, ...ROAD_LINES, 200];
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = xs[i] + (i === 0 ? 0 : BRIDGE.half), b = xs[i + 1] - (i === xs.length - 2 ? 0 : BRIDGE.half);
+    colliders.push({ minX: a, maxX: b, minZ: RIVER.z - RIVER.bank, maxZ: RIVER.z + RIVER.bank, soft: true });
+  }
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rng() * 0.2;
     const r = 470 + rng() * 120, h = 60 + rng() * 90, rad = 70 + rng() * 50;
@@ -293,17 +460,35 @@ export function buildWorld(scene) {
   }
 
   // Roads with dashed center lines and crosswalks
-  const roadMat = mat('#4a4f57');
   const span = (WORLD_HALF + ROAD_HALF + SIDEWALK) * 2;
+  const roadMatX = texMat('asphalt', span / 10, ROAD_HALF * 2 / 10);
+  const roadMatZ = texMat('asphalt', ROAD_HALF * 2 / 10, span / 10);
   for (const l of ROAD_LINES) {
-    const rx = new THREE.Mesh(new THREE.PlaneGeometry(span, ROAD_HALF * 2), roadMat);
+    const rx = new THREE.Mesh(new THREE.PlaneGeometry(span, ROAD_HALF * 2), roadMatX);
     rx.rotation.x = -Math.PI / 2; rx.position.set(0, 0.02, l); rx.receiveShadow = true; scene.add(rx);
-    const rz = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF * 2, span), roadMat);
-    rz.rotation.x = -Math.PI / 2; rz.position.set(l, 0.021, 0); rz.receiveShadow = true; scene.add(rz);
+    const north0 = BRIDGE.z1, north1 = span / 2, south0 = -span / 2, south1 = BRIDGE.z0;
+    for (const [z0, z1] of [[south0, south1], [north0, north1]]) {
+      const len = z1 - z0;
+      const m = texMat('asphalt', ROAD_HALF * 2 / 10, len / 10);
+      const rz = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF * 2, len), m);
+      rz.rotation.x = -Math.PI / 2; rz.position.set(l, 0.021, (z0 + z1) / 2); rz.receiveShadow = true; scene.add(rz);
+    }
+    buildBridge(scene, B, l);
     for (let p = -WORLD_HALF; p < WORLD_HALF; p += 8) {
       if (ROAD_LINES.some((q) => Math.abs(p + 2 - q) < ROAD_HALF + 6)) continue;
       B.box(4, 0.02, 0.4, 'dash', M.dash, { x: p + 2, y: 0.035, z: l });
+      if (p + 2 > BRIDGE.z0 - 2 && p + 2 < BRIDGE.z1 + 2) continue;
       B.box(0.4, 0.02, 4, 'dash', M.dash, { x: l, y: 0.036, z: p + 2 });
+    }
+  }
+  for (const l of ROAD_LINES) {
+    for (let i = 0; i < ROAD_LINES.length - 1; i++) {
+      const a = ROAD_LINES[i] + ROAD_HALF + 4.5, b = ROAD_LINES[i + 1] - ROAD_HALF - 4.5, mid = (a + b) / 2, len = b - a;
+      for (const sd of [1, -1]) {
+        B.box(len, 0.02, 0.25, 'edge', M.edge, { x: mid, y: 0.034, z: l + sd * (ROAD_HALF - 0.5) });
+        if (ROAD_LINES[i] !== -90) B.box(0.25, 0.02, len, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: mid });
+        else for (const [s0, s1] of [[a, BRIDGE.z0], [BRIDGE.z1, b]]) B.box(0.25, 0.02, s1 - s0, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: (s0 + s1) / 2 });
+      }
     }
   }
   for (const ix of ROAD_LINES) for (const iz of ROAD_LINES) {
@@ -315,6 +500,80 @@ export function buildWorld(scene) {
     }
   }
 
+  // Traffic lights: two poles per intersection, each with a signal for each direction.
+  // The six light materials are shared, so changing them switches every signal in town at once.
+  const sig = {
+    zR: mat('#5a1010'), zY: mat('#5a4a10'), zG: mat('#0f4a1a'),
+    xR: mat('#5a1010'), xY: mat('#5a4a10'), xG: mat('#0f4a1a'),
+  };
+  const sigM = (k) => () => sig[k];
+  for (const ix of ROAD_LINES) for (const iz of ROAD_LINES) {
+    for (const s of [1, -1]) {
+      const px = ix + s * (ROAD_HALF + 2.6), pz = iz + s * (ROAD_HALF + 2.6);
+      B.add(new THREE.CylinderGeometry(0.18, 0.22, 6.4, 8), 'pole', M.pole, { x: px, y: 3.2, z: pz });
+      // arm over the north-south road (x = ix) with a head facing traffic coming toward this corner
+      B.box(ROAD_HALF + 2.6 - 2.5, 0.2, 0.2, 'pole', M.pole, { x: px - s * (ROAD_HALF + 2.6 - 2.5) / 2, y: 6.2, z: pz });
+      const hx = ix + s * 2.5;
+      B.box(0.9, 2.4, 0.6, 'sigbox', () => mat('#222222'), { x: hx, y: 5.0, z: pz });
+      for (const [k, y] of [['zR', 5.75], ['zY', 5.0], ['zG', 4.25]]) B.add(new THREE.SphereGeometry(0.26, 10, 8), k, sigM(k), { x: hx, y, z: pz + s * 0.33 });
+      // arm over the east-west road (z = iz)
+      B.box(0.2, 0.2, ROAD_HALF + 2.6 - 2.5, 'pole', M.pole, { x: px, y: 6.2, z: pz - s * (ROAD_HALF + 2.6 - 2.5) / 2 });
+      const hz = iz + s * 2.5;
+      B.box(0.6, 2.4, 0.9, 'sigbox', () => mat('#222222'), { x: px, y: 5.0, z: hz });
+      for (const [k, y] of [['xR', 5.75], ['xY', 5.0], ['xG', 4.25]]) B.add(new THREE.SphereGeometry(0.26, 10, 8), k, sigM(k), { x: px + s * 0.33, y, z: hz });
+    }
+  }
+  const signals = {
+    set(t) {
+      const c = t % 20;
+      const zState = c < 8 ? 'G' : c < 10 ? 'Y' : 'R';
+      const xState = c < 10 ? 'R' : c < 18 ? 'G' : 'Y';
+      const on = { R: '#ff2a2a', Y: '#ffc400', G: '#2bff5a' }, off = { R: '#3a0c0c', Y: '#3a300c', G: '#0c3a14' };
+      for (const L of ['R', 'Y', 'G']) {
+        sig['z' + L].color.set(zState === L ? on[L] : off[L]); sig['z' + L].emissive.set(zState === L ? on[L] : '#000000');
+        sig['x' + L].color.set(xState === L ? on[L] : off[L]); sig['x' + L].emissive.set(xState === L ? on[L] : '#000000');
+      }
+      this.z = zState; this.x = xState;
+    },
+  };
+  signals.set(0);
+
+  // Cars parked along the curbs (baked into a few meshes; each one is a solid obstacle)
+  const PARK_KEYS = ['compact', 'pickup', 'muscle', 'compact', 'supercar'];
+  const PARK_COLORS = ['#e0533d', '#f5f5f5', '#222831', '#4fa3ff', '#ffb020', '#00c2c7', '#8d6e63', '#38c172', '#9e9e9e', '#c2185b'];
+  const nearDriveway = (x, z) => STATIONS.some((st) => Math.abs(x - st.pad.x) < 14 && Math.abs(z - (st.block[1] + 30)) < 8);
+  for (const l of ROAD_LINES) for (let i = 0; i < ROAD_LINES.length - 1; i++) {
+    for (let p = ROAD_LINES[i] + 16; p < ROAD_LINES[i + 1] - 16; p += 11) {
+      for (const sd of [1, -1]) {
+        for (const along of ['x', 'z']) {
+          if (rng() > 0.17) continue;
+          const off = l + sd * (ROAD_HALF - 1.5);
+          const x = along === 'x' ? p : off, z = along === 'x' ? off : p;
+          if (z > BRIDGE.z0 - 4 && z < BRIDGE.z1 + 4 && along === 'z') continue;
+          if (Math.abs(z - RIVER.z) < RIVER.bank + 4) continue;
+          if (nearDriveway(x, z) || Math.abs(x) > WORLD_HALF || Math.abs(z) > WORLD_HALF) continue;
+          const key = PARK_KEYS[Math.floor(rng() * PARK_KEYS.length)];
+          const car = buildCarMesh(key, PARK_COLORS[Math.floor(rng() * PARK_COLORS.length)], { builtin: true });
+          car.group.position.set(x, 0, z);
+          car.group.rotation.y = along === 'x' ? (sd > 0 ? -Math.PI / 2 : Math.PI / 2) : (sd > 0 ? Math.PI : 0);
+          B.bake(car.group);
+          const hw = 1.1, hl = 2.5;
+          colliders.push(along === 'x' ? { minX: x - hl, maxX: x + hl, minZ: z - hw, maxZ: z + hw } : { minX: x - hw, maxX: x + hw, minZ: z - hl, maxZ: z + hl });
+        }
+      }
+    }
+  }
+
+  // Billboards with math tips
+  for (const [bx, bz, ry, text] of [[-75, -78, 0, '7 × 8 = 56'], [105, -42, Math.PI, 'Balance both sides!'], [-150 - 14, 60, Math.PI / 2, 'Check: plug x back in'], [150 + 14, -20, -Math.PI / 2, 'Math Bank pays the most!']]) {
+    const g = new THREE.Group();
+    for (const ox of [-3, 3]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7, 0.4), mat('#5d5d5d')); leg.position.set(ox, 3.5, 0); g.add(leg); }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(10, 4.4, 0.4), mat('#ffffff')); board.position.y = 8.6; board.castShadow = true; g.add(board);
+    const face = signMesh(text, '#1d3557', '#ffd23f', 9.4); face.scale.y = 4 / (9.4 * 96 / 512); face.position.set(0, 8.6, 0.22); g.add(face);
+    const back = face.clone(); back.rotation.y = Math.PI; back.position.z = -0.22; g.add(back);
+    g.position.set(bx, 0, bz); g.rotation.y = ry; scene.add(g);
+  }
+
   const stationAt = (cx, cz) => STATIONS.find((s) => s.block[0] === cx && s.block[1] === cz);
   const addBox = (x, z, w, d) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
   const addTree = (x, z) => {
@@ -322,31 +581,101 @@ export function buildWorld(scene) {
     smalls.push({ x, z, r: 0.9, obj: t, down: 0 });
   };
   const inner = 30 - ROAD_HALF - SIDEWALK; // 20
-  const grassPlane = (cx, cz, color = '#76bf63') => {
-    const gm = new THREE.Mesh(new THREE.PlaneGeometry(inner * 2, inner * 2), mat(color));
+  const grassPlane = (cx, cz, color = '#ffffff') => {
+    const gm = new THREE.Mesh(new THREE.PlaneGeometry(inner * 2, inner * 2), texMat('grass', 5, 5, { color }));
     gm.rotation.x = -Math.PI / 2; gm.position.set(cx, 0.13, cz); gm.receiveShadow = true; scene.add(gm);
   };
 
   const beacons = [];
+  const SHOPS = ['PIZZA', 'BAKERY', 'TOYS', 'BOOKS', 'ICE CREAM', 'PET SHOP', 'CAFE', 'SHOES', 'TACOS', 'BIKES', 'MUSIC', 'CANDY'];
+  let shopI = 0;
+  const riverside = (cz) => cz === RIVER.z;
   for (const cx of BLOCK_CENTERS) for (const cz of BLOCK_CENTERS) {
-    // Sidewalk, curb, streetlights and hydrants for every block
-    B.box(inner * 2 + SIDEWALK * 2, 0.12, inner * 2 + SIDEWALK * 2, 'sidewalk', M.sidewalk, { x: cx, y: 0.06, z: cz });
-    B.box(inner * 2 + 0.4, 0.2, inner * 2 + 0.4, 'curb', M.curb, { x: cx, y: 0.02, z: cz });
-    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const px = cx + sx * (inner + 1.6), pz = cz + sz * (inner + 1.6);
+    // Sidewalks + curb (riverside blocks only get the sidewalks along the east-west roads)
+    if (!riverside(cz)) {
+      B.box(inner * 2 + SIDEWALK * 2, 0.12, inner * 2 + SIDEWALK * 2, 'sidewalk', M.sidewalk, { x: cx, y: 0.06, z: cz });
+      B.box(inner * 2 + 0.4, 0.2, inner * 2 + 0.4, 'curb', M.curb, { x: cx, y: 0.02, z: cz });
+    } else {
+      for (const sz of [1, -1]) B.box(inner * 2 + SIDEWALK * 2, 0.12, SIDEWALK + 0.4, 'sidewalk', M.sidewalk, { x: cx, y: 0.06, z: cz + sz * (inner + SIDEWALK / 2 - 0.2) });
+    }
+    // Streetlights along each side (the corners have traffic lights)
+    const isStation = STATIONS.some((st) => st.block[0] === cx && st.block[1] === cz);
+    for (const [sx, sz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      if (riverside(cz) && sx !== 0) continue;
+      if (isStation && sz === 1) continue; // keep driveways clear
+      const px = cx + sx * (inner + 1.6) + (sz ? 12 : 0), pz = cz + sz * (inner + 1.6) + (sx ? -12 : 0);
       B.add(new THREE.CylinderGeometry(0.16, 0.22, 7, 8), 'pole', M.pole, { x: px, y: 3.5, z: pz });
-      B.box(0.18, 0.18, 2.4, 'pole', M.pole, { x: px, y: 6.9, z: pz + sz * 1.1 });
-      B.box(0.7, 0.3, 0.9, 'lamp', M.lamp, { x: px, y: 6.7, z: pz + sz * 2.1 });
-      if (Math.abs(cx * 3 + cz * 7 + sx * 11 + sz * 5) % 3 === 0) {
-        B.add(new THREE.CylinderGeometry(0.28, 0.32, 0.9, 8), 'hydrant', M.hydrant, { x: px - sx * 2.4, y: 0.55, z: pz });
-        B.add(new THREE.SphereGeometry(0.3, 8, 6), 'hydrant', M.hydrant, { x: px - sx * 2.4, y: 1.0, z: pz });
-      }
+      B.box(sx ? 2.4 : 0.18, 0.18, sz ? 2.4 : 0.18, 'pole', M.pole, { x: px + sx * 1.1, y: 6.9, z: pz + sz * 1.1 });
+      B.box(sx ? 0.9 : 0.7, 0.3, sz ? 0.7 : 0.9, 'lamp', M.lamp, { x: px + sx * 2.1, y: 6.7, z: pz + sz * 2.1 });
+    }
+    // Hydrants, trash cans
+    if (!isStation && Math.abs(cx * 3 + cz * 7) % 3 === 0) {
+      B.add(new THREE.CylinderGeometry(0.28, 0.32, 0.9, 8), 'hydrant', M.hydrant, { x: cx - 12, y: 0.55, z: cz + inner + 1.4 });
+      B.add(new THREE.SphereGeometry(0.3, 8, 6), 'hydrant', M.hydrant, { x: cx - 12, y: 1.0, z: cz + inner + 1.4 });
+    }
+    for (const sz of [1, -1]) {
+      if (isStation && sz === 1) continue;
+      B.add(new THREE.CylinderGeometry(0.4, 0.35, 1.0, 10), 'bin', M.bin, { x: cx + 14, y: 0.62, z: cz + sz * (inner + 1.3) });
+    }
+    if (!riverside(cz) && !isStation && Math.abs(cx * 7 + cz * 3) % 4 === 0) {
+      // bus stop shelter facing the road on the north side
+      const bx = cx - 6, bz = cz + inner + 1.7;
+      B.box(4, 2.4, 0.1, 'glassP', M.glassP, { x: bx, y: 1.4, z: bz - 0.9 });
+      for (const ox of [-2, 2]) B.box(0.1, 2.4, 1.8, 'glassP', M.glassP, { x: bx + ox, y: 1.4, z: bz });
+      for (const [ox, oz] of [[-2, -0.9], [2, -0.9], [-2, 0.9], [2, 0.9]]) B.box(0.12, 2.6, 0.12, 'pole', M.pole, { x: bx + ox, y: 1.4, z: bz + oz });
+      B.box(4.4, 0.15, 2.2, 'blueM', M.blueM, { x: bx, y: 2.75, z: bz });
+      B.box(3, 0.12, 0.6, 'bench', M.bench, { x: bx, y: 0.7, z: bz - 0.5 });
+      B.box(0.6, 0.6, 0.06, 'blueM', M.blueM, { x: bx + 2.6, y: 2.4, z: bz + 0.9 });
+      B.add(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), 'pole', M.pole, { x: bx + 2.6, y: 1.2, z: bz + 0.9 });
     }
 
+    if (riverside(cz)) {
+      // Grass strips on both banks, trees, benches, a dock with boats
+      for (const sz of [1, -1]) {
+        const gz = cz + sz * (RIVER.bank + (inner - RIVER.bank) / 2);
+        const gm = new THREE.Mesh(new THREE.PlaneGeometry(inner * 2 + SIDEWALK * 2, inner - RIVER.bank), texMat('grass', 5, 1));
+        gm.rotation.x = -Math.PI / 2; gm.position.set(cx, 0.1, gz); gm.receiveShadow = true; scene.add(gm);
+        for (let i = 0; i < 3; i++) addTree(cx - 15 + i * 15 + (rng() - 0.5) * 4, gz + (rng() - 0.5) * 3);
+        B.box(2.6, 0.15, 0.8, 'bench', M.bench, { x: cx + 7, y: 0.65, z: gz - sz * 1.5 });
+        B.box(2.6, 0.6, 0.12, 'bench', M.bench, { x: cx + 7, y: 1.0, z: gz - sz * 1.1 });
+      }
+      if (cx === 0 || cx === -120) {
+        const dz = cz + RIVER.bank - 1;
+        B.box(4, 0.25, 9, 'wood', M.wood, { x: cx - 8, y: RIVER.water + 0.55, z: dz - 3.5 });
+        for (const [ox, oz] of [[-1.8, 0], [1.8, 0], [-1.8, -7], [1.8, -7]]) B.box(0.3, 2.6, 0.3, 'wood', M.wood, { x: cx - 8 + ox, y: RIVER.water - 0.4, z: dz + oz });
+        boats.push(makeBoat(scene, cx - 2, cz + 2, cx === 0 ? '#e53935' : '#1e88e5'));
+      }
+      if (cx === 60) boats.push(makeBoat(scene, cx + 6, cz - 3, '#fdd835'));
+      continue;
+    }
+    if (has(DIRT, cx, cz)) {
+      // Hill-climb lot: a real hill with bumps, built from the same height function the cars use
+      const hg = new THREE.PlaneGeometry(inner * 2, inner * 2, 40, 40);
+      hg.rotateX(-Math.PI / 2);
+      const hp = hg.attributes.position;
+      for (let i = 0; i < hp.count; i++) hp.setY(i, hillAt(hp.getX(i) + cx, hp.getZ(i) + cz) + 0.12);
+      hg.computeVertexNormals();
+      const hill = new THREE.Mesh(hg, texMat('dirt', 5, 5));
+      hill.position.set(cx, 0, cz); hill.receiveShadow = true; hill.castShadow = true; scene.add(hill);
+      for (let i = 0; i < 10; i++) {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7 + rng() * 0.7, 0), mat('#8d8d8d', { flatShading: true }));
+        const x = cx - 16 + rng() * 32, z = cz - 16 + rng() * 32;
+        if (Math.hypot(x - cx, z - cz) < 6) continue;
+        rock.position.set(x, hillAt(x, z) + 0.4, z); rock.castShadow = true; scene.add(rock);
+        smalls.push({ x, z, r: 1.0, obj: rock, down: 0, rock: true, baseY: hillAt(x, z) + 0.4 });
+      }
+      // flag on the summit
+      B.add(new THREE.CylinderGeometry(0.08, 0.08, 5, 6), 'metal', M.metal, { x: cx, y: hillAt(cx, cz) + 2.5, z: cz });
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), mat('#ff7a1a', { side: THREE.DoubleSide }));
+      flag.position.set(cx + 1, hillAt(cx, cz) + 4.4, cz); scene.add(flag);
+      const sign = labelSprite('⛰️ Hill Climb', '#fff3e0', '#5d4037', 0.8);
+      sign.position.set(cx, 14, cz); scene.add(sign);
+      continue;
+    }
     const st = stationAt(cx, cz);
     if (st) {
-      grassPlane(cx, cz, st.type === 'home' ? '#82c96d' : '#76bf63');
-      const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 26), mat('#8a8f98'));
+      grassPlane(cx, cz, st.type === 'home' ? '#f4fff0' : '#ffffff');
+      const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 26), texMat('lot', 2, 3));
       lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.14, cz + 17); lot.receiveShadow = true; scene.add(lot);
       const ring = new THREE.Mesh(new THREE.RingGeometry(st.pad.r - 0.8, st.pad.r, 40), mat(st.color, { side: THREE.DoubleSide }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(st.pad.x, 0.17, st.pad.z); scene.add(ring);
@@ -365,7 +694,7 @@ export function buildWorld(scene) {
     }
 
     if (has(PARKS, cx, cz)) {
-      grassPlane(cx, cz, '#6fbf5e');
+      grassPlane(cx, cz, '#eaffea');
       B.box(3, 0.04, inner * 2, 'path', M.path, { x: cx, y: 0.15, z: cz });
       B.box(inner * 2, 0.04, 3, 'path', M.path, { x: cx, y: 0.151, z: cz });
       B.add(new THREE.CylinderGeometry(4.2, 4.5, 0.9, 20), 'stone', M.stone, { x: cx, y: 0.45, z: cz });
@@ -383,7 +712,24 @@ export function buildWorld(scene) {
       }
       const fl = ['#ff6b8b', '#ffd23f', '#b388ff', '#ff8a3d', '#ffffff'];
       const beds = [[-12, -12], [12, -12], [-12, 12], [12, 12]];
+      const play = cx === -120;
+      if (play) {
+        // playground: slide, swings and a sandbox where the NE flower bed would be
+        const px = cx + 12, pz = cz - 12;
+        B.box(7, 0.1, 7, 'sand', M.sand, { x: px, y: 0.16, z: pz });
+        B.box(2, 0.2, 2, 'red', M.red, { x: px - 1.5, y: 2.2, z: pz - 1.5 });
+        for (const [ox, oz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) B.box(0.15, 2.2, 0.15, 'metal', M.metal, { x: px - 1.5 + ox, y: 1.1, z: pz - 1.5 + oz });
+        B.box(1.2, 0.12, 4, 'yellowM', M.yellowM, { x: px - 1.5, y: 1.15, z: pz + 1.8, rx: -0.55 });
+        for (let r = 0; r < 4; r++) B.box(1, 0.08, 0.08, 'metal', M.metal, { x: px - 1.5, y: 0.5 + r * 0.5, z: pz - 2.5 });
+        for (const ox of [1.4, 3.4]) {
+          B.box(0.12, 2.8, 0.12, 'blueM', M.blueM, { x: px + ox, y: 1.4, z: pz - 2.6 });
+          B.box(0.12, 2.8, 0.12, 'blueM', M.blueM, { x: px + ox, y: 1.4, z: pz + 0.6 });
+        }
+        B.box(0.15, 0.15, 3.4, 'blueM', M.blueM, { x: px + 2.4, y: 2.8, z: pz - 1 });
+        for (const oz of [-1.8, -0.2]) { B.box(0.7, 0.08, 0.4, 'red', M.red, { x: px + 2.4, y: 0.7, z: pz + oz }); B.box(0.03, 2, 0.03, 'metal', M.metal, { x: px + 2.4, y: 1.8, z: pz + oz }); }
+      }
       for (const [fx, fz] of beds) {
+        if (play && fx === 12 && fz === -12) continue;
         B.add(new THREE.CylinderGeometry(3, 3, 0.4, 14), 'dirt', M.dirt, { x: cx + fx, y: 0.3, z: cz + fz });
         for (let i = 0; i < 14; i++) {
           const a = rng() * Math.PI * 2, r = rng() * 2.6, c = fl[Math.floor(rng() * fl.length)];
@@ -398,27 +744,8 @@ export function buildWorld(scene) {
       }
       continue;
     }
-    if (has(DIRT, cx, cz)) {
-      const dirt = new THREE.Mesh(new THREE.PlaneGeometry(inner * 2, inner * 2), M.dirt());
-      dirt.rotation.x = -Math.PI / 2; dirt.position.set(cx, 0.13, cz); scene.add(dirt);
-      for (let i = 0; i < 12; i++) {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8 + rng() * 0.8, 0), mat('#8d8d8d', { flatShading: true }));
-        const x = cx - 15 + rng() * 30, z = cz - 15 + rng() * 30;
-        rock.position.set(x, 0.5, z); rock.castShadow = true; scene.add(rock);
-        smalls.push({ x, z, r: 1.1, obj: rock, down: 0, rock: true });
-      }
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + 0.4;
-        const x = cx + Math.cos(a) * 18, z = cz + Math.sin(a) * 18;
-        for (let k = 0; k < 3; k++) B.add(new THREE.TorusGeometry(0.6, 0.28, 6, 10), 'tire', M.tire, { x, y: 0.3 + k * 0.5, z, rx: Math.PI / 2 });
-        smalls.push({ x, z, r: 0.9, obj: new THREE.Object3D(), down: 0, rock: true });
-      }
-      const sign = labelSprite('⛰️ Off-road Lot', '#fff3e0', '#5d4037', 0.8);
-      sign.position.set(cx, 8, cz); scene.add(sign);
-      continue;
-    }
     if (has(RESIDENTIAL, cx, cz)) {
-      grassPlane(cx, cz, '#82c96d');
+      grassPlane(cx, cz, '#f4fff0');
       for (const [ox, oz] of [[-10, -9], [10, -9], [-10, 9], [10, 9]]) {
         const f = faceFor(oz);
         const hz = cz + oz - f * 3;
@@ -434,7 +761,8 @@ export function buildWorld(scene) {
       if (rng() < 0.12) { addTree(cx + ox, cz + oz); continue; }
       const w = 10 + Math.floor(rng() * 6), d = 10 + Math.floor(rng() * 6);
       const h = 6 + Math.floor(rng() * 4) * 3.2 + (Math.abs(cx) + Math.abs(cz) <= 120 ? 6.4 : 0);
-      makeBuilding(scene, B, rng, cx + ox, cz + oz, w, d, h, faceFor(oz));
+      const isShop = rng() < 0.55;
+      makeBuilding(scene, B, rng, cx + ox, cz + oz, w, d, h, faceFor(oz), isShop ? SHOPS[shopI++ % SHOPS.length] : null);
       addBox(cx + ox, cz + oz, w, d);
     }
   }
@@ -466,7 +794,7 @@ export function buildWorld(scene) {
   colliders.push({ minX: -E - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
   colliders.push({ minX: -E - 5, maxX: E + 5, minZ: E, maxZ: E + 5 });
 
-  return { colliders, smalls, beacons, clouds };
+  return { colliders, smalls, beacons, clouds, boats, water, signals };
 }
 
 // ---------- Coin pickups ----------
@@ -488,7 +816,7 @@ export function buildPickups(scene, count = 30) {
     const m = new THREE.Mesh(coinGeo, coinMat);
     m.rotation.x = Math.PI / 2;
     const [x, z] = spot();
-    m.position.set(x, 1.4, z);
+    m.position.set(x, 1.4 + heightAt(x, z), z);
     m.castShadow = true;
     scene.add(m);
     pickups.push({ mesh: m, x, z, respawnAt: 0, spot });
