@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND } from './world.js';
+import { rampAt } from './terrain.js';
 import { inLake } from './terrain.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -310,45 +311,54 @@ export class Car {
     let maxF = T.maxSpeed * terrain * perf;
     let accel = T.accel * (onRoad ? 1 : 0.6 + T.offroad * 0.04) * Math.max(0.35, perf);
 
-    // Nitro
-    this.boosting = false;
-    if (input.boost && T.nitro > 0 && this.nitroFuel > 0.02 && input.up) {
-      this.boosting = true;
-      maxF *= 1.2 + 0.1 * T.nitro;
-      accel *= 1.8;
-      this.nitroFuel = Math.max(0, this.nitroFuel - dt / (2 + T.nitro));
+    if (this.air) {
+      // in the air: no grip and no engine, you keep flying the way you launched.
+      // Steering still turns the car a little, so you can line up the landing.
+      const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      this.steer = steer; this.boosting = false; this.braking = false;
+      this.heading += steer * 0.9 * dt;
+      this.vx *= 1 - 0.05 * dt; this.vz *= 1 - 0.05 * dt;
     } else {
-      this.nitroFuel = Math.min(1, this.nitroFuel + dt * 0.12);
+      // Nitro
+      this.boosting = false;
+      if (input.boost && T.nitro > 0 && this.nitroFuel > 0.02 && input.up) {
+        this.boosting = true;
+        maxF *= 1.2 + 0.1 * T.nitro;
+        accel *= 1.8;
+        this.nitroFuel = Math.max(0, this.nitroFuel - dt / (2 + T.nitro));
+      } else {
+        this.nitroFuel = Math.min(1, this.nitroFuel + dt * 0.12);
+      }
+
+      if (input.up) vF += accel * dt;
+      if (input.down) vF -= (vF > 0.5 ? accel * 2.2 : accel * 0.7) * dt;
+      if (!input.up && !input.down) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 5 * dt);
+      vF = Math.max(-10, Math.min(maxF, vF));
+      if (vF > maxF) vF -= (vF - maxF) * 3 * dt;
+      // Off-road drag pulls fast cars down to the terrain limit
+      if (vF > maxF) vF = maxF + (vF - maxF) * Math.exp(-3 * dt);
+
+      // Steering scales with speed so you can't spin in place
+      const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      this.steer = steer;
+      this.braking = input.brake || (input.down && vF > 0.5);
+      const speedFactor = Math.max(-1, Math.min(1, vF / 6));
+      const sharp = 1 - Math.min(0.45, Math.abs(vF) / (T.maxSpeed * 2.2));
+      this.heading += steer * T.turn * sharp * speedFactor * dt * (input.brake ? 1.35 : 1);
+
+      // Lateral grip: low grip = drift
+      const grip = input.brake ? T.grip * 0.25 : T.grip * (onRoad ? 1 : 0.8);
+      vL *= Math.exp(-grip * dt);
+      if (input.brake) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 6 * dt);
+
+      // Hills and bridges: gravity slows you going up and speeds you going down
+      if (this.pitch) vF -= Math.sin(this.pitch) * 9 * dt;
+
+      const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
+      const nrx = nfz, nrz = -nfx;
+      this.vx = nfx * vF + nrx * vL;
+      this.vz = nfz * vF + nrz * vL;
     }
-
-    if (input.up) vF += accel * dt;
-    if (input.down) vF -= (vF > 0.5 ? accel * 2.2 : accel * 0.7) * dt;
-    if (!input.up && !input.down) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 5 * dt);
-    vF = Math.max(-10, Math.min(maxF, vF));
-    if (vF > maxF) vF -= (vF - maxF) * 3 * dt;
-    // Off-road drag pulls fast cars down to the terrain limit
-    if (vF > maxF) vF = maxF + (vF - maxF) * Math.exp(-3 * dt);
-
-    // Steering scales with speed so you can't spin in place
-    const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-    this.steer = steer;
-    this.braking = input.brake || (input.down && vF > 0.5);
-    const speedFactor = Math.max(-1, Math.min(1, vF / 6));
-    const sharp = 1 - Math.min(0.45, Math.abs(vF) / (T.maxSpeed * 2.2));
-    this.heading += steer * T.turn * sharp * speedFactor * dt * (input.brake ? 1.35 : 1);
-
-    // Lateral grip: low grip = drift
-    const grip = input.brake ? T.grip * 0.25 : T.grip * (onRoad ? 1 : 0.8);
-    vL *= Math.exp(-grip * dt);
-    if (input.brake) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 6 * dt);
-
-    // Hills and bridges: gravity slows you going up and speeds you going down
-    if (this.pitch) vF -= Math.sin(this.pitch) * 9 * dt;
-
-    const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
-    const nrx = nfz, nrz = -nfx;
-    this.vx = nfx * vF + nrx * vL;
-    this.vz = nfz * vF + nrz * vL;
 
     const ox = this.x, oz = this.z;
     this.x += this.vx * dt;
@@ -357,6 +367,8 @@ export class Car {
     if (Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0) {
       this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3;
     }
+    // the side of a jump ramp is a wall when you're on the ground
+    if (!this.air && rampAt(this.x, this.z) && heightAt(this.x, this.z) - this.y > 0.9) { this.x = ox; this.z = oz; this.impact(this.speed, 0.4); this.vx *= -0.3; this.vz *= -0.3; }
     if (inLake(this.x, this.z)) { this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3; } // the forest lake
 
     this.collide(colliders, smalls, now, movers);
@@ -420,13 +432,37 @@ export class Car {
     if (!this.mesh) return;
     const g = this.mesh.group;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-    const y = heightAt(this.x, this.z);
-    const hf = heightAt(this.x + fx * 1.7, this.z + fz * 1.7), hb = heightAt(this.x - fx * 1.7, this.z - fz * 1.7);
-    const hr = heightAt(this.x + fz * 0.9, this.z - fx * 0.9), hl = heightAt(this.x - fz * 0.9, this.z + fx * 0.9);
-    this.pitch = Math.atan2(hf - hb, 3.4);
-    const roll = Math.atan2(hr - hl, 1.8);
+    const ground = heightAt(this.x, this.z);
+    const G = 18; // a bit stronger than real gravity: snappy, cartoon jumps
+    let y = ground;
+    if (!dt || this.y === undefined) { this.air = false; this.vy = 0; this.rampVy = 0; }
+    else if (this.air) {
+      this.vy -= G * dt; y = this.y + this.vy * dt; this.airTime += dt;
+      if (y <= ground) {
+        const hitV = -this.vy; y = ground;
+        if (hitV > 9 && !this.bounced) { this.vy = hitV * 0.2; this.bounced = true; y = ground + 0.01; }
+        else { this.air = false; this.vy = 0; this.landed = { t: this.airTime, v: hitV }; this.squash = Math.min(0.3, hitV * 0.025); }
+      }
+    } else if (this.rampVy > 2.5 && ground < this.y + this.rampVy * dt * 0.5) {
+      // off the lip of a ramp: launch!
+      this.air = true; this.vy = this.rampVy; this.airTime = 0; this.bounced = false;
+      y = this.y + this.vy * dt; this.airPitch = this.pitch;
+    }
+    if (!this.air) { const rp = rampAt(this.x, this.z); this.rampVy = rp ? rp.gx * this.vx + rp.gz * this.vz : 0; }
+    let roll = 0;
+    if (this.air) {
+      const hs = Math.hypot(this.vx, this.vz) || 1;
+      this.airPitch += (Math.atan2(this.vy, hs) * 0.8 - this.airPitch) * Math.min(1, dt * 2.5);
+      this.pitch = this.airPitch;
+    } else {
+      const hf = heightAt(this.x + fx * 1.7, this.z + fz * 1.7), hb = heightAt(this.x - fx * 1.7, this.z - fz * 1.7);
+      const hr = heightAt(this.x + fz * 0.9, this.z - fx * 0.9), hl = heightAt(this.x - fz * 0.9, this.z + fx * 0.9);
+      this.pitch = Math.atan2(hf - hb, 3.4);
+      roll = Math.atan2(hr - hl, 1.8);
+    }
     this.y = y;
-    g.position.set(this.x, y, this.z);
+    this.squash = Math.max(0, (this.squash || 0) - dt * 1.2);
+    g.position.set(this.x, y - this.squash * Math.sin(Math.min(1, this.squash * 8) * Math.PI) * 0.6, this.z);
     g.rotation.order = 'YXZ';
     g.rotation.set(-this.pitch, this.heading, roll);
     for (const w of this.mesh.wheels) w.children[0].rotation.x += vF * dt * 1.6;

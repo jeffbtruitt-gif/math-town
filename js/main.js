@@ -24,7 +24,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 21'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 22'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -257,10 +257,10 @@ function sfx(name) {
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (name === 'splash') return splash();
-    const notes = { coin: [988, 1319], win: [523, 659, 784], lose: [330, 262], buy: [659, 784, 988, 1319], crash: [110, 80] }[name] || [440];
+    const notes = { coin: [988, 1319], win: [523, 659, 784], lose: [330, 262], buy: [659, 784, 988, 1319], crash: [110, 80], land: [150, 95] }[name] || [440];
     notes.forEach((f, i) => {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.type = name === 'lose' ? 'triangle' : name === 'crash' ? 'sawtooth' : 'square';
+      o.type = name === 'lose' ? 'triangle' : name === 'crash' || name === 'land' ? 'sawtooth' : 'square';
       o.frequency.value = f;
       const t = audio.currentTime + i * 0.08;
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
@@ -510,6 +510,11 @@ function frame(now) {
     traffic.update(dt, car);
     const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
     if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
+    if (car.landed) { // a jump just ended
+      const t = car.landed.t; car.landed = null;
+      sfx('land');
+      if (t > 0.7) UI.toast(t > 1.3 ? `🚀 HUGE air! ${t.toFixed(1)} seconds!` : `🛫 Big air! ${t.toFixed(1)} s`);
+    }
     updateSmoke(dt, now);
     updateHomeDoor(dt);
     engineSound.update(car.forwardSpeed / car.tune.maxSpeed, input.up, car.tune, !UI.modalOpen());

@@ -201,7 +201,36 @@ export function terrainY(x, z) {
 }
 
 // Ground height where cars drive.
+// ---------- Jumps: wooden kicker ramps at the dead ends and on the grass strips ----------
+// x0,z0 = where the ramp starts, a = the heading you drive up it (0 = +z), L = run up to the lip,
+// H = lip height, back = the short slope down behind it, w = width.
+const kick = (x0, z0, a, o = {}) => ({ x0, z0, a, L: 10, H: 2.4, back: 2.6, w: 6.5, ...o });
+export const RAMPS = [
+  kick(-30, -169, Math.PI), kick(30, -169, Math.PI, { H: 2.8, L: 11 }), kick(90, -169, Math.PI),
+  kick(169, -30, Math.PI / 2), kick(169, 30, Math.PI / 2, { H: 2.8, L: 11 }), kick(169, 90, Math.PI / 2),
+  kick(168, -136, 0, { w: 7 }), kick(168, 136, Math.PI, { w: 7 }), // along the east strip
+  kick(-20, -168, Math.PI / 2, { w: 7 }), kick(80, -168, -Math.PI / 2, { w: 7 }), // along the south strip
+];
+for (const r of RAMPS) { r.s = Math.sin(r.a); r.c = Math.cos(r.a); r.len = r.L + r.back; r.cx = r.x0 + r.s * r.len / 2; r.cz = r.z0 + r.c * r.len / 2; r.rad = Math.hypot(r.len / 2, r.w / 2) + 0.5; }
+const RAMP_P = 1.45; // a curved kicker: steeper at the lip, so it throws you upward
+// Height of the ramp surface above the ground, plus its slope along x and z (0 when off every ramp).
+export function rampAt(x, z) {
+  for (const r of RAMPS) {
+    const dx = x - r.cx, dz = z - r.cz; if (dx * dx + dz * dz > r.rad * r.rad) continue;
+    const u = (x - r.x0) * r.s + (z - r.z0) * r.c, v = (x - r.x0) * r.c - (z - r.z0) * r.s;
+    if (u <= 0 || u >= r.len || Math.abs(v) > r.w / 2) continue;
+    let h, dh;
+    if (u < r.L) { const t = u / r.L; h = r.H * Math.pow(t, RAMP_P); dh = r.H * RAMP_P * Math.pow(t, RAMP_P - 1) / r.L; }
+    else { h = r.H * (1 - (u - r.L) / r.back); dh = -r.H / r.back; }
+    return { h, gx: dh * r.s, gz: dh * r.c, ramp: r };
+  }
+  return null;
+}
 export function heightAt(x, z) {
+  const r = rampAt(x, z);
+  return groundAt(x, z) + (r ? r.h : 0);
+}
+export function groundAt(x, z) {
   if (z > BRIDGE.z0 && z < BRIDGE.z1) for (const l of GX) if (Math.abs(x - l) <= BRIDGE.half + 1) return hump(z);
   if (x < GRID_WEST) return Math.max(0, terrainY(x, z));
   if (islandD(x, z) > ISLAND.town - 2 && Math.abs(z - RIVER.z) > RIVER.bank) return Math.max(0, terrainY(x, z));

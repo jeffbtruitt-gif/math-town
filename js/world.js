@@ -13,7 +13,7 @@ import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt } from './terrain.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -47,6 +47,7 @@ function sandAt(x, z, y) {
 }
 
 export function isRoad(x, z) {
+  if (rampAt(x, z)) return true; // full grip and speed on the jumps
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
   const edge = ROAD_HALF + SIDEWALK;
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
@@ -628,6 +629,277 @@ function placeHouse(scene, B, rng, x, y, z, ry, colliders) {
   return hs;
 }
 
+// Merge every mesh in a group into one mesh per material (a building of 400 pieces draws in ~20 calls).
+function mergeByMaterial(g) {
+  g.updateMatrixWorld(true);
+  const by = new Map();
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    geo.applyMatrix4(o.matrixWorld);
+    for (const n of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(n)) geo.deleteAttribute(n);
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    if (!by.has(o.material)) by.set(o.material, { geos: [], shadow: o.castShadow });
+    by.get(o.material).geos.push(geo);
+  });
+  const out = new THREE.Group();
+  for (const [m, { geos, shadow }] of by) {
+    const merged = mergeGeometries(geos, false); if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, m); mesh.castShadow = shadow; mesh.receiveShadow = true; out.add(mesh);
+  }
+  return out;
+}
+function bandTex(text, bg, fg, W, H, { font = 'bold', border = null } = {}) {
+  const cw = 1024, ch = Math.max(32, Math.round(1024 * H / W)), c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, cw, ch);
+  if (border) { x.strokeStyle = border; x.lineWidth = ch * 0.08; x.strokeRect(ch * 0.06, ch * 0.06, cw - ch * 0.12, ch - ch * 0.12); }
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  let size = ch * 0.72; x.font = `${font} ${size}px Georgia, 'Times New Roman', serif`;
+  while (x.measureText(text).width > cw * 0.9 && size > 8) { size -= 2; x.font = `${font} ${size}px Georgia, 'Times New Roman', serif`; }
+  if (fg === '#ffd54f' || fg === '#f6c445') { x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = 4; x.shadowOffsetY = 2; }
+  x.fillText(text, cw / 2, ch * 0.54);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function plaque(text, bg, fg, W, H, opts) {
+  return new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map: bandTex(text, bg, fg, W, H, opts), roughness: 0.5 }));
+}
+function flutedColumn(r, h, flutes = 16) {
+  const geo = new THREE.CylinderGeometry(r, r * 1.06, h, flutes * 4, 1, true);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 - 0.07 * Math.pow(Math.max(0, Math.cos(a * flutes)), 2);
+    p.setX(i, x * k); p.setZ(i, z * k);
+  }
+  geo.computeVertexNormals(); return geo;
+}
+
+// ---------- The Math Bank: a classical bank with a portico, a pediment, a copper dome and a gold coin ----------
+function buildBank(g, w, d, h) {
+  const add = (geo, m, x, y, z, ry = 0, rx = 0, rz = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
+  const box = (bw, bh, bd, m, x, y, z, ry = 0) => add(new THREE.BoxGeometry(bw, bh, bd), m, x, y, z, ry);
+  const stone = pbrMat('white_stucco_02', 3, 2, { color: '#f3ead6', normalScale: 0.5 });
+  const lime = mat('#efe6d3', { roughness: 0.7 }), lime2 = mat('#e2d6bf', { roughness: 0.8 }), marble = mat('#f8f5ee', { roughness: 0.45 });
+  const granite = pbrMat('brushed_concrete', 4, 1, { color: '#a49d90' });
+  const groove = mat('#bfb39b'), glass = new THREE.MeshStandardMaterial({ color: '#2e4a5e', roughness: 0.08, metalness: 0.6 });
+  const bronze = mat('#6b4a2b', { roughness: 0.35, metalness: 0.6 }), gold = mat('#d8a92a', { roughness: 0.28, metalness: 0.85 });
+  const copper = mat('#5fae92', { roughness: 0.55, metalness: 0.25 }), lead = mat('#7d8a90', { roughness: 0.6 }), black = mat('#22262b', { roughness: 0.5 });
+  const lampM = new THREE.MeshStandardMaterial({ color: '#fff4cf', emissive: '#ffcf6b', emissiveIntensity: 1.3 });
+  const P = 1.2, front = d / 2;
+  // podium, porch and steps
+  box(w + 2, P, d + 2, granite, 0, P / 2, 0);
+  box(w - 1, P, 4.6, granite, 0, P / 2, front + 2.2);
+  box(w + 2.3, 0.18, d + 2.3, lime2, 0, P - 0.05, 0);
+  box(w - 0.4, 0.8, 1.1, lime2, 0, 0.4, front + 5.0);
+  box(w + 0.4, 0.4, 2.2, lime2, 0, 0.2, front + 5.5);
+  // the hall: limestone with rusticated lower courses, a belt course and corner pilasters
+  box(w, h - P, d, stone, 0, P + (h - P) / 2, 0);
+  for (let y = P + 0.7; y < 4.6; y += 0.7) box(w + 0.05, 0.07, d + 0.05, groove, 0, y, 0);
+  box(w + 0.4, 0.4, d + 0.4, lime, 0, 4.8, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(1.2, h - P, 1.2, lime, sx * (w / 2 - 0.4), P + (h - P) / 2, sz * (d / 2 - 0.4));
+  // tall arched windows with stone surrounds, keystones and sills
+  const archWin = (x, z, ry, y0 = 5.6, ww = 1.7, wh = 3.0) => {
+    const wg = new THREE.Group(); wg.position.set(x, 0, z); wg.rotation.y = ry; g.add(wg);
+    const m = (geo, mm, px, py, pz, rz = 0) => { const me = new THREE.Mesh(geo, mm); me.position.set(px, py, pz); me.rotation.z = rz; me.castShadow = true; wg.add(me); };
+    m(new THREE.BoxGeometry(ww, wh, 0.1), glass, 0, y0 + wh / 2, 0.02);
+    m(new THREE.CylinderGeometry(ww / 2, ww / 2, 0.1, 18, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), glass, 0, y0 + wh, 0.02);
+    for (const sx of [-1, 1]) m(new THREE.BoxGeometry(0.22, wh, 0.22), lime, sx * (ww / 2 + 0.11), y0 + wh / 2, 0.08);
+    m(new THREE.TorusGeometry(ww / 2 + 0.11, 0.11, 6, 18, Math.PI), lime, 0, y0 + wh, 0.08);
+    m(new THREE.BoxGeometry(0.4, 0.5, 0.3), lime2, 0, y0 + wh + ww / 2 + 0.1, 0.1);
+    m(new THREE.BoxGeometry(ww + 0.7, 0.16, 0.4), lime, 0, y0 - 0.08, 0.15);
+    m(new THREE.BoxGeometry(0.06, wh, 0.12), bronze, 0, y0 + wh / 2, 0.08);
+    for (let k = 1; k < 3; k++) m(new THREE.BoxGeometry(ww, 0.06, 0.12), bronze, 0, y0 + k * wh / 3, 0.08);
+  };
+  for (const sx of [-1, 1]) for (const z of [-4, 0, 4]) archWin(sx * (w / 2 + 0.02), z, sx * Math.PI / 2);
+  for (const x of [-7.5, -2.5, 2.5, 7.5]) archWin(x, -d / 2 - 0.02, Math.PI);
+  for (const x of [-6.8, 6.8]) archWin(x, front + 0.02, 0);
+  // lower windows (small and square) on the rusticated part
+  for (const sx of [-1, 1]) for (const z of [-4, 0, 4]) { const wg = box(0.1, 1.3, 1.3, glass, sx * (w / 2 + 0.03), 2.9, z); box(0.16, 0.12, 1.6, lime, sx * (w / 2 + 0.06), 2.2, z); }
+  // the grand entrance: bronze doors, a glass transom and a little pediment
+  box(4.2, 6.1, 0.3, lime, 0, P + 3.05, front + 0.1);
+  box(3.2, 4.1, 0.2, bronze, 0, P + 2.05, front + 0.2);
+  box(0.06, 4.1, 0.24, black, 0, P + 2.05, front + 0.22);
+  for (const sx of [-1, 1]) { for (let r = 0; r < 3; r++) box(1.2, 1.0, 0.04, mat('#5a3d22', { roughness: 0.4, metalness: 0.6 }), sx * 0.8, P + 0.8 + r * 1.25, front + 0.31); box(0.1, 0.8, 0.12, gold, sx * 0.2, P + 2.1, front + 0.36); }
+  box(3.2, 1.3, 0.12, glass, 0, P + 4.85, front + 0.22);
+  add(gableRoofGeo(4.0, 0.6, 0.9), lime, 0, P + 6.1, front + 0.3);
+  // portico: six fluted marble columns with bases and capitals
+  const colH = h - P - 0.9, cz = front + 2.9;
+  const shaft = flutedColumn(0.5, colH - 0.9);
+  for (let i = 0; i < 6; i++) {
+    const x = -8.75 + i * 3.5;
+    box(1.4, 0.3, 1.4, lime2, x, P + 0.15, cz);
+    add(new THREE.TorusGeometry(0.58, 0.14, 8, 20).rotateX(Math.PI / 2), marble, x, P + 0.42, cz);
+    add(shaft, marble, x, P + 0.45 + (colH - 0.9) / 2, cz);
+    const top = P + 0.45 + colH - 0.9;
+    add(new THREE.CylinderGeometry(0.75, 0.55, 0.3, 20), marble, x, top + 0.15, cz);
+    for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.2, 0.2, 1.1, 12).rotateX(Math.PI / 2), marble, x + sx * 0.62, top + 0.18, cz);
+    box(1.6, 0.22, 1.5, marble, x, top + 0.41, cz);
+  }
+  // entablature: architrave, a frieze with the name, dentils and a cornice
+  const ez = (-d / 2 - 0.6 + cz + 1.1) / 2, ed = cz + 1.1 + d / 2 + 0.6;
+  box(w + 1.2, 0.75, ed, lime, 0, h + 0.375, ez);
+  box(w + 0.8, 1.0, ed - 0.3, stone, 0, h + 1.25, ez);
+  box(w + 2.0, 0.36, ed + 1.0, lime, 0, h + 1.93, ez);
+  const fz = ez + ed / 2;
+  for (let x = -w / 2 - 0.5; x <= w / 2 + 0.5; x += 0.6) box(0.24, 0.22, 0.3, lime2, x, h + 1.64, fz - 0.05);
+  for (const sx of [-1, 1]) for (let z = -d / 2; z < fz; z += 0.6) box(0.3, 0.22, 0.24, lime2, sx * (w / 2 + 0.45), h + 1.64, z);
+  const name = plaque('MATH BANK', '#f1e8d4', '#2b5d34', w - 1, 0.85); name.position.set(0, h + 1.25, fz - 0.14); g.add(name);
+  const est = plaque('EST. 1 + 1 = 2', '#efe6d3', '#7a6a50', 6, 0.45); est.position.set(0, h + 0.38, fz + 0.01); g.add(est);
+  // the pediment, with a gold coin in it
+  add(gableRoofGeo(w + 1.0, 1.0, 3.4), lime, 0, h + 2.1, fz - 0.4);
+  add(gableRoofGeo(w - 1.2, 0, 2.6), lime2, 0, h + 2.35, fz + 0.16);
+  add(gableRoofGeo(w + 1.4, 7.7, 3.6), lead, 0, h + 2.08, 7.25);
+  const coin = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.16, 32).rotateX(Math.PI / 2), [gold, new THREE.MeshStandardMaterial({ map: coinFace(), roughness: 0.3, metalness: 0.7 }), gold]);
+  coin.position.set(0, h + 3.3, fz + 0.66); coin.rotation.z = Math.PI / 2; g.userData.keepOut = [coin];
+  // a balustrade around the roof behind the pediment
+  const by = h + 2.1;
+  const ball = new THREE.CylinderGeometry(0.09, 0.13, 0.7, 8);
+  for (const sx of [-1, 1]) { for (let z = -d / 2 - 0.6; z < 3; z += 0.55) add(ball, marble, sx * (w / 2 + 0.5), by + 0.35, z); box(0.3, 0.14, 10.6, lime, sx * (w / 2 + 0.5), by + 0.77, -2.3); }
+  for (let x = -w / 2 - 0.5; x <= w / 2 + 0.5; x += 0.55) add(ball, marble, x, by + 0.35, -d / 2 - 0.6);
+  box(w + 1.3, 0.14, 0.3, lime, 0, by + 0.77, -d / 2 - 0.6);
+  // the dome: a drum with pilasters and round windows, ribbed copper, a lantern and a gold finial
+  const dz = -2.2, dy = by + 0.5, R = 4.0;
+  add(new THREE.CylinderGeometry(R + 0.4, R + 0.6, 0.5, 40), lime, 0, dy - 0.25, dz);
+  add(new THREE.CylinderGeometry(R, R, 2.6, 40), stone, 0, dy + 1.3, dz);
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2, c = Math.cos(a), s2 = Math.sin(a);
+    box(0.4, 2.6, 0.25, lime, c * (R + 0.08), dy + 1.3, dz + s2 * (R + 0.08), -a + Math.PI / 2);
+    const b = i / 12 * Math.PI * 2 + Math.PI / 12;
+    add(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 14).rotateZ(Math.PI / 2), glass, Math.cos(b) * (R + 0.02), dy + 1.4, dz + Math.sin(b) * (R + 0.02), -b);
+  }
+  add(new THREE.CylinderGeometry(R + 0.35, R + 0.2, 0.35, 40), lime, 0, dy + 2.75, dz);
+  add(new THREE.SphereGeometry(R + 0.1, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), copper, 0, dy + 2.9, dz);
+  const ribM = mat('#4b9479', { roughness: 0.5, metalness: 0.3 });
+  for (let i = 0; i < 8; i++) add(new THREE.TorusGeometry(R + 0.13, 0.07, 5, 20, Math.PI / 2), ribM, 0, dy + 2.9, dz, i / 8 * Math.PI * 2, 0, Math.PI / 2).rotation.order = 'YXZ';
+  const ly = dy + 2.9 + R + 0.05;
+  add(new THREE.CylinderGeometry(0.9, 1.0, 0.2, 20), lime, 0, ly, dz);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(new THREE.CylinderGeometry(0.07, 0.07, 1.2, 6), marble, Math.cos(a) * 0.75, ly + 0.7, dz + Math.sin(a) * 0.75); }
+  add(new THREE.CylinderGeometry(0.55, 0.55, 1.1, 14), lampM, 0, ly + 0.7, dz);
+  add(new THREE.SphereGeometry(0.95, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), copper, 0, ly + 1.3, dz);
+  add(new THREE.CylinderGeometry(0.03, 0.12, 1.4, 8), gold, 0, ly + 2.8, dz);
+  add(new THREE.SphereGeometry(0.28, 14, 10), gold, 0, ly + 2.25, dz);
+  // lanterns by the door, and planters on the porch
+  for (const sx of [-1, 1]) {
+    const x = sx * 3.0;
+    add(new THREE.CylinderGeometry(0.1, 0.16, 2.6, 8), black, x, P + 1.3, front + 1.2);
+    add(new THREE.SphereGeometry(0.32, 14, 10), lampM, x, P + 2.85, front + 1.2);
+    add(new THREE.CylinderGeometry(0.38, 0.2, 0.18, 10), black, x, P + 3.2, front + 1.2);
+    add(new THREE.CylinderGeometry(0.55, 0.45, 0.8, 12), lime2, sx * 9.5, 0.4, front + 5.6);
+    add(new THREE.SphereGeometry(0.7, 10, 8), mat('#3e7d3a', { roughness: 1 }), sx * 9.5, 1.15, front + 5.6);
+  }
+  // an ATM in the side wall
+  box(1.3, 2.2, 0.35, mat('#37474f', { metalness: 0.5, roughness: 0.4 }), w / 2 + 0.18, 2.3, 2.5, Math.PI / 2);
+  box(0.05, 0.6, 0.8, new THREE.MeshStandardMaterial({ color: '#7fd3ff', emissive: '#3aa0d8', emissiveIntensity: 1 }), w / 2 + 0.37, 2.75, 2.5);
+  const atm = plaque('ATM', '#2e7d32', '#ffffff', 1.1, 0.3); atm.position.set(w / 2 + 0.37, 3.55, 2.5); atm.rotation.y = Math.PI / 2; g.add(atm);
+}
+let COIN_FACE = null;
+function coinFace() {
+  if (COIN_FACE) return COIN_FACE;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(110, 100, 10, 128, 128, 128); gr.addColorStop(0, '#ffe98a'); gr.addColorStop(1, '#c8901c');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = '#a8761a'; x.lineWidth = 10; x.beginPath(); x.arc(128, 128, 108, 0, Math.PI * 2); x.stroke();
+  x.fillStyle = '#9a6a12'; x.font = 'bold 150px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('π', 128, 138);
+  COIN_FACE = new THREE.CanvasTexture(c); COIN_FACE.colorSpace = THREE.SRGBColorSpace; return COIN_FACE;
+}
+
+// ---------- A service garage: brick, roll-up doors, an open bay with a car up on a lift ----------
+function rollDoorTex() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d');
+  for (let y = 0; y < 256; y += 16) { const gr = x.createLinearGradient(0, y, 0, y + 16); gr.addColorStop(0, '#f4f6f7'); gr.addColorStop(0.5, '#d9dee2'); gr.addColorStop(0.85, '#b9c1c7'); gr.addColorStop(1, '#8f989f'); x.fillStyle = gr; x.fillRect(0, y, 128, 16); }
+  x.fillStyle = '#25313a'; for (let i = 0; i < 4; i++) x.fillRect(8 + i * 30, 72, 24, 10); // a row of little windows
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function buildGarage(g, w, d, st) {
+  const add = (geo, m, x, y, z, ry = 0, rx = 0, rz = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
+  const box = (bw, bh, bd, m, x, y, z, ry = 0) => add(new THREE.BoxGeometry(bw, bh, bd), m, x, y, z, ry);
+  const H = 7, front = d / 2, bayD = 6.2, backD = d - bayD;
+  const brick = pbrMat('brick_wall_02', 6, 2, { color: '#d9a58a' });
+  const brickS = pbrMat('brick_wall_02', 3, 2, { color: '#d9a58a' });
+  const conc = pbrMat('brushed_concrete', 4, 1, { color: '#c9c5bd' }), floor = pbrMat('brushed_concrete', 3, 2, { color: '#9a9892', roughness: 0.6 });
+  const steel = mat('#4a545c', { roughness: 0.45, metalness: 0.6 }), trim = mat(st.color), dark = mat('#3a3f44', { roughness: 0.9 });
+  const inside = mat('#d8d4cc', { roughness: 0.95 }), yellow = mat('#f5c518'), black = mat('#1f2326');
+  const doorM = new THREE.MeshStandardMaterial({ map: rollDoorTex(), roughness: 0.45, metalness: 0.35 });
+  const lightM = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fff3d6', emissiveIntensity: 1.4 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#3a5466', roughness: 0.1, metalness: 0.5 });
+  // the back half is a plain brick block; the front half holds three bays
+  box(w, H, backD, brick, 0, H / 2, -d / 2 + backD / 2);
+  const bz0 = -d / 2 + backD, bzc = bz0 + bayD / 2;
+  box(w - 0.6, 0.12, bayD, floor, 0, 0.06, bzc);
+  box(w - 0.6, 0.3, bayD, inside, 0, 5.05, bzc);
+  box(w - 0.6, 4.9, 0.1, inside, 0, 2.5, bz0 + 0.06);
+  const bays = [-7, 0, 7], bw = 5.6;
+  const piers = [-w / 2 + 0.6, -3.5, 3.5, w / 2 - 0.6];
+  for (const px of piers) { const pw = Math.abs(px) > 9 ? 1.2 : 1.4; box(pw, H, bayD, brickS, px, H / 2, bzc); }
+  box(w, H - 5.2, 0.6, brick, 0, 5.2 + (H - 5.2) / 2, front - 0.3); // header over the doors
+  box(w + 0.1, 0.8, d + 0.1, conc, 0, 0.4, 0); // concrete base course
+  for (const px of piers.slice(1, 3)) box(1.5, 0.8, 0.7, conc, px, 0.4, front - 0.3);
+  // roll-up doors: one shut, one open with a car on the lift, one half up
+  const openFrac = [0, 1, 0.55];
+  bays.forEach((x, i) => {
+    const hgt = 5.0 * (1 - openFrac[i]);
+    box(bw + 0.4, 0.55, 0.6, steel, x, 5.0, front - 0.65); // the drum housing
+    for (const sx of [-1, 1]) box(0.14, 5.0, 0.2, steel, x + sx * bw / 2, 2.5, front - 0.4);
+    if (hgt > 0.1) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(bw, hgt, 0.1), doorM);
+      const uv = door.geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (1 - uv.getY(k)) * hgt / 5.0);
+      door.position.set(x, 5.0 - hgt / 2, front - 0.45); door.castShadow = true; g.add(door);
+      box(bw, 0.12, 0.16, black, x, 5.0 - hgt + 0.06, front - 0.42);
+    }
+    // a light over each bay, and a hazard bollard by each pier
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6).rotateX(Math.PI / 2), black, x, 6.65, front + 0.3);
+    add(new THREE.ConeGeometry(0.35, 0.3, 14, 1, true), black, x, 6.55, front + 0.65);
+    add(new THREE.CircleGeometry(0.33, 14).rotateX(Math.PI / 2), lightM, x, 6.41, front + 0.65);
+    add(new THREE.BoxGeometry(bw - 1, 0.06, 0.5), lightM, x, 4.88, bzc);
+  });
+  for (const px of [-3.5, 3.5]) for (const sx of [-1, 1]) {
+    const bx = px + sx * 0.5;
+    add(new THREE.CylinderGeometry(0.16, 0.16, 1.0, 12), yellow, bx, 0.5, front + 0.5);
+    add(new THREE.CylinderGeometry(0.165, 0.165, 0.14, 12), black, bx, 0.62, front + 0.5);
+  }
+  // the lift in the open bay, a workbench, a tool chest and a pegboard of tools
+  for (const sx of [-1, 1]) { box(0.35, 4.6, 0.35, mat('#1e5fa8', { metalness: 0.4, roughness: 0.4 }), sx * 1.9, 2.3, bzc - 0.2); box(1.5, 0.12, 0.25, steel, sx * 1.2, 1.55, bzc - 1.6); box(1.5, 0.12, 0.25, steel, sx * 1.2, 1.55, bzc + 1.2); }
+  box(2.6, 0.9, 0.7, mat('#8d6e4f'), -1.0, 0.45 + 0.45, bz0 + 0.45);
+  box(1.0, 1.3, 0.6, mat('#c62828', { metalness: 0.3, roughness: 0.4 }), 1.6, 0.65, bz0 + 0.4);
+  for (let k = 0; k < 4; k++) box(0.95, 0.04, 0.02, black, 1.6, 0.35 + k * 0.3, bz0 + 0.71);
+  box(2.4, 1.2, 0.05, mat('#c8a46e'), -1.0, 2.4, bz0 + 0.14);
+  for (let k = 0; k < 6; k++) box(0.1, 0.5 + (k % 3) * 0.15, 0.06, steel, -2.0 + k * 0.4, 2.4, bz0 + 0.19);
+  // tires stacked in the half-open bay
+  for (let k = 0; k < 4; k++) add(new THREE.TorusGeometry(0.42, 0.18, 8, 18).rotateX(Math.PI / 2), black, 8.3, 0.3 + k * 0.36, bzc - 1.2);
+  for (let k = 0; k < 3; k++) add(new THREE.TorusGeometry(0.42, 0.18, 8, 18).rotateX(Math.PI / 2), black, 6.6, 0.3 + k * 0.36, bzc - 1.8);
+  // parapet with a false front, a big sign, gooseneck lamps, and the roof's machinery
+  box(w + 0.4, 0.3, d + 0.4, steel, 0, H + 0.15, 0);
+  box(w - 4, 2.0, 0.5, brick, 0, H + 1.0, front - 0.25);
+  box(w - 3.6, 0.25, 0.7, steel, 0, H + 2.1, front - 0.25);
+  const sign = plaque(st.name.toUpperCase(), st.color, '#ffffff', w - 6, 1.4, { font: 'bold', border: '#ffffff' }); sign.position.set(0, H + 1.0, front + 0.02); g.add(sign);
+  for (const sx of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6).rotateX(Math.PI / 2), black, sx * 5, H + 2.2, front + 0.3);
+    add(new THREE.ConeGeometry(0.28, 0.25, 12, 1, true), black, sx * 5, H + 2.1, front + 0.85);
+    add(new THREE.CircleGeometry(0.26, 12).rotateX(Math.PI / 2), lightM, sx * 5, H + 1.98, front + 0.85);
+  }
+  const wrench = plaque('🔧 SERVICE · TIRES · PAINT', '#263238', '#ffd54f', 9, 0.6); wrench.position.set(-1.5, 5.75, front + 0.02); g.add(wrench);
+  box(3, 1.4, 2.2, mat('#b0b7bf', { metalness: 0.5, roughness: 0.4 }), -6, H + 0.85, -2);
+  box(2.2, 1.2, 1.8, mat('#b0b7bf', { metalness: 0.5, roughness: 0.4 }), 5, H + 0.75, -3);
+  for (const [x, z] of [[8, 0], [-2, -4]]) add(new THREE.CylinderGeometry(0.25, 0.25, 1.2, 10), steel, x, H + 0.6, z);
+  for (const x of [-2, 2]) box(2.4, 0.3, 1.6, glass, x, H + 0.3, -4.5);
+  // side walls: windows, a side door with an awning, downspouts
+  for (const sx of [-1, 1]) {
+    for (const z of [-4.5, -1]) { box(0.12, 1.4, 2.0, glass, sx * (w / 2 + 0.02), 3.6, z); box(0.25, 0.14, 2.3, conc, sx * (w / 2 + 0.06), 2.85, z); box(0.2, 0.3, 2.3, conc, sx * (w / 2 + 0.05), 4.45, z); }
+    box(0.12, 2.3, 1.1, mat('#455a64', { metalness: 0.3 }), sx * (w / 2 + 0.03), 1.95, 2.6);
+    box(0.9, 0.08, 1.6, trim, sx * (w / 2 + 0.45), 3.4, 2.6);
+    for (const z of [-d / 2 + 0.2, front - 0.2]) add(new THREE.CylinderGeometry(0.08, 0.08, H, 6), steel, sx * (w / 2 + 0.12), H / 2, z);
+  }
+  // a concrete apron out to the lot, with an oil drum and an air pump
+  box(w, 0.06, 3.4, conc, 0, 0.11, front + 1.7);
+  add(new THREE.CylinderGeometry(0.4, 0.4, 1.1, 14), mat('#1565c0', { metalness: 0.3, roughness: 0.5 }), -w / 2 - 0.9, 0.55, front - 1);
+  add(new THREE.CylinderGeometry(0.4, 0.4, 1.1, 14), mat('#c62828', { metalness: 0.3, roughness: 0.5 }), -w / 2 - 0.9, 0.55, front - 2);
+  box(0.5, 1.4, 0.4, mat('#d32f2f'), w / 2 + 1.0, 0.7, front + 0.6);
+  // the car on the lift (kept out of the merge so its paint keeps its own materials)
+  const car = buildCarMesh('compact', st.id === 'garageE' ? '#e53935' : '#1e88e5', { builtin: true });
+  car.group.position.set(0, 1.62, bzc - 0.2); car.group.rotation.y = Math.PI;
+  g.userData.keepOut = [car.group];
+}
+
 function makeStationBuilding(scene, B, st) {
   const g = new THREE.Group();
   const small = st.type === 'math' && st.id !== 'bank';
@@ -636,24 +908,13 @@ function makeStationBuilding(scene, B, st) {
   const h = st.id === 'bank' ? 11 : st.type === 'dealer' ? 8 : 6;
   const [cx, cz] = st.block;
   const bz = cz - 6;
+  const extra = [];
   if (st.id === 'bank') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat('#eeeae0'));
-    base.position.y = h / 2; base.castShadow = true; base.receiveShadow = true; g.add(base);
-    for (let i = -2; i <= 2; i++) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, h - 1, 12), mat('#ffffff'));
-      col.position.set(i * 4.4, (h - 1) / 2, d / 2 + 1.5); col.castShadow = true; g.add(col);
-    }
-    const steps = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.5, 4), mat('#d8d2c2'));
-    steps.position.set(0, 0.25, d / 2 + 1.5); steps.receiveShadow = true; g.add(steps);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 1, d + 4), mat('#d8d2c2'));
-    roof.position.set(0, h + 0.5, 1.5); roof.castShadow = true; g.add(roof);
-    const ped = new THREE.Mesh(gableRoofGeo(w, d + 3, 3), mat('#e7e1d3'));
-    ped.position.set(0, h + 1, 1.5); ped.castShadow = true; g.add(ped);
-    const sign = signMesh('MATH BANK', '#2e7d32', '#ffffff', 12); sign.position.set(0, h - 1.5, d / 2 + 0.05); g.add(sign);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 0.2), mat('#6d4c41')); door.position.set(0, 2.5, d / 2 + 0.05); g.add(door);
+    buildBank(g, w, d, h);
     B.add(new THREE.CylinderGeometry(0.12, 0.12, 14, 8), 'metal', M.metal, { x: cx + 15, y: 7, z: bz + 9 });
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.8), mat('#2e7d32', { side: THREE.DoubleSide }));
     flag.position.set(cx + 16.6, 12.8, bz + 9); scene.add(flag);
+    extra.push([cx, bz + d / 2 + 3, w - 1, 6]); // the porch and steps
   } else if (st.type === 'dealer') {
     // a glass showroom you can see into: polished floor, back and side walls, glass front with
     // dark mullions, a roof that overhangs as a canopy, ceiling lights and two cars on display
@@ -685,14 +946,7 @@ function makeStationBuilding(scene, B, st) {
       fl.position.set(fx + 0.5, 4.6, fz); scene.add(fl);
     }
   } else if (st.type === 'garage') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 7, d), mat('#d7ccc8'));
-    base.position.y = 3.5; base.castShadow = true; base.receiveShadow = true; g.add(base);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.6, d + 0.6), mat('#5d4037')); roof.position.y = 7.3; g.add(roof);
-    for (const ox of [-6.5, 0, 6.5]) {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.6, 0.2), mat('#eceff1')); door.position.set(ox, 2.3, d / 2 + 0.05); g.add(door);
-      for (let r = 0; r < 5; r++) { const ln = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.06, 0.24), mat('#b0bec5')); ln.position.set(ox, 0.6 + r * 0.9, d / 2 + 0.06); g.add(ln); }
-    }
-    const sign = signMesh(st.name.toUpperCase(), '#5d4037', '#ffffff', 12); sign.position.set(0, 6.0, d / 2 + 0.12); g.add(sign);
+    buildGarage(g, w, d, st);
   } else if (st.type === 'math') {
     const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat('#e3f2fd'));
     base.position.y = h / 2; base.castShadow = true; g.add(base);
@@ -701,9 +955,73 @@ function makeStationBuilding(scene, B, st) {
     const sign = signMesh('QUIZ KIOSK', st.color, '#ffffff', 8); sign.position.set(0, h - 1, d / 2 + 0.05); g.add(sign);
     const door = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 0.2), mat('#5d4037')); door.position.set(0, 1.5, d / 2 + 0.05); g.add(door);
   }
-  g.position.set(cx, 0, bz);
-  scene.add(g);
-  return { w, d };
+  const out = mergeByMaterial(g);
+  for (const o of g.userData.keepOut || []) out.add(o);
+  out.position.set(cx, 0, bz);
+  scene.add(out);
+  return { w, d, extra };
+}
+
+// ---------- Jump ramps: curved wooden kickers with hazard-striped sides, flags and a sign ----------
+function hazardTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#f5c518'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#1d1d1d';
+  for (let i = -64; i < 256 + 64; i += 48) { x.beginPath(); x.moveTo(i, 64); x.lineTo(i + 24, 64); x.lineTo(i + 88, 0); x.lineTo(i + 64, 0); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function buildRamps(scene, B) {
+  const top = pbrMat('weathered_plank_siding', 1, 1, { color: '#e6c9a0', roughness: 0.85 });
+  top.map.wrapS = top.map.wrapT = THREE.RepeatWrapping; top.normalMap.wrapS = top.normalMap.wrapT = THREE.RepeatWrapping;
+  const sideM = new THREE.MeshStandardMaterial({ map: hazardTex(), roughness: 0.7 });
+  const trimM = mat('#d84315');
+  const P = 1.45;
+  for (const r of RAMPS) {
+    const us = []; for (let i = 0; i <= 16; i++) us.push(r.L * i / 16); us.push(r.len);
+    const hOf = (u) => u <= r.L ? r.H * Math.pow(u / r.L, P) : r.H * (1 - (u - r.L) / r.back);
+    const at = (u, v) => [r.x0 + r.s * u + r.c * v, r.z0 + r.c * u - r.s * v];
+    const pos = [], uv = [], idx = [];
+    // top surface
+    for (const u of us) for (const v of [-r.w / 2, r.w / 2]) {
+      const [x, z] = at(u, v); pos.push(x, groundAt(x, z) + hOf(u) + 0.02, z); uv.push((v + r.w / 2) / 2.2, u / 2.2);
+    }
+    for (let i = 0; i < us.length - 1; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); tg.setIndex(idx); tg.computeVertexNormals();
+    // fix winding if the normals point down
+    if (tg.attributes.normal.getY(2) < 0) { tg.setIndex(idx.map((_, k) => idx[k - (k % 3) + [0, 2, 1][k % 3]])); tg.computeVertexNormals(); }
+    const tm = new THREE.Mesh(tg, top); tm.castShadow = true; tm.receiveShadow = true; scene.add(tm);
+    // two sides
+    for (const v of [-r.w / 2, r.w / 2]) {
+      const sp = [], su = [], si = [];
+      us.forEach((u, i) => {
+        const [x, z] = at(u, v), g = groundAt(x, z);
+        sp.push(x, g - 0.3, z, x, g + hOf(u) + 0.02, z); su.push(u / 3, 0, u / 3, (hOf(u) + 0.3) / 3);
+        if (i) { const a = (i - 1) * 2; si.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      });
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+      sg.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2)); sg.setIndex(si); sg.computeVertexNormals();
+      const sm = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ map: sideM.map, roughness: 0.7, side: THREE.DoubleSide })); sm.castShadow = true; scene.add(sm);
+      // orange rail along the top edge
+      const [lx, lz] = at(r.L, v), ly = groundAt(lx, lz) + r.H;
+      const [mx, mz] = at(r.L * 0.55, v), my = groundAt(mx, mz) + hOf(r.L * 0.55);
+      const len = Math.hypot(lx - mx, lz - mz, ly - my);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, len), trimM);
+      rail.position.set((lx + mx) / 2, (ly + my) / 2 + 0.1, (lz + mz) / 2); rail.lookAt(lx, ly + 0.1, lz); scene.add(rail);
+      // a flag on a pole at each corner of the lip
+      const [fx, fz] = at(r.L, v + Math.sign(v) * 0.5), fg = groundAt(fx, fz);
+      B.add(new THREE.CylinderGeometry(0.06, 0.06, r.H + 2.4, 6), 'metal', M.metal, { x: fx, y: fg + (r.H + 2.4) / 2, z: fz });
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.7), mat(v < 0 ? '#e53935' : '#1e88e5', { side: THREE.DoubleSide }));
+      flag.position.set(fx - r.s * 0.55, fg + r.H + 2.0, fz - r.c * 0.55); flag.rotation.y = r.a + Math.PI / 2; scene.add(flag);
+    }
+    // a lip edge strip and a "JUMP!" sign by the run-up
+    const [ex, ez] = at(r.L, 0);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(r.w + 0.1, 0.12, 0.3), trimM);
+    lip.position.set(ex, groundAt(ex, ez) + r.H + 0.06, ez); lip.rotation.y = r.a; scene.add(lip);
+    const [sx, sz] = at(-2.5, r.w / 2 + 1.6), sgY = groundAt(sx, sz);
+    B.add(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 6), 'metal', M.metal, { x: sx, y: sgY + 1.1, z: sz });
+    const sign = signMesh('JUMP!', '#f5c518', '#1d1d1d', 2.6); sign.position.set(sx, sgY + 2.3, sz); sign.rotation.y = r.a + Math.PI; scene.add(sign);
+    const back = sign.clone(); back.rotation.y = r.a; back.position.x += r.s * 0.01; back.position.z += r.c * 0.01; scene.add(back);
+  }
 }
 
 function makeBoat(scene, x, z, color) {
@@ -886,6 +1204,7 @@ export function buildWorld(scene, renderer) {
       B.box(0.4, 0.02, 4, 'dash', M.dash, { x: l, y: 0.036, z: p + 2 });
     }
   }
+  buildRamps(scene, B);
   // lane edges and manholes: east-west roads between the north-south ones, and the other way round
   for (const l of GZ) for (let i = 0; i < GX.length - 1; i++) {
     const a = GX[i] + ROAD_HALF + 4.5, b = GX[i + 1] - ROAD_HALF - 4.5, mid = (a + b) / 2, len = b - a;
@@ -1121,9 +1440,10 @@ export function buildWorld(scene, renderer) {
       if (st.type !== 'home') {
         const b = makeStationBuilding(scene, B, st);
         addBox(cx, cz - 6, b.w, b.d);
+        for (const e of b.extra) addBox(...e);
       }
       const label = labelSprite(`${st.icon} ${st.name}`, '#ffffff', '#1b1b1b', 1.1);
-      label.position.set(cx, st.type === 'home' ? 16 : 18, cz - 4); scene.add(label);
+      label.position.set(cx, st.type === 'home' ? 16 : st.id === 'bank' ? 26 : 18, cz - 4); scene.add(label);
       beacons.push({ st, label });
       for (let i = 0; i < 4; i++) addTree(cx + (i < 2 ? -18 : 18), cz - 17 + (i % 2) * 13);
       continue;
