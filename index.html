@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Math Town</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="hud-tl">
+      <div id="hudName" class="chip"></div>
+      <div id="hudCoins" class="chip coins"></div>
+    </div>
+    <div class="hud-tr">
+      <div id="hudLevel" class="chip"></div>
+      <button class="chip btn-chip" id="menuBtn" title="Menu (Esc)">☰ Menu</button>
+    </div>
+    <div class="hud-bl">
+      <div class="speedo"><span id="speed">0</span><small>mph</small></div>
+      <div class="chip small" id="hudCar"></div>
+      <div id="nitroWrap" class="nitro"><span>NITRO</span><div><i id="nitroBar"></i></div></div>
+    </div>
+    <canvas id="minimap" width="180" height="180"></canvas>
+    <div id="prompt"></div>
+    <div class="hint-keys">WASD drive · Space drift · Shift nitro · E enter · Esc menu</div>
+  </div>
+
+  <div id="start"></div>
+  <div id="modal"></div>
+  <div id="toasts"></div>
+  <noscript>Math Town needs JavaScript turned on.</noscript>
+
+  <script type="module" src="js/main.js"></script>
+  <script>document.getElementById('menuBtn').addEventListener('click', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));</script>
+</body>
+</html>

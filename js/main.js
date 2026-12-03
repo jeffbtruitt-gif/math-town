@@ -1,0 +1,374 @@
+// Math Town: game bootstrap, loop, HUD, minimap and station triggers.
+import * as THREE from 'three';
+import { buildWorld, buildPickups, STATIONS, ROAD_LINES, ROAD_HALF, WORLD_HALF } from './world.js';
+import { Car } from './car.js';
+import { buildHouse, buildParkedCars, stallSpots } from './house.js';
+import { CARS, PAYOUT } from './data.js';
+import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
+import * as UI from './ui.js';
+import { EQ_LEVELS } from './math/generator.js';
+
+const $ = (s) => document.querySelector(s);
+
+// ---------- Renderer & scene ----------
+const canvas = $('#game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fd8ff');
+scene.fog = new THREE.Fog('#9fd8ff', 140, 330);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 900);
+
+scene.add(new THREE.HemisphereLight('#ffffff', '#5a7d4a', 1.6));
+const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
+scene.add(sun, sun.target);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+
+const world = buildWorld(scene);
+const baseColliders = world.colliders;
+let colliders = baseColliders.slice();
+const pickups = buildPickups(scene, 30);
+const car = new Car(scene);
+const home = STATIONS.find((s) => s.id === 'home');
+
+// ---------- Game state ----------
+const game = {
+  family: null, profile: null, save: null, playing: false,
+  addCoins(n, silent) {
+    this.save.coins += n;
+    if (n > 0) this.save.totalEarned = (this.save.totalEarned || 0) + n;
+    hudCoins(n, silent); updateHud();
+    this.persist();
+  },
+  spend(n) { this.save.coins -= n; updateHud(); this.persist(); },
+  persist: debounce(() => doSave(), 1500),
+  refreshCar(keepPos) {
+    const k = this.save.activeCar; const c = this.save.cars[k];
+    const pos = { x: car.x, z: car.z, h: car.heading };
+    car.setModel(k, c.paint, c);
+    if (keepPos) car.place(pos.x, pos.z, pos.h);
+    updateHud();
+  },
+  refreshHouse() { rebuildHome(); updateHud(); },
+  sfx(name) { sfx(name); },
+};
+
+function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
+let saving = false;
+async function doSave() {
+  if (!game.profile || !game.save || saving) return;
+  saving = true;
+  game.profile.data = game.save;
+  const where = await store.save(game.family, game.profile);
+  saving = false;
+  const s = $('#saveState');
+  if (s) { s.textContent = where === 'cloud' ? '☁️ Saved' : '💾 Saved here'; s.classList.add('flash'); setTimeout(() => s.classList.remove('flash'), 800); }
+}
+window.addEventListener('beforeunload', () => { if (game.profile) { game.profile.data = game.save; store.save(game.family, game.profile); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) doSave(); });
+
+// ---------- Home: house + parked cars ----------
+let houseGroup = null, parkedGroup = null;
+function rebuildHome() {
+  const save = game.save; if (!save) return;
+  if (houseGroup) scene.remove(houseGroup);
+  if (parkedGroup) scene.remove(parkedGroup);
+  const [cx, cz] = home.block;
+  const h = buildHouse(save.house.tier, save.house.color, save.house.addons);
+  h.group.position.set(cx, 0, cz - 8);
+  houseGroup = h.group; scene.add(houseGroup);
+  const stalls = UI.stallCount(save);
+  parkedGroup = buildParkedCars(save, cx, cz, stalls);
+  scene.add(parkedGroup);
+  // colliders: house footprint + parked cars
+  colliders = baseColliders.slice();
+  const f = h.footprint;
+  colliders.push({ minX: cx - f.w / 2, maxX: cx + f.w / 2, minZ: cz - 8 - f.d / 2, maxZ: cz - 8 + f.d / 2 });
+  const others = Object.keys(save.cars).filter((k) => k !== save.activeCar).length;
+  stallSpots(cx, cz, stalls).slice(0, others).forEach((s) => colliders.push({ minX: s.x - 1.3, maxX: s.x + 1.3, minZ: s.z - 2.6, maxZ: s.z + 2.6 }));
+}
+
+// ---------- Input ----------
+const keys = {};
+const input = { up: false, down: false, left: false, right: false, brake: false, boost: false };
+let camMode = 0;
+window.addEventListener('keydown', (e) => {
+  if (UI.modalOpen()) {
+    if (e.key === 'Escape') UI.closeModal();
+    return;
+  }
+  if (!game.playing) return;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+  keys[e.code] = true;
+  if (e.code === 'KeyE' || e.code === 'Enter') enterStation();
+  if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
+  if (e.code === 'KeyM') { muted = !muted; UI.toast(muted ? '🔇 Sound off' : '🔊 Sound on'); }
+  if (e.key === 'Escape') openMenu();
+  if (e.code === 'KeyH') UI.openHelp();
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+function readInput() {
+  const m = UI.modalOpen() || !game.playing;
+  input.up = !m && (keys.KeyW || keys.ArrowUp);
+  input.down = !m && (keys.KeyS || keys.ArrowDown);
+  input.left = !m && (keys.KeyA || keys.ArrowLeft);
+  input.right = !m && (keys.KeyD || keys.ArrowRight);
+  input.brake = !m && keys.Space;
+  input.boost = !m && (keys.ShiftLeft || keys.ShiftRight);
+}
+
+// ---------- Sound (tiny synth, no files) ----------
+let audio = null, muted = false;
+function sfx(name) {
+  if (muted) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = { coin: [988, 1319], win: [523, 659, 784], lose: [330, 262], buy: [659, 784, 988, 1319] }[name] || [440];
+    notes.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = name === 'lose' ? 'triangle' : 'square';
+      o.frequency.value = f;
+      const t = audio.currentTime + i * 0.08;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.16);
+    });
+  } catch (e) { /* audio not available */ }
+}
+
+// ---------- HUD ----------
+function hudCoins(delta, silent) {
+  const el = $('#hudCoins'); if (!el) return;
+  el.innerHTML = `<span class="coin-ico">●</span>${game.save.coins.toLocaleString()}`;
+  if (delta > 0 && !silent) {
+    const pop = document.createElement('div'); pop.className = 'coin-pop'; pop.textContent = `+${delta}`;
+    $('#hud').appendChild(pop); setTimeout(() => pop.remove(), 1100);
+  }
+}
+function updateHud() {
+  if (!game.save) return;
+  const s = game.save;
+  $('#hudName').innerHTML = `<span class="av">${game.profile.avatar}</span>${escapeHtml(game.profile.name)}`;
+  hudCoins(0, true);
+  $('#hudLevel').innerHTML = `Equation level <b>${s.math.eqLevel}</b> <small>${EQ_LEVELS[s.math.eqLevel].name}</small> · 🔥 ${s.math.streak}`;
+  $('#hudCar').textContent = CARS[s.activeCar].name;
+  $('#nitroWrap').style.display = (s.cars[s.activeCar].nitro || 0) > 0 ? '' : 'none';
+}
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- Minimap ----------
+const mm = $('#minimap'); const mctx = mm.getContext('2d');
+const MM = 180, MS = MM / ((WORLD_HALF + 12) * 2);
+const toMM = (x, z) => [MM / 2 - x * MS, MM / 2 - z * MS]; // flipped so "forward" matches the chase view from home
+function drawMinimap() {
+  mctx.clearRect(0, 0, MM, MM);
+  mctx.fillStyle = 'rgba(124,195,106,0.92)'; mctx.fillRect(0, 0, MM, MM);
+  mctx.fillStyle = '#4a4f57';
+  for (const l of ROAD_LINES) {
+    const [ax] = toMM(l, 0); const [, az] = toMM(0, l);
+    mctx.fillRect(ax - ROAD_HALF * MS, toMM(0, WORLD_HALF + ROAD_HALF)[1], ROAD_HALF * 2 * MS, (WORLD_HALF + ROAD_HALF) * 2 * MS);
+    mctx.fillRect(toMM(WORLD_HALF + ROAD_HALF, 0)[0], az - ROAD_HALF * MS, (WORLD_HALF + ROAD_HALF) * 2 * MS, ROAD_HALF * 2 * MS);
+  }
+  mctx.fillStyle = '#ffd23f';
+  for (const p of pickups) if (p.mesh.visible) { const [x, y] = toMM(p.x, p.z); mctx.fillRect(x - 1, y - 1, 2, 2); }
+  mctx.font = '13px system-ui';
+  mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+  for (const s of STATIONS) {
+    const [x, y] = toMM(s.pad.x, s.block[1]);
+    mctx.fillStyle = s.color; mctx.beginPath(); mctx.arc(x, y, 8, 0, Math.PI * 2); mctx.fill();
+    mctx.fillText(s.icon, x, y + 1);
+  }
+  const [cx, cy] = toMM(car.x, car.z);
+  mctx.save(); mctx.translate(cx, cy); mctx.rotate(-car.heading);
+  mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.lineWidth = 1.5;
+  mctx.beginPath(); mctx.moveTo(0, -7); mctx.lineTo(5, 6); mctx.lineTo(0, 3); mctx.lineTo(-5, 6); mctx.closePath(); mctx.fill(); mctx.stroke();
+  mctx.restore();
+}
+
+// ---------- Stations ----------
+let nearStation = null;
+function enterStation() {
+  if (!nearStation || UI.modalOpen()) return;
+  car.vx = car.vz = 0;
+  const st = nearStation;
+  if (st.type === 'math') UI.openMathStation(game, st);
+  else if (st.type === 'dealer') UI.openDealer(game);
+  else if (st.type === 'home') UI.openHome(game);
+}
+
+function openMenu() {
+  const card = UI.openModal(`
+    <div class="ms-head" style="--sc:#37474f"><div><span class="ms-icon">⏸</span> <b>Paused</b></div><div class="ms-meta" id="saveState">${store.online ? '☁️ Cloud save on' : '💾 Saving on this computer'}</div></div>
+    <div class="menu">
+      <button class="btn big" data-m="resume">Keep driving</button>
+      <button class="btn ghost" data-m="help">How to play</button>
+      <button class="btn ghost" data-m="stats">Grown-up stats</button>
+      <button class="btn ghost" data-m="home">Drive me home</button>
+      <button class="btn ghost" data-m="switch">Switch player</button>
+    </div>`);
+  card.querySelectorAll('[data-m]').forEach((b) => b.onclick = async () => {
+    const m = b.dataset.m;
+    if (m === 'resume') UI.closeModal();
+    if (m === 'help') UI.openHelp();
+    if (m === 'stats') UI.openStats(game);
+    if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, Math.PI); }
+    if (m === 'switch') { UI.closeModal(); await doSave(); game.playing = false; game.profile = null; boot(); }
+  });
+}
+
+// ---------- Camera ----------
+const camPos = new THREE.Vector3(0, 20, -30);
+const camLook = new THREE.Vector3();
+function updateCamera(dt, snap) {
+  const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+  const big = car.key === 'monster' ? 1.35 : 1;
+  const dist = (camMode === 0 ? 13 : 26) * big, height = (camMode === 0 ? 6 : 24) * big;
+  const speedPull = Math.min(5, car.speed * 0.12);
+  const target = new THREE.Vector3(car.x - fx * (dist + speedPull), height, car.z - fz * (dist + speedPull));
+  const k = snap ? 1 : 1 - Math.exp(-dt * 5);
+  camPos.lerp(target, k);
+  camera.position.copy(camPos);
+  camLook.set(car.x + fx * 6, 1.5 * big, car.z + fz * 6);
+  camera.lookAt(camLook);
+  sun.position.set(car.x + 40, 90, car.z + 30);
+  sun.target.position.set(car.x, 0, car.z);
+}
+
+// ---------- Main loop ----------
+let last = performance.now(), playAcc = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (game.playing && game.save) {
+    readInput();
+    car.update(dt, input, colliders, world.smalls, now);
+    // fallen trees pop back up
+    for (const s of world.smalls) if (s.down && s.down < now) { s.down = 0; s.obj.rotation.z = 0; s.obj.position.y = s.rock ? 0.5 : 0; }
+    // pickups
+    for (const p of pickups) {
+      if (!p.mesh.visible) {
+        if (now > p.respawnAt) { const [x, z] = p.spot(); p.x = x; p.z = z; p.mesh.position.set(x, 1.4, z); p.mesh.visible = true; }
+        continue;
+      }
+      p.mesh.rotation.z += dt * 3;
+      p.mesh.position.y = 1.4 + Math.sin(now / 300 + p.x) * 0.25;
+      if (Math.hypot(car.x - p.x, car.z - p.z) < car.tune.radius + 1.2) {
+        p.mesh.visible = false; p.respawnAt = now + 60000;
+        game.save.stats.pickups++;
+        game.addCoins(PAYOUT.pickup); sfx('coin');
+      }
+    }
+    // stations
+    nearStation = null;
+    for (const s of STATIONS) {
+      const d = Math.hypot(car.x - s.pad.x, car.z - s.pad.z);
+      if (s.glow) s.glow.material.opacity = 0.18 + 0.12 * Math.sin(now / 250);
+      if (d < s.pad.r) nearStation = s;
+    }
+    const prompt = $('#prompt');
+    if (nearStation && !UI.modalOpen()) {
+      prompt.innerHTML = `${nearStation.icon} <b>${nearStation.name}</b>: press <kbd>E</kbd> to go in`;
+      prompt.classList.add('show');
+    } else prompt.classList.remove('show');
+    // speed + nitro
+    $('#speed').textContent = Math.round(Math.abs(car.forwardSpeed) * 3.6 * 0.62); // mph-ish
+    $('#nitroBar').style.width = `${Math.round(car.nitroFuel * 100)}%`;
+    playAcc += dt;
+    if (playAcc > 10) { game.save.stats.playSeconds += Math.round(playAcc); playAcc = 0; }
+    for (const b of world.beacons) b.label.position.y = (b.st.type === 'home' ? 16 : 18) + Math.sin(now / 600) * 0.4;
+    if (game.freezeCam) { const f = game.freezeCam; camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); }
+    else updateCamera(dt, false);
+    drawMinimap();
+  } else {
+    // idle orbit behind the start screen
+    const t = now / 9000;
+    camera.position.set(Math.sin(t) * 120, 60, Math.cos(t) * 120);
+    camera.lookAt(0, 0, 0);
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+// ---------- Boot: family code → profiles → play ----------
+async function startPlaying(profileRow) {
+  $('#start').innerHTML = `<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Loading ${escapeHtml(profileRow.name)}…</p></div>`;
+  const loaded = await store.load(game.family, profileRow.id);
+  game.profile = loaded || { id: profileRow.id, name: profileRow.name, avatar: profileRow.avatar, color: profileRow.color, data: newSave() };
+  game.save = game.profile.data || newSave();
+  $('#start').classList.remove('open');
+  $('#hud').classList.add('on');
+  game.refreshCar();
+  rebuildHome();
+  car.place(home.pad.x, home.pad.z, Math.PI);
+  updateCamera(0, true);
+  updateHud();
+  game.playing = true;
+  if (!game.save.stats.questions) setTimeout(() => UI.openHelp(), 400);
+  UI.toast(`Welcome, ${escapeHtml(game.profile.name)}! Drive to the 🏦 Math Bank to earn coins.`);
+}
+
+async function showProfiles() {
+  let list;
+  try { list = await store.listProfiles(game.family); }
+  catch (e) { setFamilyCode(null); game.family = null; return UI.showFamilyGate(tryCode, goOffline, 'That family code did not work. Check it and try again.'); }
+  UI.showProfilePicker(list, {
+    online: store.online,
+    onPick: startPlaying,
+    onCreate: async (name, avatar, color) => {
+      const id = await store.createProfile(game.family, name, avatar, color);
+      const fresh = { id, name, avatar, color, data: newSave() };
+      game.profile = fresh;
+      await store.save(game.family, fresh);
+      await startPlaying({ id, name, avatar, color });
+    },
+    onChangeFamily: () => { setFamilyCode(null); game.family = null; UI.showFamilyGate(tryCode, goOffline); },
+  });
+}
+async function tryCode(code) {
+  if (!code) return;
+  game.family = code; setFamilyCode(code);
+  store.online = true;
+  await showProfiles();
+}
+function goOffline() { game.family = 'OFFLINE'; store.online = false; setFamilyCode('OFFLINE'); showProfiles(); }
+
+function boot() {
+  $('#hud').classList.remove('on');
+  game.family = getFamilyCode();
+  if (game.family === 'OFFLINE') { store.online = false; showProfiles(); }
+  else if (game.family) { store.online = true; showProfiles(); }
+  else UI.showFamilyGate(tryCode, goOffline);
+}
+boot();
+
+// Test hooks for local automated checks only.
+if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
+  window.__test = {
+    goto(id) { const s = STATIONS.find((x) => x.id === id); car.place(s.pad.x, s.pad.z, 0); },
+    save: () => game.save,
+    problem: () => game.currentProblem,
+    tune: () => car.tune,
+    view(x, z, h) { game.freezeCam = { x, z, h }; },
+    unview() { game.freezeCam = null; },
+    refresh(carToo) { if (carToo) game.refreshCar(true); game.refreshHouse(); },
+    car: () => ({ x: car.x, z: car.z, speed: car.speed }),
+    answer(wrong) {
+      const p = game.currentProblem; const box = document.querySelector('#ms');
+      if (p.answerType === 'choice') { const c = wrong ? p.choices.find((x) => x !== p.answer) : p.answer; box.querySelector(`.choice[data-v="${c}"]`).click(); return; }
+      if (p.answerType === 'remainder') { box.querySelector('#ansQ').value = p.answer.q + (wrong ? 1 : 0); box.querySelector('#ansR').value = p.answer.r; }
+      else box.querySelector('#ans').value = p.answerType === 'money' ? (p.answer / 100).toFixed(2) : p.answer + (wrong ? 1 : 0);
+      box.querySelector('#submit').click();
+    },
+  };
+}
