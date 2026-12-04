@@ -12,6 +12,7 @@ A 3D browser game where kids solve equations to earn coins, then buy and upgrade
   - **Quiz Kiosks**: word problems, multiplication, division with remainders, fractions, area and perimeter, and making change.
   - **Car Dealership**: 5 cars, plus engine, tires, nitro and paint upgrades.
   - **Home**: upgrade from a tent to a mansion; add-ons and garage stalls.
+- Want to race? Drive through the START gate downtown and tap "Want to race?" (or press R). Races never start by themselves; tap ✖ Quit race or press R to stop.
 - Grab gold coins on the roads. The minimap is in the bottom-right corner.
 - Look for animals: deer and foxes in the pine forest, bunnies, squirrels and butterflies in the parks, a duck family on the forest lake, sea turtles and crabs on the beach, dolphins out at sea, and birds and geese flying overhead. They run away from cars, so they never get hit.
 - Stuck against something? Hold the gas for 3 seconds and the game moves you back a bit.

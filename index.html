@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Math Town</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>" />
-  <link rel="stylesheet" href="css/style.css?v=58" />
+  <link rel="stylesheet" href="css/style.css?v=59" />
   <script>
     // ?sandbox: a private test session that never touches this browser's saved family code or players
     if (/[?&]sandbox\b/.test(location.search)) {
@@ -16,7 +16,7 @@
     }
   </script>
   <script type="importmap">
-    {"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/", "./js/animals.js": "./js/animals.js?v=58", "./js/audio.js": "./js/audio.js?v=58", "./js/boat.js": "./js/boat.js?v=58", "./js/buildings.js": "./js/buildings.js?v=58", "./js/car.js": "./js/car.js?v=58", "./js/carwash.js": "./js/carwash.js?v=58", "./js/config.js": "./js/config.js?v=58", "./js/data.js": "./js/data.js?v=58", "./js/daynight.js": "./js/daynight.js?v=58", "./js/finds.js": "./js/finds.js?v=58", "./js/fireworks.js": "./js/fireworks.js?v=58", "./js/foliage.js": "./js/foliage.js?v=58", "./js/geyser.js": "./js/geyser.js?v=58", "./js/heights.js": "./js/heights.js?v=58", "./js/holiday.js": "./js/holiday.js?v=58", "./js/house.js": "./js/house.js?v=58", "./js/knockables.js": "./js/knockables.js?v=58", "./js/main.js": "./js/main.js?v=58", "./js/models.js": "./js/models.js?v=58", "./js/mood.js": "./js/mood.js?v=58", "./js/portal.js": "./js/portal.js?v=58", "./js/props.js": "./js/props.js?v=58", "./js/race.js": "./js/race.js?v=58", "./js/save.js": "./js/save.js?v=58", "./js/skylife.js": "./js/skylife.js?v=58", "./js/streetprops.js": "./js/streetprops.js?v=58", "./js/stunts.js": "./js/stunts.js?v=58", "./js/terrain.js": "./js/terrain.js?v=58", "./js/textures.js": "./js/textures.js?v=58", "./js/traffic.js": "./js/traffic.js?v=58", "./js/ui.js": "./js/ui.js?v=58", "./js/world.js": "./js/world.js?v=58", "./js/math/generator.js": "./js/math/generator.js?v=58", "./js/math/scale.js": "./js/math/scale.js?v=58"}}
+    {"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/", "./js/animals.js": "./js/animals.js?v=59", "./js/audio.js": "./js/audio.js?v=59", "./js/boat.js": "./js/boat.js?v=59", "./js/buildings.js": "./js/buildings.js?v=59", "./js/car.js": "./js/car.js?v=59", "./js/carwash.js": "./js/carwash.js?v=59", "./js/config.js": "./js/config.js?v=59", "./js/data.js": "./js/data.js?v=59", "./js/daynight.js": "./js/daynight.js?v=59", "./js/finds.js": "./js/finds.js?v=59", "./js/fireworks.js": "./js/fireworks.js?v=59", "./js/foliage.js": "./js/foliage.js?v=59", "./js/geyser.js": "./js/geyser.js?v=59", "./js/heights.js": "./js/heights.js?v=59", "./js/holiday.js": "./js/holiday.js?v=59", "./js/house.js": "./js/house.js?v=59", "./js/knockables.js": "./js/knockables.js?v=59", "./js/main.js": "./js/main.js?v=59", "./js/models.js": "./js/models.js?v=59", "./js/mood.js": "./js/mood.js?v=59", "./js/portal.js": "./js/portal.js?v=59", "./js/props.js": "./js/props.js?v=59", "./js/race.js": "./js/race.js?v=59", "./js/save.js": "./js/save.js?v=59", "./js/skylife.js": "./js/skylife.js?v=59", "./js/streetprops.js": "./js/streetprops.js?v=59", "./js/stunts.js": "./js/stunts.js?v=59", "./js/terrain.js": "./js/terrain.js?v=59", "./js/textures.js": "./js/textures.js?v=59", "./js/traffic.js": "./js/traffic.js?v=59", "./js/ui.js": "./js/ui.js?v=59", "./js/world.js": "./js/world.js?v=59", "./js/math/generator.js": "./js/math/generator.js?v=59", "./js/math/scale.js": "./js/math/scale.js?v=59"}}
   </script>
 </head>
 <body>
@@ -47,7 +47,7 @@
         <button data-k="KeyS">▼</button><button data-k="KeyW" class="gas">▲</button>
       </div>
     </div>
-    <div class="hint-keys">WASD drive · J jump · B horn · Space drift · Shift nitro · E enter · Esc menu</div>
+    <div class="hint-keys">WASD drive · J jump · B horn · R race · Space drift · Shift nitro · E enter · Esc menu</div>
   </div>
 
   <div id="start"></div>
@@ -55,7 +55,7 @@
   <div id="toasts"></div>
   <noscript>Math Town needs JavaScript turned on.</noscript>
 
-  <script type="module" src="js/main.js?v=58"></script>
+  <script type="module" src="js/main.js?v=59"></script>
   <script>document.getElementById('menuBtn').addEventListener('click', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));</script>
 </body>
 </html>

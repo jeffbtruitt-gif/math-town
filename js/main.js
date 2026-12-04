@@ -37,7 +37,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 4 · build 58'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 4 · build 59'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -288,6 +288,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); enterStation(); }
   if (e.code === 'KeyJ' && !e.repeat) { const j = car.jump(); if (j) { sfx(j === 'flip' ? 'buy' : 'hop'); if (j !== 'flip') award('hop'); } }
   if (e.code === 'KeyB' && !e.repeat) honk();
+  if (e.code === 'KeyR' && !e.repeat) race.key();
   if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
   if (e.code === 'KeyM') toggleMute();
   if (e.key === 'Escape') openMenu();
@@ -504,6 +505,7 @@ function enterStation() {
   if (useDock()) return;
   if (!nearStation) return;
   if (nearStation.isle) award('islander');
+  if (race.state === 'racing') race.stop(); // going into a building ends the race
   car.vx = car.vz = 0;
   const st = nearStation;
   if (st.type === 'math') UI.openMathStation(game, st);
@@ -567,7 +569,7 @@ function openMenu() {
         <div class="stunts">${FINDS.map((f) => `<div class="stunt ${(game.save.finds || {})[f.id] ? 'done' : ''}"><span class="si">${(game.save.finds || {})[f.id] ? '✅' : '❓'}</span><div><small>${(game.save.finds || {})[f.id] ? f.hint : 'Hint: ' + f.hint}</small></div></div>`).join('')}</div>
         <p class="note" style="text-align:center">Jump with <kbd>J</kbd>. Ramps are the orange arrows on the map.</p>`);
     }
-    if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, 0); } // facing the street
+    if (m === 'home') { UI.closeModal(); if (race.state === 'racing') race.stop(); car.place(home.pad.x, home.pad.z, 0); } // facing the street
     if (m === 'tow') {
       if (game.save.coins < REPAIR.tow) { UI.toast('Not enough coins for a tow. Earn some at a math station!'); return; }
       game.spend(REPAIR.tow); UI.closeModal();
@@ -853,7 +855,8 @@ function frame(now) {
       game.save.race = game.save.race || {};
       const ev = race.update(dt, now, car, game.save.race.best);
       if (ev) {
-        if (ev.type === 'start') { sfx('buy'); UI.toast('🏁 Race on! Drive through all 8 checkpoints (follow the yellow arrows on the map) and back to the finish.'); }
+        if (ev.type === 'start') { sfx('buy'); UI.toast('🏁 Race on! Drive through all 8 checkpoints (follow the yellow arrows on the map) and back to the finish. Changed your mind? Tap ✖ Quit race.'); }
+        if (ev.type === 'quit') UI.toast('🏁 Race stopped. Drive back through START any time to race again.');
         if (ev.type === 'checkpoint') sfx('coin');
         if (ev.type === 'timeout') UI.toast('⏱️ Race timed out. Drive through START to try again!');
         if (ev.type === 'finish') {

@@ -219,6 +219,10 @@ body.touch .hint-keys { display: none; }
 
 #raceHud { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); background: rgba(20,24,33,0.85); color: #fff; padding: 8px 18px; border-radius: 999px; font-size: 22px; white-space: nowrap; }
 #raceHud span { font-size: 14px; opacity: 0.85; margin-left: 8px; }
+#raceHud { pointer-events: auto; }
+#raceHud .quit { margin-left: 10px; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 700; background: #e53935; color: #fff; cursor: pointer; }
+#raceAsk { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); pointer-events: auto; border: 3px solid #ffeb3b; background: rgba(20,24,33,0.9); color: #fff; padding: 12px 22px; border-radius: 999px; font-size: 20px; cursor: pointer; white-space: nowrap; }
+#raceAsk kbd { background: #fff; color: #111; border-radius: 4px; padding: 0 6px; }
 
 .ms-body .prompt { white-space: pre-line; }
 .grade-pick { margin: 10px 0 4px; text-align: center; }

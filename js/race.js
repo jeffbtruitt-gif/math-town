@@ -1,4 +1,5 @@
-// Street race: drive through the START gate, then all 8 checkpoints in order, then back through START.
+// Street race: drive through the START gate and say yes to racing, then all 8 checkpoints in order, then back through START.
+// Racing is always a choice: the gate only asks, and you can quit any time.
 // Your best time is saved; finishing pays coins (more the first time and for a new record).
 import * as THREE from 'three';
 import { ROAD_HALF, SIDEWALK, heightAt } from './terrain.js';
@@ -36,6 +37,12 @@ export class Race {
       this.gates.push({ x, z, g, ring, ban });
     });
     this.hud = document.createElement('div'); this.hud.id = 'raceHud'; this.hud.style.display = 'none'; document.getElementById('hud').appendChild(this.hud);
+    // "Want to race?" button, shown for a few seconds after driving through START
+    this.ask = document.createElement('button'); this.ask.id = 'raceAsk'; this.ask.style.display = 'none';
+    this.ask.innerHTML = '🏁 Want to race? <b>Tap here</b> or press <kbd>R</kbd>';
+    document.getElementById('hud').appendChild(this.ask);
+    this.ask.addEventListener('click', (e) => { e.currentTarget.blur(); this.wantStart = true; });
+    this.hud.addEventListener('click', (e) => { if (e.target.closest('.quit')) this.wantQuit = true; });
     this.show();
   }
   show() { this.gates.forEach((gt, i) => { gt.ring.visible = this.state === 'idle' ? i === 0 : i === (this.next % this.gates.length); }); }
@@ -46,12 +53,18 @@ export class Race {
     for (const gt of this.gates) if (gt.ring.visible) gt.ring.rotation.y = now / 600;
     const at = (gt) => Math.hypot(car.x - gt.x, car.z - gt.z) < R;
     if (this.state === 'idle') {
-      if (at(this.gates[0]) && !this.cool) { this.state = 'racing'; this.next = 1; this.t0 = now; this.hud.style.display = ''; this.show(); return { type: 'start' }; }
-      if (!at(this.gates[0])) this.cool = false;
+      // driving through START only asks; nothing starts unless you say yes
+      if (at(this.gates[0]) && !this.cool) { this.cool = true; this.askUntil = now + 6000; this.ask.style.display = ''; }
+      if (!at(this.gates[0]) && Math.hypot(car.x - this.gates[0].x, car.z - this.gates[0].z) > R + 6) this.cool = false;
+      if (this.askUntil && now > this.askUntil) { this.askUntil = 0; this.ask.style.display = 'none'; this.wantStart = false; }
+      if (this.wantStart && this.askUntil) { this.wantStart = false; this.askUntil = 0; this.ask.style.display = 'none'; this.state = 'racing'; this.next = 1; this.t0 = now; this.hud.style.display = ''; this.show(); return { type: 'start' }; }
+      this.wantStart = false;
       return null;
     }
+    if (this.wantQuit) { this.wantQuit = false; this.stop(); return { type: 'quit' }; }
     const t = (now - this.t0) / 1000;
-    this.hud.innerHTML = `🏁 <b>${this.fmt(t)}</b> <span>checkpoint ${Math.min(this.next, this.gates.length - 1)}/${this.gates.length - 1}${best ? ` · best ${this.fmt(best)}` : ''}</span>`;
+    const html = `🏁 <b>${this.fmt(t)}</b> <span>checkpoint ${Math.min(this.next, this.gates.length - 1)}/${this.gates.length - 1}${best ? ` · best ${this.fmt(best)}` : ''}</span> <button class="quit">✖ Quit race</button>`;
+    if (html !== this.lastHtml) { this.hud.innerHTML = html; this.lastHtml = html; }
     if (t > 240) { this.stop(); return { type: 'timeout' }; }
     const gt = this.gates[this.next % this.gates.length];
     if (at(gt)) {
@@ -60,5 +73,7 @@ export class Race {
     }
     return null;
   }
-  stop() { this.state = 'idle'; this.cool = true; this.hud.style.display = 'none'; this.show(); }
+  // R: say yes to a race when asked, or quit one you're in
+  key() { if (this.state === 'racing') this.wantQuit = true; else if (this.askUntil) this.wantStart = true; }
+  stop() { this.state = 'idle'; this.cool = true; this.hud.style.display = 'none'; this.lastHtml = ''; this.show(); }
 }
