@@ -23,7 +23,7 @@ import { Fireworks } from './fireworks.js';
 import { SkyLife } from './skylife.js';
 import { CarWash } from './carwash.js';
 import { Stunts } from './stunts.js';
-import { Snow, Santa, buildChristmasTree, XMAS } from './holiday.js';
+import { Snow } from './holiday.js';
 import { Finds, FINDS, FIND_REWARD, FIND_BONUS } from './finds.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
@@ -34,7 +34,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 51'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 52'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -148,7 +148,7 @@ const fireworks = new Fireworks(scene);
 const skyLife = new SkyLife(scene);
 const carWash = new CarWash(scene, world.colliders);
 const stunts = new Stunts(scene, world.colliders);
-const snow = new Snow(scene), santa = new Santa(scene), xmasTree = buildChristmasTree(scene, XMAS.x, XMAS.z, world.colliders);
+const snow = new Snow(scene);
 const finds = new Finds(scene);
 let weather = localStorage.getItem('mathtown.weather') || 'sunny';
 snow.on = weather === 'snow';
@@ -709,7 +709,6 @@ function frame(now) {
     dayNight.update(dt, car);
     fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 });
     skyLife.update(dt, now / 1000);
-    santa.update(now / 1000); xmasTree.update(now / 1000);
     {
       game.save.finds = game.save.finds || {};
       if (finds.owner !== game.save) { finds.owner = game.save; finds.sync(game.save.finds); }
@@ -834,7 +833,6 @@ if (['127.0.0.1', 'localhost'].includes(location.hostname) || new URLSearchParam
     quality: (q) => { quality = q; applyQuality(); },
     time: (m) => { timeOfDay = m; dayNight.set(m); },
     res: () => resScale,
-    santa: () => santa.g.position.toArray(),
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }),
     fps: () => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }),
     view(x, z, h, lx, ly, lz) { game.freezeCam = { x, z, h, lx, ly, lz }; },
