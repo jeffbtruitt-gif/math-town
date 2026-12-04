@@ -44,9 +44,9 @@ export class Mood {
   inForest(x, z) { return smooth(FOREST.z0 - 18, FOREST.z0 + 6, z) * smooth(FOREST.x0, FOREST.x0 + 20, x) * smooth(FOREST.x1, FOREST.x1 - 20, x); }
 
   update(dt, x, z) {
-    if (!this.sunset) return;
+    if (!this.sunset || this.off) return; // off: the night sky is in charge
     if (!this.day || (this.side === 'day' && this.f === 0)) this.captureDay();
-    const target = this.inForest(x, z);
+    const target = this.forceSunset ? 1 : this.inForest(x, z);
     this.f += (target - this.f) * Math.min(1, dt * 1.5);
     if (Math.abs(this.f - target) < 0.002) this.f = target;
     const f = this.f, D = this.day, S = this.sunset, s = this.scene;

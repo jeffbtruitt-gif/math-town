@@ -17,6 +17,7 @@ import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
 import { RAMPS, GX as GXL } from './terrain.js';
 import { STUNTS } from './data.js';
+import { DayNight, TIMES, TIME_LABEL } from './daynight.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
@@ -26,7 +27,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 34'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 35'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -80,6 +81,7 @@ new RGBELoader().load('textures/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr
   if (sunDir.y < 0.35) { sunDir.y = 0.35; sunDir.normalize(); } // keep shadows short enough to read
   // haze color from the horizon
   scene.fog.color.setRGB(0.74, 0.84, 0.93);
+  if (window.__onSky) setTimeout(window.__onSky, 0);
 }, undefined, () => {});
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1400);
 
@@ -133,6 +135,9 @@ $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1>
 $('#start').classList.add('open');
 await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit(), loadStreetProps()]);
 const world = buildWorld(scene, renderer);
+const dayNight = new DayNight({ scene, renderer, sun, hemi, sunDir, mood, knock: world.knock });
+let timeOfDay = localStorage.getItem('mathtown.time') || 'day';
+{ const applyTime = () => { mood.captureDay(); dayNight.set(timeOfDay); }; if (skyPhotoLoaded) applyTime(); else window.__onSky = applyTime; } // once the day sky photo has loaded
 world.geysers.onBurst = () => { sfx('splash'); UI.toast('💦 Whoosh! You popped a fire hydrant!'); };
 loadPlants(scene, world.plantSpots); // loads in the background
 const traffic = new Traffic(scene);
@@ -411,6 +416,7 @@ function openMenu() {
       <button class="btn big" data-m="resume">Keep driving</button>
       <button class="btn ghost" data-m="help">How to play</button>
       <button class="btn ghost" data-m="quality">🖥️ Graphics: ${quality[0].toUpperCase() + quality.slice(1)} (click to change)</button>
+      <button class="btn ghost" data-m="time">Time of day: ${TIME_LABEL[timeOfDay]} (click to change)</button>
       <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
       <button class="btn ghost" data-m="stunts">🏆 Stunt challenges (${Object.keys(game.save.stunts || {}).length}/${STUNTS.length})</button>
       <button class="btn ghost" data-m="stats">Grown-up stats</button>
@@ -432,6 +438,11 @@ function openMenu() {
       UI.toast(quality === 'high' ? '🖥️ High: best look, needs a strong computer' : quality === 'low' ? '🖥️ Low: fastest' : '🖥️ Medium: balanced');
     }
     if (m === 'stats') UI.openStats(game);
+    if (m === 'time') {
+      timeOfDay = TIMES[(TIMES.indexOf(timeOfDay) + 1) % TIMES.length];
+      localStorage.setItem('mathtown.time', timeOfDay); dayNight.set(timeOfDay);
+      b.textContent = `Time of day: ${TIME_LABEL[timeOfDay]} (click to change)`;
+    }
     if (m === 'stunts') {
       const got = game.save.stunts || {};
       UI.openModal(`<div class="ms-head" style="--sc:#ff9800"><div><span class="ms-icon">🏆</span> <b>Stunt challenges</b></div><div class="ms-meta">${Object.keys(got).length} of ${STUNTS.length} done</div></div>
@@ -621,6 +632,7 @@ function frame(now) {
     world.geysers.update(dt);
     world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); });
     mood.update(dt, car.x, car.z);
+    dayNight.update(dt, car);
     world.knock.update(dt);
     world.water.material.map.offset.x += dt * 0.02;
     world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
@@ -713,6 +725,7 @@ if (['127.0.0.1', 'localhost'].includes(location.hostname) || new URLSearchParam
     carObj: () => car,
     heavy: () => { const out = []; scene.traverse((o) => { if (o.isMesh && o.geometry) { const g = o.geometry; const tri = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); out.push([o.name || o.parent?.name || o.type, Math.round(tri)]); } }); return out.sort((a, b) => b[1] - a[1]).slice(0, 12); },
     quality: (q) => { quality = q; applyQuality(); },
+    time: (m) => { timeOfDay = m; dayNight.set(m); },
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }),
     fps: () => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }),
     view(x, z, h, lx, ly, lz) { game.freezeCam = { x, z, h, lx, ly, lz }; },
