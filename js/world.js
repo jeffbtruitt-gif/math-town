@@ -1,5 +1,6 @@
 // The 3D town: ground, roads, sidewalks, blocks, buildings, trees, stations, scenery.
 import * as THREE from 'three';
+import { WASH } from './carwash.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildCarMesh } from './car.js';
 import { Foliage } from './foliage.js';
@@ -496,7 +497,7 @@ function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
 // Realistic version: plaster facade with real windows/doors from the Poly Haven kit.
 let DT = null;
 let STREET = null; // street furniture drawn near the camera (Poly Haven props)
-const prop = (key, x, y, z, ry = 0, sc = 1) => STREET && (key === 'tyre' || !inRampLane(x, z)) && STREET.place(key, x, y, z, ry, sc);
+const prop = (key, x, y, z, ry = 0, sc = 1) => STREET && (key === 'tyre' || !(inRampLane(x, z) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14))) && STREET.place(key, x, y, z, ry, sc);
 function makeKitBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName) {
   const faceX = Math.sign(x - Math.round(x / 60) * 60) || 1; // the side street this corner building also faces
   const top = DT.add(x, z, w, d, h, faceZ, faceX, rng, shopName);
@@ -1133,7 +1134,7 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
-  foliage.skip = (x, z) => inRampLane(x, z) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3);
+  foliage.skip = (x, z) => inRampLane(x, z) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14);
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
   STREET = new NearInstances(100);
