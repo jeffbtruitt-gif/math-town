@@ -19,6 +19,7 @@ import { RAMPS, GX as GXL } from './terrain.js';
 import { STUNTS } from './data.js';
 import { DayNight, TIMES, TIME_LABEL } from './daynight.js';
 import { Race } from './race.js';
+import { Fireworks } from './fireworks.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
@@ -28,7 +29,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 41'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 42'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -137,7 +138,10 @@ $('#start').classList.add('open');
 await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit(), loadStreetProps()]);
 const world = buildWorld(scene, renderer);
 const race = new Race(scene);
+const fireworks = new Fireworks(scene);
+const celebrate = () => { for (let k = 0; k < 3; k++) setTimeout(() => fireworks.burst(car.x + (Math.random() - 0.5) * 16, (car.y || 0) + 14 + Math.random() * 6, car.z + (Math.random() - 0.5) * 16, 80, 10), k * 350); };
 const dayNight = new DayNight({ scene, renderer, sun, hemi, sunDir, mood, knock: world.knock });
+dayNight.water = world.water;
 let timeOfDay = localStorage.getItem('mathtown.time') || 'day';
 { const applyTime = () => { mood.captureDay(); dayNight.set(timeOfDay); }; if (skyPhotoLoaded) applyTime(); else window.__onSky = applyTime; } // once the day sky photo has loaded
 world.geysers.onBurst = () => { sfx('splash'); UI.toast('💦 Whoosh! You popped a fire hydrant!'); };
@@ -283,7 +287,7 @@ function award(id) {
   game.save.stunts = game.save.stunts || {};
   if (game.save.stunts[id]) return;
   game.save.stunts[id] = Date.now();
-  game.addCoins(st.reward); sfx('win');
+  game.addCoins(st.reward); sfx('win'); celebrate();
   const done = Object.keys(game.save.stunts).length;
   const at = Math.max(performance.now() + 1200, award.next || 0); award.next = at + 2200; // one at a time
   setTimeout(() => UI.toast(`🏆 Stunt challenge: ${st.icon} ${st.name}! +${st.reward} coins (${done}/${STUNTS.length})`), at - performance.now());
@@ -646,6 +650,7 @@ function frame(now) {
     world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); });
     mood.update(dt, car.x, car.z);
     dayNight.update(dt, car);
+    fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 });
     {
       game.save.race = game.save.race || {};
       const ev = race.update(dt, now, car, game.save.race.best);
@@ -659,7 +664,7 @@ function frame(now) {
           let pay = first ? 30 : 5;
           if (record && !first) pay += 15;
           if (record) r.best = Math.round(ev.time * 10) / 10;
-          game.addCoins(pay); sfx('win'); game.persist();
+          game.addCoins(pay); sfx('win'); game.persist(); celebrate();
           UI.toast(`🏁 Finished in ${race.fmt(ev.time)}!${record ? ' 🏆 NEW BEST TIME!' : ` Best: ${race.fmt(r.best)}`} +${pay} coins`);
         }
       }

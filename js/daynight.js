@@ -1,9 +1,8 @@
 // Time of day: Day, Sunset or Night (picked in the menu).
-// Sunset reuses the forest's golden-hour sky everywhere. Night swaps in a starry Poly Haven sky
-// (Qwantani Night, CC0), dims the sun to moonlight, turns up every glowing material, lights the
+// Sunset reuses the forest's golden-hour sky everywhere. Night swaps in a starry shader sky
+// (which also lights the scene), dims the sun to moonlight, turns up every glowing material, lights the
 // street lamps nearest the car with real point lights, and switches on the car's headlights.
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 export const TIMES = ['day', 'sunset', 'night'];
 export const TIME_LABEL = { day: '☀️ Day', sunset: '🌅 Sunset', night: '🌙 Night' };
@@ -22,25 +21,43 @@ export class DayNight {
     else if (was === 'night') this.leaveNight();
   }
 
-  loadNight() {
-    if (this.nightLoading) return this.nightLoading;
-    this.nightLoading = new Promise((res) => new RGBELoader().load('textures/hdri/qwantani_night_puresky_1k.hdr', (hdr) => {
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      const pm = new THREE.PMREMGenerator(this.renderer);
-      this.night = { bg: hdr, env: pm.fromEquirectangular(hdr).texture };
-      res(true);
-    }, undefined, () => res(false)));
-    return this.nightLoading;
+  // a deep blue night sky with twinkling stars and a moon (drawn in a shader, so it costs almost nothing)
+  nightSky() {
+    if (this.sky) return this.sky;
+    const m = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { time: { value: 0 }, moon: { value: new THREE.Vector3(-0.45, 0.62, 0.35).normalize() } },
+      vertexShader: 'varying vec3 vD; void main(){ vD = normalize((modelMatrix * vec4(position,1.0)).xyz - cameraPosition); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }',
+      fragmentShader: `uniform float time; uniform vec3 moon; varying vec3 vD;
+        float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        void main(){
+          vec3 d = normalize(vD); float h = d.y;
+          vec3 col = mix(vec3(0.07, 0.11, 0.22), vec3(0.015, 0.025, 0.07), smoothstep(0.0, 0.6, h));
+          col = mix(vec3(0.05, 0.07, 0.12), col, smoothstep(-0.05, 0.08, h));
+          vec3 g = floor(d * 260.0); float s = hash(g);
+          if (s > 0.9965 && h > 0.03) { float tw = 0.6 + 0.4 * sin(time * 3.0 + s * 500.0); col += vec3(0.9, 0.92, 1.0) * tw * smoothstep(0.03, 0.2, h); }
+          float md = dot(d, moon);
+          col += vec3(0.95, 0.93, 0.85) * smoothstep(0.9993, 0.9996, md) + vec3(0.25, 0.3, 0.45) * pow(max(md, 0.0), 60.0) * 0.6;
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), m); this.sky.frustumCulled = false; this.sky.renderOrder = -1;
+    return this.sky;
   }
 
   async enterNight() {
     if (!this.mood.day) this.mood.captureDay();
     this.mood.off = true; this.scene.userData.night = true;
-    await this.loadNight();
+    if (!this.nightEnv) { // light and reflections come from the same dark starry sky
+      const sc = new THREE.Scene(), sky = this.nightSky().clone(); sky.position.set(0, 0, 0); sc.add(sky);
+      this.nightEnv = new THREE.PMREMGenerator(this.renderer).fromScene(sc, 0, 0.1, 2000).texture;
+    }
     if (this.mode !== 'night') return;
     const s = this.scene;
-    if (this.night) { s.background = this.night.bg; s.environment = this.night.env; }
-    s.backgroundIntensity = 0.16; s.environmentIntensity = 0.12;
+    s.environment = this.nightEnv;
+    s.background = new THREE.Color('#050a18'); s.add(this.nightSky()); this.sky.visible = true;
+    s.environmentIntensity = 1.0;
+    if (this.water) { this.water.material.color.set('#2c3a55'); this.water.material.envMapIntensity = 0.25; }
     this.sunDir.set(-0.45, 0.62, 0.35).normalize();
     this.sun.color.set('#9fb8ff'); this.sun.intensity = 0.5;
     this.hemi.color.set('#4a5f94'); this.hemi.groundColor.set('#1c2416'); this.hemi.intensity = 0.3;
@@ -68,6 +85,8 @@ export class DayNight {
     this.glow(false);
     this.lights.forEach((l) => { l.visible = false; });
     if (this.head) this.head.visible = false;
+    if (this.sky) this.sky.visible = false;
+    if (this.water) { this.water.material.color.set('#ffffff'); this.water.material.envMapIntensity = 1; }
   }
 
   // Every material that already glows a little (lamps, windows, signs) glows a lot more at night.
@@ -75,7 +94,7 @@ export class DayNight {
     this.scene.traverse((o) => {
       if (!o.material) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (!m || !m.emissive || (m.emissive.r + m.emissive.g + m.emissive.b) < 0.05) continue;
+        if (!m || !m.emissive || m.map || (m.emissive.r + m.emissive.g + m.emissive.b) < 0.05) continue; // textured surfaces (the sea, signs) stay as they are
         if (m.userData.dayE === undefined) m.userData.dayE = m.emissiveIntensity;
         m.emissiveIntensity = on ? Math.max(1.2, m.userData.dayE * 3.2) : m.userData.dayE;
       }
@@ -84,6 +103,7 @@ export class DayNight {
 
   update(dt, car) {
     if (this.mode !== 'night' || !this.head) return;
+    if (this.sky) { this.sky.position.copy(car.camera ? car.camera.position : { x: car.x, y: 0, z: car.z }); this.sky.material.uniforms.time.value += dt; }
     const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
     this.head.position.set(car.x + fx * 2.2, (car.y || 0) + 1.0, car.z + fz * 2.2);
     this.head.target.position.set(car.x + fx * 22, (car.y || 0) - 0.5, car.z + fz * 22);
