@@ -2106,12 +2106,12 @@ export function buildPickups(scene, count = 30) {
   for (const r of RAMPS) {
     const [lx, lz] = [r.x0 + r.s * r.L, r.z0 + r.c * r.L], g0 = groundAt(lx, lz);
     const span = 8 + r.H * 7, n = r.mega ? 8 : 5;
-    for (let k = 0; k < n; k++) { const d = 3 + k * (span / n); sky(lx + r.s * d, lz + r.c * d, g0 + r.H + 1.2 + r.H * 1.3 * Math.sin(Math.PI * (d + 2) / (span + 4))); }
+    for (let k = 0; k < n; k++) { const d = 3 + k * (span / n); sky(lx + r.s * d, lz + r.c * d, g0 + r.H + 0.6 + r.H * 0.95 * Math.sin(Math.PI * (d + 2) / (span + 4))); }
   }
   const hops = [[0, -150], [60, -90], [120, -30], [-60, 30], [0, 90], [60, 150], [120, 90], [-60, -90]];
   hops.forEach(([x, z], i) => {
     const alongX = i % 2 === 0; // over an east-west street or a north-south one
-    for (let k = -1; k <= 1; k++) { const cx = alongX ? x + k * 4 : GX[Math.floor(i / 2) % GX.length], cz = alongX ? z : BZ[i % BZ.length] + k * 4; sky(cx, cz, heightAt(cx, cz) + 3.3); }
+    for (let k = -1; k <= 1; k++) { const cx = alongX ? x + k * 4 : GX[Math.floor(i / 2) % GX.length], cz = alongX ? z : BZ[i % BZ.length] + k * 4; sky(cx, cz, heightAt(cx, cz) + 2.2); }
   });
   return pickups;
 }

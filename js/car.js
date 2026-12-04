@@ -342,6 +342,8 @@ export class Car {
         this.nitroFuel = Math.min(1, this.nitroFuel + dt * 0.12);
       }
 
+      // a speed pad: for a couple of seconds the top speed goes way up and the car surges forward
+      if (this.padBoost > 0) { this.padBoost -= dt; maxF = Math.max(maxF, T.maxSpeed) * 1.7; if (vF > 0) vF += 18 * dt; }
       if (input.up) vF += accel * dt;
       if (input.down) vF -= (vF > 0.5 ? accel * 2.2 : accel * 0.7) * dt;
       if (!input.up && !input.down) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 5 * dt);
@@ -493,7 +495,12 @@ export class Car {
       this.launchRamp = this.lastRamp || null;
       y = this.y + this.vy * dt; this.airPitch = this.pitch;
     }
-    if (!this.air) { const rp = rampAt(this.x, this.z); this.rampVy = rp ? rp.gx * this.vx + rp.gz * this.vz : 0; this.lastRamp = rp ? rp.ramp : null; }
+    if (!this.air) {
+      const rp = rampAt(this.x, this.z);
+      // keep the climbing speed from the up-slope while crossing the lip, so a fast car still takes off
+      if (rp) { const v = rp.gx * this.vx + rp.gz * this.vz; if (v > 0 || this.rampVy <= 0) this.rampVy = v; } else this.rampVy = 0;
+      this.lastRamp = rp ? rp.ramp : null;
+    }
     if (!this.air && dt && !(Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0)) this.lastLand = { x: this.x, z: this.z, h: this.heading };
     this.inSea = !this.air && Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0;
     let roll = 0;
