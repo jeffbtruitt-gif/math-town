@@ -343,10 +343,10 @@ export class Car {
       }
 
       // a speed pad: for a couple of seconds the top speed goes way up and the car surges forward
-      if (this.padBoost > 0) { this.padBoost -= dt; maxF = Math.max(maxF, T.maxSpeed) * 1.7; if (vF > 0) vF += 18 * dt; }
+      if (this.padBoost > 0) { this.padBoost -= dt; maxF = Math.max(maxF, T.maxSpeed) * 1.7; if (vF > 0 && input.up) vF += 18 * dt; } // only surges while you're pressing go
       if (input.up) vF += accel * dt;
       if (input.down) vF -= (vF > 0.5 ? accel * 2.2 : accel * 0.7) * dt;
-      if (!input.up && !input.down) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 5 * dt);
+      if (!input.up && !input.down) vF -= Math.sign(vF) * Math.min(Math.abs(vF), (8 + Math.abs(vF) * 0.3) * dt); // let go and the car slows to a stop in a few seconds (it used to coast for 10+)
       vF = Math.max(-10, Math.min(maxF, vF));
       if (vF > maxF) vF -= (vF - maxF) * 3 * dt;
       // Off-road drag pulls fast cars down to the terrain limit
@@ -400,7 +400,7 @@ export class Car {
   }
 
   // Record how hard we hit something (impact speed into the obstacle).
-  impact(v, factor = 1) { if (v > 9) this.hit = Math.max(this.hit, (v - 9) * 0.9 * factor); } // gentle: about 40% of the old damage
+  impact(v, factor = 1) { if (v > 12) this.hit = Math.max(this.hit, (v - 12) * 0.5 * factor); } // gentle: only real crashes count, and they do about half the damage they used to
 
   collide(colliders, smalls, now, movers = []) {
     const r = this.tune.radius;
@@ -419,7 +419,7 @@ export class Car {
         const nz = d2 ? dz / d : 0;
         this.x += nx * (r - d); this.z += nz * (r - d);
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.impact(-vn, b.soft ? 0.3 : 1); this.vx -= vn * nx * 1.4; this.vz -= vn * nz * 1.4; this.vx *= 0.7; this.vz *= 0.7; }
+        if (vn < 0) { this.impact(-vn, b.soft ? 0.3 : (b.maxX - b.minX < 1.6 && b.maxZ - b.minZ < 1.6) ? 0.2 : 1); // signs and posts barely hurt this.vx -= vn * nx * 1.4; this.vz -= vn * nz * 1.4; this.vx *= 0.7; this.vz *= 0.7; }
       }
     }
     for (const s of smalls) {
@@ -438,7 +438,7 @@ export class Car {
         const nx = dx / d, nz = dz / d;
         this.x = s.x + nx * rr; this.z = s.z + nz * rr;
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.impact(-vn, 0.6); this.vx -= vn * nx * 1.3; this.vz -= vn * nz * 1.3; this.vx *= 0.75; this.vz *= 0.75; }
+        if (vn < 0) { this.impact(-vn, 0.3); this.vx -= vn * nx * 1.3; this.vz -= vn * nz * 1.3; this.vx *= 0.75; this.vz *= 0.75; }
       }
     }
     for (const m of movers) {

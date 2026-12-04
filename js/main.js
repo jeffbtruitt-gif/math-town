@@ -37,7 +37,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 4 · build 57'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 4 · build 58'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -304,7 +304,12 @@ if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) {
     b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
   }
 }
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+// Never leave a button "held down" by mistake (that made the car drive itself): when the tab is hidden,
+// the window loses focus, or the last finger leaves the screen, let go of everything.
+function releaseAll() { for (const k in keys) keys[k] = false; for (const b of document.querySelectorAll('#touch .on')) b.classList.remove('on'); }
+window.addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+for (const ev of ['touchend', 'touchcancel']) document.addEventListener(ev, (e) => { if (!e.touches || e.touches.length === 0) releaseAll(); }, { passive: true });
 function readInput() {
   const m = UI.modalOpen() || !game.playing;
   input.up = !m && (keys.KeyW || keys.ArrowUp);
