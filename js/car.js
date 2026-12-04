@@ -297,6 +297,7 @@ export class Car {
   get forwardSpeed() { return this.vx * Math.sin(this.heading) + this.vz * Math.cos(this.heading); }
 
   update(dt, input, colliders, smalls, now, movers = []) {
+    if (this.scripted) { this.syncMesh(dt, 0); return { onRoad: true, hit: 0 }; } // riding the loop
     const T = this.tune;
     this.hit = 0;
     // Damage: 0-100. Worse damage = slower; at 100 the car limps along.
@@ -445,6 +446,12 @@ export class Car {
   syncMesh(dt = 0, vF = 0) {
     if (!this.mesh) return;
     const g = this.mesh.group;
+    if (this.scripted && this.loopY != null) { // on the loop: wheels on the track, roof towards the middle
+      this.y = this.loopY; this.air = false;
+      g.position.set(this.x, this.loopY, this.z); g.rotation.order = 'YXZ'; g.rotation.set(-this.loopPitch, this.heading, 0);
+      for (const w of this.mesh.wheels || []) w.rotation.x += dt * 12;
+      return;
+    }
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const ground = heightAt(this.x, this.z);
     const G = 18; // a bit stronger than real gravity: snappy, cartoon jumps

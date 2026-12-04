@@ -1,6 +1,7 @@
 // The 3D town: ground, roads, sidewalks, blocks, buildings, trees, stations, scenery.
 import * as THREE from 'three';
 import { WASH } from './carwash.js';
+import { LOOP } from './stunts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildCarMesh } from './car.js';
 import { Foliage } from './foliage.js';
@@ -50,6 +51,7 @@ function sandAt(x, z, y) {
 export function isRoad(x, z) {
   if (rampAt(x, z) || onRunway(x, z)) return true; // full grip and speed on the jumps
   if (x > PIER.x0 && pierAt(x, z) !== null) return true; // the pier's boardwalk
+  if (x > LOOP.x - 45 && x < LOOP.x + 25 && Math.abs(z - LOOP.z) < LOOP.w) return true; // the loop's paved run-up
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
   const edge = ROAD_HALF + SIDEWALK;
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
@@ -497,7 +499,7 @@ function makeBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName = null) {
 // Realistic version: plaster facade with real windows/doors from the Poly Haven kit.
 let DT = null;
 let STREET = null; // street furniture drawn near the camera (Poly Haven props)
-const prop = (key, x, y, z, ry = 0, sc = 1) => STREET && (key === 'tyre' || !(inRampLane(x, z) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14))) && STREET.place(key, x, y, z, ry, sc);
+const prop = (key, x, y, z, ry = 0, sc = 1) => STREET && (key === 'tyre' || !(inRampLane(x, z) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14))) && STREET.place(key, x, y, z, ry, sc);
 function makeKitBuilding(scene, B, rng, x, z, w, d, h, faceZ, shopName) {
   const faceX = Math.sign(x - Math.round(x / 60) * 60) || 1; // the side street this corner building also faces
   const top = DT.add(x, z, w, d, h, faceZ, faceX, rng, shopName);
@@ -1134,7 +1136,7 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
-  foliage.skip = (x, z) => inRampLane(x, z) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14);
+  foliage.skip = (x, z) => inRampLane(x, z) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14);
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
   STREET = new NearInstances(100);
@@ -1635,7 +1637,7 @@ export function buildWorld(scene, renderer) {
   // beach umbrellas and towels
   for (let i = 0; i < 14; i++) {
     const a = rng() * Math.PI * 2;
-    const [x, z] = islandPoint(a, ISLAND.town + 22); if (nearRiver(x, z, 6)) continue;
+    const [x, z] = islandPoint(a, ISLAND.town + 22); if (nearRiver(x, z, 6) || inRampLane(x, z) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14) || (x > 184 && Math.abs(z - PIER.z) < 12) || Math.hypot(x - 204, z + 204) < 14) continue;
     const y = Math.max(0, terrainY(x, z)), col = ['#e53935', '#fdd835', '#1e88e5', '#ff7043', '#ab47bc'][i % 5];
     B.add(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6), 'metal', M.metal, { x, y: y + 1.3, z });
     B.add(new THREE.ConeGeometry(1.8, 0.7, 10), 'umb' + col, () => mat(col, { side: THREE.DoubleSide }), { x, y: y + 2.6, z });

@@ -131,5 +131,6 @@ export const STUNTS = [
   { id: 'mega', icon: '🚀', name: 'Mega jump', desc: 'Fly off the MEGA ramp on the east beach', reward: 30 },
   { id: 'sky', icon: '☁️', name: 'Sky high', desc: '3 seconds in the air in one jump', reward: 50 },
   { id: 'catcher', icon: '🪙', name: 'Coin catcher', desc: 'Grab 20 coins up in the air', reward: 25 },
+  { id: 'loop', icon: '🎢', name: 'Loop-the-loop', desc: 'Drive all the way round the loop on the south beach', reward: 30 },
   { id: 'treasure', icon: '🏴‍☠️', name: 'Pirate', desc: 'Find the treasure chest on the beach', reward: 20 },
 ];

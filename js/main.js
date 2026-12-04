@@ -22,6 +22,7 @@ import { Race } from './race.js';
 import { Fireworks } from './fireworks.js';
 import { SkyLife } from './skylife.js';
 import { CarWash } from './carwash.js';
+import { Stunts } from './stunts.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
@@ -31,7 +32,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 46'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 47'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -144,6 +145,7 @@ const race = new Race(scene);
 const fireworks = new Fireworks(scene);
 const skyLife = new SkyLife(scene);
 const carWash = new CarWash(scene, world.colliders);
+const stunts = new Stunts(scene, world.colliders);
 const celebrate = () => { for (let k = 0; k < 3; k++) setTimeout(() => fireworks.burst(car.x + (Math.random() - 0.5) * 16, (car.y || 0) + 14 + Math.random() * 6, car.z + (Math.random() - 0.5) * 16, 80, 10), k * 350); };
 const dayNight = new DayNight({ scene, renderer, sun, hemi, sunDir, mood, knock: world.knock });
 dayNight.water = world.water;
@@ -258,6 +260,7 @@ window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); enterStation(); }
   if (e.code === 'KeyJ' && !e.repeat) { const j = car.jump(); if (j) { sfx(j === 'flip' ? 'buy' : 'hop'); if (j !== 'flip') award('hop'); } }
+  if (e.code === 'KeyB' && !e.repeat) honk();
   if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
   if (e.code === 'KeyM') toggleMute();
   if (e.key === 'Escape') openMenu();
@@ -297,6 +300,12 @@ function award(id) {
   const at = Math.max(performance.now() + 1200, award.next || 0); award.next = at + 2200; // one at a time
   setTimeout(() => UI.toast(`🏆 Stunt challenge: ${st.icon} ${st.name}! +${st.reward} coins (${done}/${STUNTS.length})`), at - performance.now());
   game.persist();
+}
+function honk() {
+  if (muted || !window.AudioContext) return;
+  const ac = honk.ac || (honk.ac = new AudioContext()), t = ac.currentTime, g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.setValueAtTime(0.18, t + 0.32); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45); g.connect(ac.destination);
+  for (const f of [349, 440]) { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + 0.46); }
 }
 function sfx(name) {
   if (muted) return;
@@ -383,6 +392,7 @@ const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = 
   { const [x, y] = toMM(275, 152); c.fillText('🎡', x, y); }
   { const [x, y] = toMM(204, -204); c.fillText('🗼', x, y); }
   { const [x, y] = toMM(168, 60); c.fillText('🧽', x, y); }
+  { const [x, y] = toMM(142, -194); c.fillText('🎢', x, y); }
   const [wx] = toMM(GRID_WEST - 10, 0);
   c.fillStyle = 'rgba(96,160,84,0.95)'; c.fillRect(wx, 0, MM - wx, MM); // the Heights are shaded darker
   { const [fx0, fz0] = toMM(215, 186); const [fx1] = toMM(-110, 186); c.fillStyle = 'rgba(46,94,52,0.95)'; c.fillRect(fx0, 0, fx1 - fx0, fz0); } // pine forest
@@ -596,6 +606,13 @@ function frame(now) {
   if (game.playing && game.save) {
     readInput();
     traffic.update(dt, car);
+    const sev = stunts.update(dt, now / 1000, car);
+    if (sev) {
+      if (sev.type === 'boost') { sfx('hop'); UI.toast('⚡ BOOST!'); }
+      if (sev.type === 'tooSlow') UI.toast('🎢 Too slow for the loop! Back up and hit the blue boost pad first.');
+      if (sev.type === 'loopStart') sfx('buy');
+      if (sev.type === 'loopDone') { sfx('win'); award('loop'); const pay = game.save.loopPaidAt && now - game.save.loopPaidAt < 120000 ? 0 : 5; if (pay) { game.save.loopPaidAt = now; game.addCoins(pay); } UI.toast(`🎢 LOOP-THE-LOOP!${pay ? ' +5 coins' : ''}`); celebrate(); }
+    }
     const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
     if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
     // came down in the river? splash, and back to the ramp

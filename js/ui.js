@@ -73,7 +73,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 3 · build 46</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 3 · build 47</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
@@ -432,6 +432,8 @@ export function openHelp() {
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</div><span>Drive</span>
         <div><kbd>Space</kbd></div><span>Handbrake (drift!)</span>
         <div><kbd>J</kbd></div><span>Jump! Press J again in the air for a front flip. Steer in the air to spin. Tricks earn coins!</span>
+        <div><kbd>B</kbd></div><span>Beep the horn!</span>
+        <div>🎢</div><span>Loop-the-loop on the south beach: hit the blue boost pad, then drive straight in</span>
         <div>🏁</div><span>Street race: drive through the START gate downtown, then every checkpoint, then back to finish. Beat your best time!</span>
         <div><kbd>Shift</kbd></div><span>Nitro boost (after a Nitro upgrade)</span>
         <div><kbd>E</kbd> or <kbd>Enter</kbd></div><span>Go inside when you're on a glowing circle</span>
