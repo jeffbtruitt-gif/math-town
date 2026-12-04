@@ -35,12 +35,12 @@ export class DayNight {
 
   async enterNight() {
     if (!this.mood.day) this.mood.captureDay();
-    this.mood.off = true;
+    this.mood.off = true; this.scene.userData.night = true;
     await this.loadNight();
     if (this.mode !== 'night') return;
     const s = this.scene;
     if (this.night) { s.background = this.night.bg; s.environment = this.night.env; }
-    s.backgroundIntensity = 0.35; s.environmentIntensity = 0.12;
+    s.backgroundIntensity = 0.16; s.environmentIntensity = 0.12;
     this.sunDir.set(-0.45, 0.62, 0.35).normalize();
     this.sun.color.set('#9fb8ff'); this.sun.intensity = 0.5;
     this.hemi.color.set('#4a5f94'); this.hemi.groundColor.set('#1c2416'); this.hemi.intensity = 0.3;
@@ -56,7 +56,7 @@ export class DayNight {
   }
 
   leaveNight() {
-    this.mood.off = false;
+    this.mood.off = false; this.scene.userData.night = false;
     const D = this.mood.day, s = this.scene;
     if (D) {
       s.background = D.bg; s.environment = D.env; s.backgroundIntensity = D.bgI; s.environmentIntensity = D.envI;

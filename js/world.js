@@ -1819,10 +1819,47 @@ export function buildWorld(scene, renderer) {
   colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5 }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5 }); // the forest mountain stays open
 
   const pier = buildPier(scene, B, colliders);
+  const lighthouse = buildLighthouse(scene, colliders);
   B.flush(scene);
   knock.finish();
-  const fun2 = (dt, now, car, onTreasure) => { fun(dt, now, car, onTreasure); pier.update(dt, now / 1000); };
+  const fun2 = (dt, now, car, onTreasure) => { fun(dt, now, car, onTreasure); pier.update(dt, now / 1000); lighthouse.update(dt, now / 1000, scene); };
   return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown, fun: fun2 };
+}
+
+// ---------- A red-and-white lighthouse on the south-east point; its beam sweeps the sea at night ----------
+function buildLighthouse(scene, colliders) {
+  const L = { x: 204, z: -204 }, y0 = Math.max(0, terrainY(L.x, L.z));
+  const g = new THREE.Group(); g.position.set(L.x, y0, L.z); scene.add(g);
+  const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d');
+  for (let i = 0; i < 5; i++) { x.fillStyle = i % 2 ? '#ffffff' : '#d32f2f'; x.fillRect(0, i * 256 / 5, 64, 256 / 5 + 1); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const stone = pbrMat('brushed_concrete', 2, 1, { color: '#9e9a90' });
+  add(new THREE.CylinderGeometry(4.2, 4.8, 1.4, 24), stone, 0, 0.7, 0);
+  add(new THREE.CylinderGeometry(1.9, 2.7, 17, 28), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), 0, 9.9, 0);
+  const black = mat('#262b31', { roughness: 0.5, metalness: 0.4 });
+  add(new THREE.CylinderGeometry(2.7, 2.5, 0.4, 24), black, 0, 18.6, 0); // the gallery
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; add(new THREE.CylinderGeometry(0.04, 0.04, 1, 4), black, Math.cos(a) * 2.6, 19.3, Math.sin(a) * 2.6); }
+  add(new THREE.TorusGeometry(2.6, 0.05, 4, 32).rotateX(Math.PI / 2), black, 0, 19.8, 0);
+  add(new THREE.CylinderGeometry(1.5, 1.5, 2.2, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#cfe8f5', transparent: true, opacity: 0.35, roughness: 0.05, side: THREE.DoubleSide }), 0, 19.9, 0);
+  const lamp = add(new THREE.SphereGeometry(0.7, 16, 12), new THREE.MeshStandardMaterial({ color: '#fff7d6', emissive: '#ffe082', emissiveIntensity: 1.5 }), 0, 19.9, 0);
+  add(new THREE.ConeGeometry(1.9, 1.6, 16), mat('#b71c1c'), 0, 21.8, 0);
+  add(new THREE.SphereGeometry(0.25, 10, 8), black, 0, 22.7, 0);
+  // a little door and windows
+  add(new THREE.BoxGeometry(1.2, 2.2, 0.3), mat('#3e2a1e'), 0, 2.5, 2.62);
+  for (const yy of [7, 11.5, 15.5]) add(new THREE.BoxGeometry(0.6, 0.9, 0.3), mat('#2e4a5e'), 0, yy, 2.35 - (yy - 2) * 0.045);
+  // keeper's cottage
+  add(new THREE.BoxGeometry(6, 3.2, 4.4), mat('#fafafa'), -8, 1.6, 2);
+  const roof = add(gableRoofGeo(6.2, 4.6, 1.8), mat('#b71c1c'), -8, 3.2, 2); roof.rotation.y = Math.PI / 2;
+  add(new THREE.BoxGeometry(1, 1.9, 0.2), mat('#1e6fd9'), -8, 0.95, 4.25);
+  for (const sx of [-1.8, 1.8]) add(new THREE.BoxGeometry(0.9, 0.9, 0.2), mat('#2e4a5e'), -8 + sx, 1.8, 4.25);
+  colliders.push({ minX: L.x - 4.6, maxX: L.x + 4.6, minZ: L.z - 4.6, maxZ: L.z + 4.6 }, { minX: L.x - 11.2, maxX: L.x - 4.8, minZ: L.z - 0.4, maxZ: L.z + 4.4 });
+  // the beam: two long soft cones that sweep round (only at night)
+  const beamM = new THREE.MeshBasicMaterial({ color: '#fff3c0', transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const beam = new THREE.Group(); beam.position.set(L.x, y0 + 19.9, L.z); scene.add(beam);
+  for (const s of [1, -1]) { const b = new THREE.Mesh(new THREE.ConeGeometry(9, 120, 24, 1, true).translate(0, -60, 0).rotateZ(s * Math.PI / 2), beamM); b.rotation.z += s * 0.04; beam.add(b); }
+  beam.visible = false;
+  return { update(dt, t, sc) { const night = !!sc.userData.night; beam.visible = night; if (night) beam.rotation.y = t * 0.6; lamp.material.emissiveIntensity = night ? 3 : 1.5; } };
 }
 
 // ---------- The Math Pier: boardwalk, pilings, lamps, a Ferris wheel, a carousel and snack stands ----------
