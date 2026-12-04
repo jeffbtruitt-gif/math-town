@@ -216,3 +216,6 @@ body.touch .hint-keys { display: none; }
 #touch button.gas { background: rgba(46,125,50,0.6); }
 #touch button.on { background: rgba(255,255,255,0.45); }
 @media (max-width: 760px) { #touch button { width: 70px; height: 70px; font-size: 26px; } #touch .tpad.right { right: 14px; bottom: 200px; } #minimap { width: 120px; height: 120px; } }
+
+#raceHud { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); background: rgba(20,24,33,0.85); color: #fff; padding: 8px 18px; border-radius: 999px; font-size: 22px; white-space: nowrap; }
+#raceHud span { font-size: 14px; opacity: 0.85; margin-left: 8px; }

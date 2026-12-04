@@ -18,6 +18,7 @@ const engineSound = new EngineSound();
 import { RAMPS, GX as GXL } from './terrain.js';
 import { STUNTS } from './data.js';
 import { DayNight, TIMES, TIME_LABEL } from './daynight.js';
+import { Race } from './race.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
@@ -27,7 +28,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 40'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 41'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -135,6 +136,7 @@ $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1>
 $('#start').classList.add('open');
 await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit(), loadStreetProps()]);
 const world = buildWorld(scene, renderer);
+const race = new Race(scene);
 const dayNight = new DayNight({ scene, renderer, sun, hemi, sunDir, mood, knock: world.knock });
 let timeOfDay = localStorage.getItem('mathtown.time') || 'day';
 { const applyTime = () => { mood.captureDay(); dayNight.set(timeOfDay); }; if (skyPhotoLoaded) applyTime(); else window.__onSky = applyTime; } // once the day sky photo has loaded
@@ -391,6 +393,7 @@ function drawMinimap() {
   mctx.clearRect(0, 0, MM, MM);
   mctx.drawImage(mmBase, 0, 0);
   mctx.fillStyle = '#ffd23f';
+  { const ng = race.nextGate(); const [gx, gy] = toMM(ng.x, ng.z); mctx.save(); mctx.fillStyle = race.state === 'racing' ? '#ffeb3b' : '#ffffff'; mctx.strokeStyle = '#111'; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(gx, gy, race.state === 'racing' ? 6 : 4.5, 0, 7); mctx.fill(); mctx.stroke(); mctx.fillStyle = '#111'; mctx.font = 'bold 8px sans-serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('🏁', gx, gy - 9); mctx.restore(); }
   for (const p of pickups) if (p.mesh.visible && p.yAbs === undefined) { const [x, y] = toMM(p.x, p.z); mctx.fillRect(x - 1, y - 1, 2, 2); }
   mctx.font = '13px system-ui';
   mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
@@ -643,6 +646,24 @@ function frame(now) {
     world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); });
     mood.update(dt, car.x, car.z);
     dayNight.update(dt, car);
+    {
+      game.save.race = game.save.race || {};
+      const ev = race.update(dt, now, car, game.save.race.best);
+      if (ev) {
+        if (ev.type === 'start') { sfx('buy'); UI.toast('🏁 Race on! Drive through all 8 checkpoints (follow the yellow arrows on the map) and back to the finish.'); }
+        if (ev.type === 'checkpoint') sfx('coin');
+        if (ev.type === 'timeout') UI.toast('⏱️ Race timed out. Drive through START to try again!');
+        if (ev.type === 'finish') {
+          const r = game.save.race, first = !r.finishes, record = !r.best || ev.time < r.best;
+          r.finishes = (r.finishes || 0) + 1;
+          let pay = first ? 30 : 5;
+          if (record && !first) pay += 15;
+          if (record) r.best = Math.round(ev.time * 10) / 10;
+          game.addCoins(pay); sfx('win'); game.persist();
+          UI.toast(`🏁 Finished in ${race.fmt(ev.time)}!${record ? ' 🏆 NEW BEST TIME!' : ` Best: ${race.fmt(r.best)}`} +${pay} coins`);
+        }
+      }
+    }
     world.knock.update(dt);
     world.water.material.map.offset.x += dt * 0.02;
     world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
