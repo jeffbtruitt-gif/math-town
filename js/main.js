@@ -20,6 +20,7 @@ import { STUNTS } from './data.js';
 import { DayNight, TIMES, TIME_LABEL } from './daynight.js';
 import { Race } from './race.js';
 import { Fireworks } from './fireworks.js';
+import { SkyLife } from './skylife.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
@@ -29,7 +30,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 43'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 44'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -139,6 +140,7 @@ await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit(), loadStre
 const world = buildWorld(scene, renderer);
 const race = new Race(scene);
 const fireworks = new Fireworks(scene);
+const skyLife = new SkyLife(scene);
 const celebrate = () => { for (let k = 0; k < 3; k++) setTimeout(() => fireworks.burst(car.x + (Math.random() - 0.5) * 16, (car.y || 0) + 14 + Math.random() * 6, car.z + (Math.random() - 0.5) * 16, 80, 10), k * 350); };
 const dayNight = new DayNight({ scene, renderer, sun, hemi, sunDir, mood, knock: world.knock });
 dayNight.water = world.water;
@@ -658,6 +660,7 @@ function frame(now) {
     mood.update(dt, car.x, car.z);
     dayNight.update(dt, car);
     fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 });
+    skyLife.update(dt, now / 1000);
     {
       game.save.race = game.save.race || {};
       const ev = race.update(dt, now, car, game.save.race.best);
