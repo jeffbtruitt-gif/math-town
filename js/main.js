@@ -1,5 +1,7 @@
 // Math Town: game bootstrap, loop, HUD, minimap and station triggers.
 import * as THREE from 'three';
+import { DOCKS } from './world.js';
+import { Wake } from './boat.js';
 import { buildWorld, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE } from './world.js';
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R } from './terrain.js';
 import { Car } from './car.js';
@@ -15,7 +17,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EngineSound } from './audio.js';
 const engineSound = new EngineSound();
-import { RAMPS, GX as GXL, PIER } from './terrain.js';
+import { RAMPS, GX as GXL, PIER, ISLES, onIsle } from './terrain.js';
 import { STUNTS } from './data.js';
 import { DayNight, TIMES, TIME_LABEL } from './daynight.js';
 import { Race } from './race.js';
@@ -34,7 +36,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 52'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 53'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -150,6 +152,8 @@ const carWash = new CarWash(scene, world.colliders);
 const stunts = new Stunts(scene, world.colliders);
 const snow = new Snow(scene);
 const finds = new Finds(scene);
+const wake = new Wake(scene);
+let nearDock = null;
 let weather = localStorage.getItem('mathtown.weather') || 'sunny';
 snow.on = weather === 'snow';
 const celebrate = () => { for (let k = 0; k < 3; k++) setTimeout(() => fireworks.burst(car.x + (Math.random() - 0.5) * 16, (car.y || 0) + 14 + Math.random() * 6, car.z + (Math.random() - 0.5) * 16, 80, 10), k * 350); };
@@ -383,12 +387,17 @@ const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
 // ---------- Minimap ----------
 const mm = $('#minimap'); const mctx = mm.getContext('2d');
-const MM = 180, MAPX0 = -255, MAPX1 = 296, MAPZ0 = -216, MAPZ1 = 275, MS = MM / Math.max(MAPX1 - MAPX0, MAPZ1 - MAPZ0), MAPXC = (MAPX0 + MAPX1) / 2, MAPZC = (MAPZ0 + MAPZ1) / 2;
-const toMM = (x, z) => [MM / 2 - (x - MAPXC) * MS, MM / 2 - (z - MAPZC) * MS]; // flipped so "forward" matches the chase view from home
+const MM = 180;
+const mapView = (x0, x1, z0, z1) => ({ s: MM / Math.max(x1 - x0, z1 - z0), xc: (x0 + x1) / 2, zc: (z0 + z1) / 2 });
+const VIEW_TOWN = mapView(-255, 296, -216, 275), VIEW_SEA = mapView(-260, 470, -400, 280); // the sea view shows the islands too
+let MV = VIEW_TOWN, MS = MV.s;
+const toMM = (x, z) => [MM / 2 - (x - MV.xc) * MV.s, MM / 2 - (z - MV.zc) * MV.s]; // flipped so "forward" matches the chase view from home
 // The roads never change, so draw them once.
 const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = MM;
-{
-  const c = mmBase.getContext('2d');
+const mmSea = document.createElement('canvas'); mmSea.width = mmSea.height = MM;
+for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
+  MV = view; MS = view.s;
+  const c = cv.getContext('2d');
   c.fillStyle = 'rgba(61,159,214,0.95)'; c.fillRect(0, 0, MM, MM); // the sea
   { const [a, b] = toMM(212, 212), [d, e] = toMM(-212 / 0.7, -212); c.fillStyle = 'rgba(230,206,150,0.97)'; c.fillRect(a, b, d - a, e - b); } // beach
   { const [a, b] = toMM(180, 180 + 200), [d, e] = toMM(-180 / 0.7, -180); c.fillStyle = 'rgba(124,195,106,0.97)'; c.fillRect(a, b, d - a, e - b); } // land
@@ -421,10 +430,21 @@ const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = 
     c.save(); c.translate(x, y); c.rotate(ang); c.fillStyle = r.mega ? '#e53935' : '#ff9800'; c.strokeStyle = '#1d1d1d'; c.lineWidth = 1;
     c.beginPath(); c.moveTo(k, 0); c.lineTo(-k * 0.8, k * 0.75); c.lineTo(-k * 0.8, -k * 0.75); c.closePath(); c.fill(); c.stroke(); c.restore();
   }
+  // the islands and the boat docks
+  for (const I of ISLES) {
+    const [x, y] = toMM(I.x, I.z);
+    c.fillStyle = 'rgba(230,206,150,0.97)'; c.beginPath(); c.arc(x, y, I.r * MS, 0, 7); c.fill();
+    c.fillStyle = 'rgba(124,195,106,0.97)'; c.beginPath(); c.arc(x, y, (I.r - 14) * MS, 0, 7); c.fill();
+  }
+  c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const d of DOCKS) { const [x, y] = toMM(d.land.x, d.land.z); c.fillText('⛵', x, y); }
 }
+MV = VIEW_TOWN; MS = MV.s;
 function drawMinimap() {
+  const sea = car.boat || !!onIsle(car.x, car.z);
+  MV = sea ? VIEW_SEA : VIEW_TOWN; MS = MV.s;
   mctx.clearRect(0, 0, MM, MM);
-  mctx.drawImage(mmBase, 0, 0);
+  mctx.drawImage(sea ? mmSea : mmBase, 0, 0);
   mctx.fillStyle = '#ffd23f';
   { const ng = race.nextGate(); const [gx, gy] = toMM(ng.x, ng.z); mctx.save(); mctx.fillStyle = race.state === 'racing' ? '#ffeb3b' : '#ffffff'; mctx.strokeStyle = '#111'; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(gx, gy, race.state === 'racing' ? 6 : 4.5, 0, 7); mctx.fill(); mctx.stroke(); mctx.fillStyle = '#111'; mctx.font = 'bold 8px sans-serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('🏁', gx, gy - 9); mctx.restore(); }
   for (const p of pickups) if (p.mesh.visible && p.yAbs === undefined) { const [x, y] = toMM(p.x, p.z); mctx.fillRect(x - 1, y - 1, 2, 2); }
@@ -445,8 +465,23 @@ function drawMinimap() {
 // ---------- Stations ----------
 let nearStation = null;
 $('#prompt').addEventListener('click', () => enterStation());
+function useDock() {
+  const d = nearDock; if (!d) return false;
+  if (car.boat) { // drive off onto the island
+    car.boat = false; car.boatV = 0; car.place(d.land.x, d.land.z, d.land.h);
+    sfx('splash'); UI.toast(`🏝️ Welcome to ${d.name}!`);
+  } else {
+    car.place(d.water.x, d.water.z, d.water.h); car.boat = true; car.boatV = 0; car.vx = car.vz = 0;
+    sfx('buy'); UI.toast('⛵ All aboard! W to go, A/D to steer. Find another dock (blue ring) and press E to drive off.');
+    award('sailor');
+  }
+  return true;
+}
 function enterStation() {
-  if (!nearStation || UI.modalOpen()) return;
+  if (UI.modalOpen()) return;
+  if (useDock()) return;
+  if (!nearStation) return;
+  if (nearStation.isle) award('islander');
   car.vx = car.vz = 0;
   const st = nearStation;
   if (st.type === 'math') UI.openMathStation(game, st);
@@ -499,7 +534,7 @@ function openMenu() {
       UI.openModal(`<div class="ms-head" style="--sc:#ff9800"><div><span class="ms-icon">🏆</span> <b>Stunt challenges</b></div><div class="ms-meta">${Object.keys(got).length} of ${STUNTS.length} done</div></div>
         <div class="stunts">${STUNTS.map((x) => `<div class="stunt ${got[x.id] ? 'done' : ''}"><span class="si">${got[x.id] ? '✅' : x.icon}</span><div><b>${x.name}</b><br><small>${x.desc}</small></div><span class="sr">+${x.reward} 🪙</span></div>`).join('')}</div>
         <div class="ms-head" style="--sc:#ffb300;margin-top:10px"><div><span class="ms-icon">🥧</span> <b>Golden π hunt</b></div><div class="ms-meta">${Object.keys(game.save.finds || {}).length} of ${FINDS.length} found</div></div>
-        <p class="note">Ten golden π symbols are hidden around the island. Look for their light beams! Each one is worth ${FIND_REWARD} coins, and finding all of them pays ${FIND_BONUS} more.</p>
+        <p class="note">${FINDS.length} golden π symbols are hidden around town and the islands. Look for their light beams! Each one is worth ${FIND_REWARD} coins, and finding all of them pays ${FIND_BONUS} more.</p>
         <div class="stunts">${FINDS.map((f) => `<div class="stunt ${(game.save.finds || {})[f.id] ? 'done' : ''}"><span class="si">${(game.save.finds || {})[f.id] ? '✅' : '❓'}</span><div><small>${(game.save.finds || {})[f.id] ? f.hint : 'Hint: ' + f.hint}</small></div></div>`).join('')}</div>
         <p class="note" style="text-align:center">Jump with <kbd>J</kbd>. Ramps are the orange arrows on the map.</p>`);
     }
@@ -630,7 +665,7 @@ function frame(now) {
     const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
     if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
     // came down in the river? splash, and back to the ramp
-    if (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5))) {
+    if (!car.boat && (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5)))) {
       let best = null, bd = 1e9; for (const r of RAMPS) if (r.river) { const d = Math.hypot(car.x - r.x0, car.z - r.z0); if (d < bd) { bd = d; best = r; } }
       if (best && (bd < 90 || !car.lastLand)) car.place(best.x0 - best.s * 10, best.z0 - best.c * 10, best.a);
       else if (car.lastLand) car.place(car.lastLand.x, car.lastLand.z, car.lastLand.h + Math.PI);
@@ -688,9 +723,20 @@ function frame(now) {
       if (d < s.pad.r) nearStation = s;
       if (s.portal) s.portal.userData.update(now, d < s.pad.r, dt);
     }
+    // boat docks: on land (to board) or in the water by the jetty (to drive off)
+    nearDock = null;
+    for (const d of DOCKS) {
+      const p = car.boat ? d.water : d.land, dd = Math.hypot(car.x - p.x, car.z - p.z);
+      if (dd < (car.boat ? 12 : 5)) nearDock = d;
+      if (d.portal) d.portal.userData.update(now, !car.boat && dd < 5, dt);
+    }
+    wake.update(dt, car);
     const prompt = $('#prompt');
-    if (nearStation && !UI.modalOpen()) {
-      prompt.innerHTML = `${nearStation.icon} <b>${nearStation.name}</b>: press <kbd>E</kbd> or tap here to go in`;
+    if (nearDock && !UI.modalOpen()) {
+      prompt.innerHTML = car.boat ? `⛵ <b>${nearDock.name} dock</b>: press <kbd>E</kbd> to drive off the boat` : `⛵ <b>Boat dock</b>: press <kbd>E</kbd> to drive onto the boat`;
+      prompt.classList.add('show');
+    } else if (nearStation && !UI.modalOpen()) {
+      prompt.innerHTML = `${nearStation.icon} <b>${nearStation.name}</b>${nearStation.payMult ? ' (pays double!)' : ''}: press <kbd>E</kbd> or tap here to go in`;
       prompt.classList.add('show');
     } else prompt.classList.remove('show');
     // speed + nitro

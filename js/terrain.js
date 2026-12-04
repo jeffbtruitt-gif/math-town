@@ -17,6 +17,26 @@ export const RIVER = { z: -60, bank: 12, bed: 7, depth: 2.6, water: -0.75, west:
 export const BRIDGE = { z0: -78, z1: -42, h: 3.4, half: ROAD_HALF + 1.5 };
 export const HILL = { x: 120, z: -120, half: 20 };
 // The island; its west side reaches further out (x is squeezed by `west` when measuring).
+// Islands out at sea, reached by boat. Flat on top (like town), sandy round the edge.
+export const ISLES = [
+  { id: 'pi', name: 'Pi Island', x: 400, z: 30, r: 52 },
+  { id: 'frac', name: 'Fraction Isle', x: 330, z: -330, r: 50 },
+];
+export function isleY(x, z) {
+  let y = -99;
+  for (const I of ISLES) {
+    const d = Math.hypot(x - I.x, z - I.z); if (d > I.r + 40) continue;
+    const ang = Math.atan2(z - I.z, x - I.x), wob = 3 * Math.sin(ang * 4 + I.x) + 2 * Math.sin(ang * 9);
+    y = Math.max(y, d < I.r - 14 + wob ? 0.0 : -0.25 * smooth(I.r - 14 + wob, I.r - 4 + wob, d) - 3.6 * smooth(I.r - 4 + wob, I.r + 26 + wob, d));
+  }
+  return y;
+}
+export function isleSand(x, z) {
+  let s = 0;
+  for (const I of ISLES) { const d = Math.hypot(x - I.x, z - I.z); if (d < I.r + 40) s = Math.max(s, smooth(I.r - 20, I.r - 10, d)); }
+  return s;
+}
+export function onIsle(x, z) { return ISLES.find((I) => Math.hypot(x - I.x, z - I.z) < I.r + 10) || null; }
 export const ISLAND = { town: 180, beachEnd: 212, sea: 236, west: 0.7, peak: { x: 40, z: 330, r: 150, h: 70 } };
 // The Heights: ground rises from x0 to x1, then stays up as a plateau.
 export const HIGH = { h: 16, x0: -100, x1: -165 };
@@ -64,7 +84,8 @@ export function baseY(x, z) {
   const far = -6 * smooth(420, 560, Math.hypot(x, z));
   const high = HIGH.h * smooth(HIGH.x0, HIGH.x1, x) * (1 - smooth(ISLAND.town - 14, ISLAND.town + 6, d))
     + 1.2 * smooth(HIGH.x0 - 20, HIGH.x1, x) * Math.sin(x * 0.045) * Math.cos(z * 0.05); // gentle rolling on top
-  return river * smooth(ISLAND.beachEnd + 30, ISLAND.beachEnd, d) + Math.max(beach + far, peak > 1 ? peak - 0.5 : beach + far) + high;
+  const main = river * smooth(ISLAND.beachEnd + 30, ISLAND.beachEnd, d) + Math.max(beach + far, peak > 1 ? peak - 0.5 : beach + far) + high;
+  return d > ISLAND.beachEnd ? Math.max(main, isleY(x, z)) : main;
 }
 
 // ---------- Roads of the Heights ----------
@@ -211,6 +232,8 @@ export const RAMPS = [
   kick(168, -136, 0, { w: 7 }), kick(168, 136, Math.PI, { w: 7 }), // along the east strip
   kick(60, -82, 0, { L: 11, H: 3.2, w: 7, river: true }), kick(-60, -38, Math.PI, { L: 11, H: 3.2, w: 7, river: true }), // jump the river!
   kick(197, -112, 0, { L: 20, H: 6.5, w: 10, back: 4, mega: true, clear: 75, runway: 55, river: true }), // the MEGA ramp on the east beach
+  kick(428, 0, 0, { w: 6.5 }), kick(372, 55, Math.PI, { w: 6.5, H: 2.8, L: 11 }), // Pi Island
+  kick(358, -355, 0, { w: 6.5, H: 2.8, L: 11 }), kick(302, -305, Math.PI, { w: 6.5 }), // Fraction Isle
   kick(-20, -168, Math.PI / 2, { w: 7 }), kick(80, -168, -Math.PI / 2, { w: 7 }), // along the south strip
 ];
 for (const r of RAMPS) { r.s = Math.sin(r.a); r.c = Math.cos(r.a); r.len = r.L + r.back; r.cx = r.x0 + r.s * r.len / 2; r.cz = r.z0 + r.c * r.len / 2; r.rad = Math.hypot(r.len / 2, r.w / 2) + 0.5; }

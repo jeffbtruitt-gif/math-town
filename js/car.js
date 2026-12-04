@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND } from './world.js';
-import { rampAt } from './terrain.js';
+import { rampAt, RIVER as RV } from './terrain.js';
+import { buildBoatMesh, boatUpdate } from './boat.js';
 import { inLake } from './terrain.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -305,6 +306,7 @@ export class Car {
 
   update(dt, input, colliders, smalls, now, movers = []) {
     if (this.scripted) { this.syncMesh(dt, 0); return { onRoad: true, hit: 0 }; } // riding the loop
+    if (this.boat) { const r = boatUpdate(this, dt, input); this.syncMesh(dt, this.boatV || 0); return r; } // out at sea
     const T = this.tune;
     this.hit = 0;
     // Damage: 0-100. Worse damage = slower; at 100 the car limps along.
@@ -453,6 +455,20 @@ export class Car {
   syncMesh(dt = 0, vF = 0) {
     if (!this.mesh) return;
     const g = this.mesh.group;
+    if (this.boat) { // the car rides on the boat's deck; the boat bobs on the waves
+      if (!this.boatMesh) { this.boatMesh = buildBoatMesh(); this.scene.add(this.boatMesh); }
+      const t = performance.now() / 1000, y = RV.water + 0.05 + Math.sin(t * 1.8) * 0.12;
+      this.boatMesh.visible = true; this.boatMesh.position.set(this.x, y, this.z); this.boatMesh.rotation.order = 'YXZ';
+      this.boatMesh.rotation.set(-(this.boatPitch || 0) + Math.sin(t * 1.3) * 0.02, this.heading, (this.boatRoll || 0) + Math.sin(t * 1.1) * 0.03);
+      this.boatMesh.updateMatrixWorld();
+      const seat = new THREE.Vector3(0, 0.65, -0.4).applyMatrix4(this.boatMesh.matrixWorld);
+      g.position.copy(seat); g.rotation.order = 'YXZ'; g.rotation.copy(this.boatMesh.rotation);
+      this.y = seat.y; this.air = false; this.pitch = 0;
+      this.boatMesh.userData.flag.rotation.z = Math.sin(t * 6) * 0.2;
+      this.mesh.flame.visible = false;
+      return;
+    }
+    if (this.boatMesh) this.boatMesh.visible = false;
     if (this.scripted && this.loopY != null) { // on the loop: wheels on the track, roof towards the middle
       this.y = this.loopY; this.air = false;
       g.position.set(this.x, this.loopY, this.z); g.rotation.order = 'YXZ'; g.rotation.set(-this.loopPitch, this.heading, 0);

@@ -1,4 +1,4 @@
-// The Golden π hunt: ten spinning golden π symbols hidden around the island.
+// The Golden π hunt: spinning golden π symbols hidden around the island.
 // Each pays coins the first time you find it; finding all ten pays a big bonus.
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
@@ -14,6 +14,8 @@ export const FINDS = [
   { id: 'loop', x: 158, z: -190, hint: 'Where you come out of the loop' },
   { id: 'trail', x: 30, z: 192, hint: 'At the start of the Pine Ridge Trail' },
   { id: 'beach', x: 197, z: -30, hint: 'Where the MEGA jump lands' },
+  { id: 'isle_pi', x: 424, z: 52, hint: 'On Pi Island (take a boat!)' },
+  { id: 'isle_frac', x: 312, z: -352, hint: 'On Fraction Isle (take a boat!)' },
 ];
 export const FIND_REWARD = 10, FIND_BONUS = 100;
 

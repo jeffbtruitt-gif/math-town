@@ -133,5 +133,7 @@ export const STUNTS = [
   { id: 'sky', icon: '☁️', name: 'Sky high', desc: '3 seconds in the air in one jump', reward: 50 },
   { id: 'catcher', icon: '🪙', name: 'Coin catcher', desc: 'Grab 20 coins up in the air', reward: 25 },
   { id: 'loop', icon: '🎢', name: 'Loop-the-loop', desc: 'Drive all the way round the loop on the south beach', reward: 30 },
+  { id: 'sailor', icon: '⛵', name: 'Sailor', desc: 'Take the boat from a dock (end of the pier or south beach)', reward: 15 },
+  { id: 'islander', icon: '🏝️', name: 'Island hopper', desc: 'Visit an island bank (they pay double!)', reward: 30 },
   { id: 'treasure', icon: '🏴‍☠️', name: 'Pirate', desc: 'Find the treasure chest on the beach', reward: 20 },
 ];

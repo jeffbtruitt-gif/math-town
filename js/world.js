@@ -15,7 +15,7 @@ import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand } from './terrain.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -28,7 +28,19 @@ export const STATIONS = [
   { id: 'garageE', name: 'East Garage', type: 'garage', price: 600, block: [120, 60], color: '#6d4c41', icon: '🅿️' },
   { id: 'garageS', name: 'South Garage', type: 'garage', price: 900, block: [-60, -120], color: '#6d4c41', icon: '🅿️' },
 ];
+// Island banks: reached by boat, and they pay double
+STATIONS.push(
+  { id: 'isle_pi', name: 'Pi Island Bank', type: 'math', eqShare: 0.7, block: [400, 22], color: '#00897b', icon: '🏝️', isle: 'pi', payMult: 2 },
+  { id: 'isle_frac', name: 'Fraction Isle Bank', type: 'math', eqShare: 0.7, block: [330, -338], color: '#6a1b9a', icon: '🏝️', isle: 'frac', payMult: 2 },
+);
 for (const s of STATIONS) s.pad = { x: s.block[0], z: s.block[1] + 17, r: 7 };
+// Boat docks: drive onto the ring on land and press E; the boat waits at the end of the jetty
+export const DOCKS = [
+  { id: 'pier', name: 'Math Pier', land: { x: 278, z: 136, h: -Math.PI / 2 }, water: { x: 302, z: 136, h: Math.PI / 2 }, jetty: false },
+  { id: 'south', name: 'South Beach', land: { x: 150, z: -207, h: 0 }, water: { x: 150, z: -252, h: Math.PI }, jetty: true },
+  { id: 'pi', name: 'Pi Island', land: { x: 358, z: 30, h: Math.PI / 2 }, water: { x: 322, z: 30, h: -Math.PI / 2 }, jetty: true },
+  { id: 'frac', name: 'Fraction Isle', land: { x: 297, z: -298, h: Math.PI * 0.75 }, water: { x: 272, z: -273, h: -Math.PI * 0.25 }, jetty: true },
+];
 
 const PARKS = [[0, 60], [60, 120]];
 const DIRT = [[120, -120]]; // hill-climb lot
@@ -45,6 +57,7 @@ function seeded(seed) {
 function sandAt(x, z, y) {
   const d = islandD(x, z);
   if (y > 4) return 0;
+  if (d > ISLAND.beachEnd + 20) return isleSand(x, z);
   return Math.max(smooth(ISLAND.town + 4, ISLAND.town + 14, d), smooth(RIVER.bank + 6, RIVER.bank, Math.abs(z - RIVER.z)) * 0.8 * smooth(RIVER.west - 12, RIVER.west, x));
 }
 
@@ -679,7 +692,7 @@ function flutedColumn(r, h, flutes = 16) {
 }
 
 // ---------- The Math Bank: a classical bank with a portico, a pediment, a copper dome and a gold coin ----------
-function buildBank(g, w, d, h) {
+function buildBank(g, w, d, h, st = {}) {
   const add = (geo, m, x, y, z, ry = 0, rx = 0, rz = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
   const box = (bw, bh, bd, m, x, y, z, ry = 0) => add(new THREE.BoxGeometry(bw, bh, bd), m, x, y, z, ry);
   const stone = pbrMat('white_stucco_02', 3, 2, { color: '#f3ead6', normalScale: 0.5 });
@@ -747,7 +760,7 @@ function buildBank(g, w, d, h) {
   const fz = ez + ed / 2;
   for (let x = -w / 2 - 0.5; x <= w / 2 + 0.5; x += 0.6) box(0.24, 0.22, 0.3, lime2, x, h + 1.64, fz - 0.05);
   for (const sx of [-1, 1]) for (let z = -d / 2; z < fz; z += 0.6) box(0.3, 0.22, 0.24, lime2, sx * (w / 2 + 0.45), h + 1.64, z);
-  const name = plaque('MATH BANK', '#f1e8d4', '#2b5d34', w - 1, 0.85); name.position.set(0, h + 1.25, fz - 0.14); g.add(name);
+  const name = plaque(st.isle ? st.name.toUpperCase() : 'MATH BANK', '#f1e8d4', '#2b5d34', w - 1, 0.85); name.position.set(0, h + 1.25, fz - 0.14); g.add(name);
   const est = plaque('EST. 1 + 1 = 2', '#efe6d3', '#7a6a50', 6, 0.45); est.position.set(0, h + 0.38, fz + 0.01); g.add(est);
   // the pediment, with a gold coin in it
   add(gableRoofGeo(w + 1.0, 1.0, 3.4), lime, 0, h + 2.1, fz - 0.4);
@@ -948,12 +961,12 @@ function makeStationBuilding(scene, B, st) {
   const small = st.type === 'math' && st.id !== 'bank';
   const w = small ? 10 : 22;
   const d = small ? 8 : 14;
-  const h = st.id === 'bank' ? 11 : st.type === 'dealer' ? 8 : 6;
+  const h = st.id === 'bank' || st.isle ? 11 : st.type === 'dealer' ? 8 : 6;
   const [cx, cz] = st.block;
   const bz = cz - 6;
   const extra = [];
-  if (st.id === 'bank') {
-    buildBank(g, w, d, h);
+  if (st.id === 'bank' || st.isle) {
+    buildBank(g, w, d, h, st);
     B.add(new THREE.CylinderGeometry(0.12, 0.12, 14, 8), 'metal', M.metal, { x: cx + 15, y: 7, z: bz + 9 });
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.8), mat('#2e7d32', { side: THREE.DoubleSide }));
     flag.position.set(cx + 16.6, 12.8, bz + 9); scene.add(flag);
@@ -1821,12 +1834,56 @@ export function buildWorld(scene, renderer) {
   colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
   colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5 }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5 }); // the forest mountain stays open
 
+  buildIsles(scene, B, colliders, beacons, foliage, rng);
   const pier = buildPier(scene, B, colliders);
   const lighthouse = buildLighthouse(scene, colliders);
   B.flush(scene);
   knock.finish();
   const fun2 = (dt, now, car, onTreasure) => { fun(dt, now, car, onTreasure); pier.update(dt, now / 1000); lighthouse.update(dt, now / 1000, scene); };
   return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown, fun: fun2 };
+}
+
+// ---------- The islands: a bank, palms, rocks, two jump ramps each, and boat docks with jetties ----------
+function buildIsles(scene, B, colliders, beacons, foliage, rng) {
+  for (const st of STATIONS.filter((x) => x.isle)) {
+    const [cx, cz] = st.block;
+    const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 22), texMat('lot', 2, 2.3));
+    lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.06, cz + 13); lot.receiveShadow = true; scene.add(lot);
+    st.portal = makePortal(st.color, st.pad.r, st.pad.x, 0, st.pad.z); scene.add(st.portal);
+    const b = makeStationBuilding(scene, B, st);
+    colliders.push({ minX: cx - b.w / 2, maxX: cx + b.w / 2, minZ: cz - 6 - b.d / 2, maxZ: cz - 6 + b.d / 2 });
+    for (const e of b.extra) colliders.push({ minX: e[0] - e[2] / 2, maxX: e[0] + e[2] / 2, minZ: e[1] - e[3] / 2, maxZ: e[1] + e[3] / 2 });
+    const label = labelSprite(`${st.icon} ${st.name}`, '#ffffff', '#1b1b1b', 1.1); label.position.set(cx, 26, cz - 4); scene.add(label);
+    beacons.push({ st, label });
+  }
+  for (const I of ISLES) {
+    // palms round the edge, a few in the middle
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2 + rng() * 0.2, r = I.r - 16 + rng() * 6, x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r;
+      if (inRampLane(x, z) || DOCKS.some((d) => Math.hypot(x - d.land.x, z - d.land.z) < 14)) continue;
+      foliage.add('palm', x, z, 0.05, 0.9 + rng() * 0.35);
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = rng() * Math.PI * 2, r = I.r - 8 + rng() * 10, x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r;
+      if (inRampLane(x, z)) continue;
+      B.add(new THREE.DodecahedronGeometry(0.8 + rng() * 1.4, 0), 'rock', M.stone || mat('#8d8d8d'), { x, y: Math.max(-0.5, terrainY(x, z)) + 0.3, z, ry: rng() * 6 });
+    }
+    const sign = labelSprite(`🏝️ ${I.name}`, '#fff8e1', '#4e342e', 1.0); sign.position.set(I.x, 34, I.z); scene.add(sign);
+  }
+  // docks: a wooden jetty from the shore out to where the boat waits, and a ring to stand on
+  const wood = mat('#8d6e4f', { roughness: 0.9 }), post = mat('#5d4037');
+  for (const d of DOCKS) {
+    d.portal = makePortal('#0288d1', 5, d.land.x, 0, d.land.z); scene.add(d.portal);
+    const lbl = labelSprite('⛵ Boat dock', '#e1f5fe', '#01579b', 0.8); lbl.position.set(d.land.x, 9, d.land.z); scene.add(lbl);
+    if (!d.jetty) continue;
+    const dx = d.water.x - d.land.x, dz = d.water.z - d.land.z, len = Math.hypot(dx, dz), ang = Math.atan2(dx, dz);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(4, 0.3, len), wood);
+    deck.position.set(d.land.x + dx / 2, 0.35, d.land.z + dz / 2); deck.rotation.y = ang; deck.receiveShadow = true; deck.castShadow = true; scene.add(deck);
+    for (let k = 4; k < len; k += 5) for (const sd of [-1, 1]) {
+      const px = d.land.x + dx * k / len + Math.cos(ang) * sd * 2, pz = d.land.z + dz * k / len - Math.sin(ang) * sd * 2;
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4, 8), post); p.position.set(px, -1.2, pz); scene.add(p);
+    }
+  }
 }
 
 // ---------- A red-and-white lighthouse on the south-east point; its beam sweeps the sea at night ----------
