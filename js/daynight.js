@@ -40,18 +40,18 @@ export class DayNight {
     if (this.mode !== 'night') return;
     const s = this.scene;
     if (this.night) { s.background = this.night.bg; s.environment = this.night.env; }
-    s.backgroundIntensity = 1.0; s.environmentIntensity = 0.3;
+    s.backgroundIntensity = 0.35; s.environmentIntensity = 0.12;
     this.sunDir.set(-0.45, 0.62, 0.35).normalize();
     this.sun.color.set('#9fb8ff'); this.sun.intensity = 0.5;
-    this.hemi.color.set('#4a5f94'); this.hemi.groundColor.set('#1c2416'); this.hemi.intensity = 0.45;
+    this.hemi.color.set('#4a5f94'); this.hemi.groundColor.set('#1c2416'); this.hemi.intensity = 0.3;
     s.fog.color.set('#0e1729'); s.fog.near = 90; s.fog.far = 560;
     this.renderer.toneMappingExposure = 1.05;
     this.glow(true);
     if (!this.lights.length) {
-      for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ffcf8a', 0, 26, 1.6); s.add(l); this.lights.push(l); }
+      for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ffcf8a', 0, 24, 2); s.add(l); this.lights.push(l); }
       const h = new THREE.SpotLight('#fff4dc', 0, 70, 0.55, 0.6, 1.2); s.add(h, h.target); this.head = h;
     }
-    this.lights.forEach((l) => { l.visible = true; l.intensity = 60; });
+    this.lights.forEach((l) => { l.visible = true; l.intensity = 15; });
     this.head.visible = true; this.head.intensity = 900;
   }
 
@@ -95,7 +95,7 @@ export class DayNight {
     this.lights.forEach((l, i) => {
       const it = near[i] && near[i][0];
       if (!it) { l.intensity = 0; return; }
-      l.intensity = 60; l.position.set(it.x + Math.sin(it.ry) * 1.6, it.y + 6.2, it.z + Math.cos(it.ry) * 1.6);
+      l.intensity = 15; l.position.set(it.x + Math.sin(it.ry) * 1.6, it.y + 6.2, it.z + Math.cos(it.ry) * 1.6);
     });
   }
 }
