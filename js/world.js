@@ -13,7 +13,7 @@ import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt } from './terrain.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -48,6 +48,7 @@ function sandAt(x, z, y) {
 
 export function isRoad(x, z) {
   if (rampAt(x, z) || onRunway(x, z)) return true; // full grip and speed on the jumps
+  if (x > PIER.x0 && pierAt(x, z) !== null) return true; // the pier's boardwalk
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
   const edge = ROAD_HALF + SIDEWALK;
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
@@ -1132,7 +1133,7 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
-  foliage.skip = inRampLane;
+  foliage.skip = (x, z) => inRampLane(x, z) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3);
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
   STREET = new NearInstances(100);
@@ -1813,12 +1814,130 @@ export function buildWorld(scene, renderer) {
   // World edge walls (invisible) so cars stay in town
   const E = ISLAND.beachEnd + 6, EW = E / ISLAND.west;
   colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -E - 5, maxZ: E + 5 });
-  colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: E + 5 });
+  colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: PIER.z - PIER.half }, { minX: E, maxX: E + 5, minZ: PIER.z + PIER.half, maxZ: E + 5 }); // a gap for the pier
   colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
   colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5 }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5 }); // the forest mountain stays open
 
+  const pier = buildPier(scene, B, colliders);
+  B.flush(scene);
   knock.finish();
-  return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown, fun };
+  const fun2 = (dt, now, car, onTreasure) => { fun(dt, now, car, onTreasure); pier.update(dt, now / 1000); };
+  return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown, fun: fun2 };
+}
+
+// ---------- The Math Pier: boardwalk, pilings, lamps, a Ferris wheel, a carousel and snack stands ----------
+function stripeCone(r, h, n, a, b) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d');
+  for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? b : a; x.fillRect(i * 512 / n, 0, 512 / n + 1, 64); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.ConeGeometry(r, h, n * 2, 1, true), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.7 }));
+}
+function buildPier(scene, B, colliders) {
+  const P = PIER, PL = P.plat, Y = P.y;
+  const g = new THREE.Group(); scene.add(g);
+  const add = (geo, m, x, y, z, ry = 0, rx = 0, rz = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
+  const deckM = pbrMat('weathered_plank_siding', 1, 1, { color: '#d8bf98', roughness: 0.85 });
+  deckM.map.wrapS = deckM.map.wrapT = THREE.RepeatWrapping; deckM.normalMap.wrapS = deckM.normalMap.wrapT = THREE.RepeatWrapping;
+  const wood = mat('#6d4c33', { roughness: 0.9 }), white = mat('#f4f1ea', { roughness: 0.6 }), red = mat('#d62d2d'), blue = mat('#1e6fd9'), yellow = mat('#f6c445');
+  const bulb = new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd36b', emissiveIntensity: 1.2 });
+  const steel = mat('#e9edf0', { metalness: 0.6, roughness: 0.35 });
+  const deck = (x0, x1, z0, z1) => { // a plank deck that follows the beach ramp at its start
+    const nx = Math.max(1, Math.ceil((x1 - x0) / 2)), pos = [], uv = [], idx = [];
+    for (let i = 0; i <= nx; i++) { const x = x0 + (x1 - x0) * i / nx; for (const z of [z0, z1]) { pos.push(x, (pierAt(x, (z0 + z1) / 2) ?? Y) + 0.04, z); uv.push(z / 2.6, x / 2.6); } if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    if (geo.attributes.normal.getY(0) < 0) { geo.setIndex(idx.map((_, k) => idx[k - (k % 3) + [0, 2, 1][k % 3]])); geo.computeVertexNormals(); }
+    const m = new THREE.Mesh(geo, deckM); m.receiveShadow = true; g.add(m);
+    add(new THREE.BoxGeometry(x1 - x0, 0.5, z1 - z0), wood, (x0 + x1) / 2, Y - 0.28, (z0 + z1) / 2).visible = x0 >= P.ramp - 1; // the deck's thickness (over water only)
+  };
+  deck(P.x0, P.ramp, P.z - P.half, P.z + P.half); deck(P.ramp, PL.x0, P.z - P.half, P.z + P.half); deck(PL.x0, PL.x1, PL.z0, PL.z1);
+  // pilings into the sea
+  const pile = new THREE.CylinderGeometry(0.32, 0.36, 9, 8);
+  for (let x = P.ramp + 2; x <= PL.x1; x += 7) for (const z of (x < PL.x0 ? [P.z - P.half + 0.6, P.z + P.half - 0.6] : [PL.z0 + 0.6, (PL.z0 + PL.z1) / 2, PL.z1 - 0.6])) add(pile, wood, x, Y - 4.6, z);
+  // white railings with posts, and lamp posts with glowing globes
+  const rail = (x0, z0, x1, z1) => {
+    const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0);
+    add(new THREE.BoxGeometry(0.12, 0.12, len), white, (x0 + x1) / 2, Y + 1.05, (z0 + z1) / 2, ang);
+    add(new THREE.BoxGeometry(0.08, 0.08, len), white, (x0 + x1) / 2, Y + 0.6, (z0 + z1) / 2, ang);
+    for (let k = 0; k <= len; k += 2) add(new THREE.BoxGeometry(0.14, 1.1, 0.14), white, x0 + (x1 - x0) * k / len, Y + 0.55, z0 + (z1 - z0) * k / len);
+    const t = 0.6; colliders.push({ minX: Math.min(x0, x1) - t, maxX: Math.max(x0, x1) + t, minZ: Math.min(z0, z1) - t, maxZ: Math.max(z0, z1) + t });
+  };
+  for (const sz of [-1, 1]) rail(P.ramp, P.z + sz * P.half, PL.x0, P.z + sz * P.half);
+  rail(PL.x0, PL.z0, PL.x0, P.z - P.half); rail(PL.x0, P.z + P.half, PL.x0, PL.z1);
+  rail(PL.x0, PL.z0, PL.x1, PL.z0); rail(PL.x0, PL.z1, PL.x1, PL.z1); rail(PL.x1, PL.z0, PL.x1, PL.z1);
+  for (let x = P.ramp + 4; x < PL.x0; x += 11) for (const sz of [-1, 1]) {
+    const z = P.z + sz * (P.half - 0.5);
+    add(new THREE.CylinderGeometry(0.1, 0.14, 4.2, 8), mat('#2a3138'), x, Y + 2.1, z);
+    add(new THREE.SphereGeometry(0.38, 14, 10), bulb, x, Y + 4.45, z);
+  }
+  // the entrance arch: "MATH PIER" with a row of bulbs
+  for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.7, 7, 0.7), white, P.ramp - 1, Y + 3.5, P.z + sz * (P.half + 0.5));
+  add(new THREE.BoxGeometry(0.8, 1.8, 2 * P.half + 2), blue, P.ramp - 1, Y + 7.2, P.z);
+  const sign = plaque('MATH PIER', '#1e6fd9', '#ffffff', 2 * P.half, 1.3, { border: '#f6c445' });
+  sign.position.set(P.ramp - 1.45, Y + 7.2, P.z); sign.rotation.y = -Math.PI / 2; g.add(sign);
+  for (let k = -P.half - 0.5; k <= P.half + 0.5; k += 1.1) add(new THREE.SphereGeometry(0.16, 8, 6), bulb, P.ramp - 1.5, Y + 8.2, P.z + k);
+  colliders.push({ minX: P.ramp - 1.5, maxX: P.ramp - 0.5, minZ: P.z - P.half - 1, maxZ: P.z - P.half }, { minX: P.ramp - 1.5, maxX: P.ramp - 0.5, minZ: P.z + P.half, maxZ: P.z + P.half + 1 });
+  // the Ferris wheel (turns slowly; the cars always hang level)
+  const fw = { x: 280, z: 160, r: 13, hub: Y + 16 };
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const lx = fw.x + sx * 2.2, lz = fw.z + sz * 7;
+    const len = Math.hypot(fw.hub - Y, 7), leg = add(new THREE.CylinderGeometry(0.35, 0.45, len, 10), steel, (lx + fw.x + sx * 2.2) / 2, (Y + fw.hub) / 2, (lz + fw.z) / 2);
+    leg.rotation.x = -sz * Math.atan2(7, fw.hub - Y);
+  }
+  colliders.push({ minX: fw.x - 3.5, maxX: fw.x + 3.5, minZ: fw.z - 8, maxZ: fw.z + 8 });
+  add(new THREE.CylinderGeometry(0.7, 0.7, 5.2, 16).rotateZ(Math.PI / 2), steel, fw.x, fw.hub, fw.z);
+  const wheel = new THREE.Group(); wheel.position.set(fw.x, fw.hub, fw.z); scene.add(wheel);
+  const W = (geo, m, x, y, z, rx = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.x = rx; me.castShadow = true; wheel.add(me); return me; };
+  for (const sx of [-1.6, 1.6]) {
+    W(new THREE.TorusGeometry(fw.r, 0.22, 8, 64).rotateY(Math.PI / 2), steel, sx, 0, 0);
+    W(new THREE.TorusGeometry(fw.r * 0.55, 0.14, 6, 40).rotateY(Math.PI / 2), steel, sx, 0, 0);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; W(new THREE.CylinderGeometry(0.08, 0.08, fw.r, 6), steel, sx, Math.sin(a) * fw.r / 2, Math.cos(a) * fw.r / 2, Math.PI / 2 - a); }
+  }
+  for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; W(new THREE.SphereGeometry(0.17, 8, 6), bulb, 0, Math.sin(a) * (fw.r + 0.3), Math.cos(a) * (fw.r + 0.3)); }
+  const cars = [], cols = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#8e24aa', '#fb8c00'];
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2, c = new THREE.Group();
+    const cm = mat(cols[i % cols.length], { roughness: 0.5 });
+    const cab = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 0.8, 1.4, 12), cm); cab.position.y = -1.2; cab.castShadow = true; c.add(cab);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.6, 12), cm); roof.position.y = -0.2; c.add(roof);
+    const hang = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.8, 5), steel); hang.position.y = 0.2; c.add(hang);
+    wheel.add(c); cars.push({ c, a });
+  }
+  // a carousel with a striped roof and bobbing seats
+  const cr = { x: 263, z: 141 };
+  const carousel = new THREE.Group(); carousel.position.set(cr.x, Y, cr.z); scene.add(carousel);
+  const C = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; carousel.add(me); return me; };
+  C(new THREE.CylinderGeometry(6, 6.2, 0.6, 32), mat('#c9a46a'), 0, 0.3, 0);
+  C(new THREE.CylinderGeometry(0.6, 0.6, 5, 16), mat('#f6c445', { metalness: 0.4, roughness: 0.3 }), 0, 3, 0);
+  const roofC = stripeCone(6.6, 2.4, 12, '#d62d2d', '#ffffff'); roofC.position.y = 6.4; carousel.add(roofC);
+  C(new THREE.CylinderGeometry(6.6, 6.6, 0.6, 32, 1, true), mat('#1e6fd9'), 0, 5.0, 0);
+  const seats = [];
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * Math.PI * 2, x = Math.cos(a) * 4.3, z = Math.sin(a) * 4.3;
+    C(new THREE.CylinderGeometry(0.05, 0.05, 4.4, 6), steel, x, 2.8, z);
+    const seat = C(new THREE.BoxGeometry(0.5, 0.9, 1.4), mat(cols[i % cols.length]), x, 1.8, z); seat.rotation.y = -a;
+    seats.push({ seat, ph: i * 0.9 });
+  }
+  colliders.push({ minX: cr.x - 6, maxX: cr.x + 6, minZ: cr.z - 6, maxZ: cr.z + 6 });
+  // snack stands along the platform
+  const stand = (x, z, label, col) => {
+    add(new THREE.BoxGeometry(4.2, 2.4, 3), white, x, Y + 1.2, z);
+    add(new THREE.BoxGeometry(3.6, 1.0, 0.1), mat('#2b2f36'), x, Y + 1.7, z + 1.52);
+    const aw = stripeCone(3.4, 1.0, 8, col, '#ffffff'); aw.position.set(x, Y + 3.0, z); aw.rotation.y = Math.PI / 8; g.add(aw);
+    const sg = plaque(label, col, '#ffffff', 3.6, 0.6); sg.position.set(x, Y + 2.65, z + 1.55); g.add(sg);
+    colliders.push({ minX: x - 2.3, maxX: x + 2.3, minZ: z - 1.7, maxZ: z + 1.7 });
+  };
+  stand(259, 165.5, '🍦 ICE CREAM', '#ec407a'); stand(268, 165.5, '🍿 POPCORN', '#f9a825'); stand(286, 140, '🥧 PI SHOP', '#6d4c41');
+  // a big "3.14" buoy and benches facing the sea
+  for (const z of [136, 146]) { add(new THREE.BoxGeometry(0.6, 0.5, 2.4), mat('#8d6e4f'), 290, Y + 0.45, z); colliders.push({ minX: 289.4, maxX: 290.6, minZ: z - 1.3, maxZ: z + 1.3 }); }
+  return {
+    update(dt, t) {
+      const a = t * 0.12;
+      wheel.rotation.x = a;
+      for (const k of cars) { k.c.position.set(0, Math.sin(k.a) * fw.r, Math.cos(k.a) * fw.r); k.c.rotation.x = -a; } // hang level
+      carousel.rotation.y = t * 0.5;
+      for (const s of seats) s.seat.position.y = 1.8 + Math.sin(t * 2.2 + s.ph) * 0.35;
+    },
+  };
 }
 
 // ---------- Coin pickups ----------

@@ -249,7 +249,17 @@ export function heightAt(x, z) {
   const r = rampAt(x, z);
   return groundAt(x, z) + (r ? r.h : 0);
 }
+// ---------- The Math Pier: a boardwalk off the east beach with a fun fair at the end ----------
+export const PIER = { z: 150, half: 7, x0: 190, ramp: 206, x1: 250, y: 2.0, plat: { x0: 250, x1: 292, z0: 130, z1: 170 } };
+export function pierAt(x, z) {
+  const P = PIER, p = P.plat;
+  const onDeck = (Math.abs(z - P.z) <= P.half && x >= P.x0 && x <= P.x1 + 1) || (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1);
+  if (!onDeck) return null;
+  if (x < P.ramp) { const g = Math.max(0, terrainY(x, z)); return Math.max(g, g + (P.y - g) * ((x - P.x0) / (P.ramp - P.x0))); }
+  return P.y;
+}
 export function groundAt(x, z) {
+  if (x > PIER.x0) { const py = pierAt(x, z); if (py !== null) return py; }
   if (z > BRIDGE.z0 && z < BRIDGE.z1) for (const l of GX) if (Math.abs(x - l) <= BRIDGE.half + 1) return hump(z);
   if (x < GRID_WEST) return Math.max(0, terrainY(x, z));
   if (islandD(x, z) > ISLAND.town - 2 && Math.abs(z - RIVER.z) > RIVER.bank) return Math.max(0, terrainY(x, z));
