@@ -5,9 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Math Town</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>" />
-  <link rel="stylesheet" href="css/style.css?v=37" />
+  <link rel="stylesheet" href="css/style.css?v=38" />
+  <script>
+    // ?sandbox: a private test session that never touches this browser's saved family code or players
+    if (/[?&]sandbox\b/.test(location.search)) {
+      const mem = new Map();
+      const store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
+      store.setItem('mathtown.quality', 'medium');
+      Object.defineProperty(window, 'localStorage', { value: store, configurable: true });
+    }
+  </script>
   <script type="importmap">
-    {"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/", "./js/audio.js": "./js/audio.js?v=37", "./js/buildings.js": "./js/buildings.js?v=37", "./js/car.js": "./js/car.js?v=37", "./js/config.js": "./js/config.js?v=37", "./js/data.js": "./js/data.js?v=37", "./js/daynight.js": "./js/daynight.js?v=37", "./js/foliage.js": "./js/foliage.js?v=37", "./js/geyser.js": "./js/geyser.js?v=37", "./js/heights.js": "./js/heights.js?v=37", "./js/house.js": "./js/house.js?v=37", "./js/knockables.js": "./js/knockables.js?v=37", "./js/main.js": "./js/main.js?v=37", "./js/models.js": "./js/models.js?v=37", "./js/mood.js": "./js/mood.js?v=37", "./js/portal.js": "./js/portal.js?v=37", "./js/props.js": "./js/props.js?v=37", "./js/save.js": "./js/save.js?v=37", "./js/streetprops.js": "./js/streetprops.js?v=37", "./js/terrain.js": "./js/terrain.js?v=37", "./js/textures.js": "./js/textures.js?v=37", "./js/traffic.js": "./js/traffic.js?v=37", "./js/ui.js": "./js/ui.js?v=37", "./js/world.js": "./js/world.js?v=37", "./js/math/generator.js": "./js/math/generator.js?v=37", "./js/math/scale.js": "./js/math/scale.js?v=37"}}
+    {"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/", "./js/audio.js": "./js/audio.js?v=38", "./js/buildings.js": "./js/buildings.js?v=38", "./js/car.js": "./js/car.js?v=38", "./js/config.js": "./js/config.js?v=38", "./js/data.js": "./js/data.js?v=38", "./js/daynight.js": "./js/daynight.js?v=38", "./js/foliage.js": "./js/foliage.js?v=38", "./js/geyser.js": "./js/geyser.js?v=38", "./js/heights.js": "./js/heights.js?v=38", "./js/house.js": "./js/house.js?v=38", "./js/knockables.js": "./js/knockables.js?v=38", "./js/main.js": "./js/main.js?v=38", "./js/models.js": "./js/models.js?v=38", "./js/mood.js": "./js/mood.js?v=38", "./js/portal.js": "./js/portal.js?v=38", "./js/props.js": "./js/props.js?v=38", "./js/save.js": "./js/save.js?v=38", "./js/streetprops.js": "./js/streetprops.js?v=38", "./js/terrain.js": "./js/terrain.js?v=38", "./js/textures.js": "./js/textures.js?v=38", "./js/traffic.js": "./js/traffic.js?v=38", "./js/ui.js": "./js/ui.js?v=38", "./js/world.js": "./js/world.js?v=38", "./js/math/generator.js": "./js/math/generator.js?v=38", "./js/math/scale.js": "./js/math/scale.js?v=38"}}
   </script>
 </head>
 <body>
@@ -46,7 +55,7 @@
   <div id="toasts"></div>
   <noscript>Math Town needs JavaScript turned on.</noscript>
 
-  <script type="module" src="js/main.js?v=37"></script>
+  <script type="module" src="js/main.js?v=38"></script>
   <script>document.getElementById('menuBtn').addEventListener('click', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));</script>
 </body>
 </html>
