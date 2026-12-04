@@ -467,6 +467,7 @@ export class Car {
       g.position.copy(seat); g.rotation.order = 'YXZ'; g.rotation.copy(this.boatMesh.rotation);
       this.y = seat.y; this.air = false; this.pitch = 0;
       this.boatMesh.userData.flag.rotation.z = Math.sin(t * 6) * 0.2;
+      for (const pr of this.boatMesh.userData.props || []) pr.rotation.z += (this.boatV || 0) * dt * 3; // propellers spin with speed
       this.mesh.flame.visible = false;
       return;
     }

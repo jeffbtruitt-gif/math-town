@@ -2,25 +2,141 @@
 import * as THREE from 'three';
 import { terrainY, RIVER, pierAt, PIER } from './terrain.js';
 
+// A real-looking speedboat (front = +z): a V-hull that narrows to a raised, pointed bow, red bottom paint,
+// a navy stripe and white sides, a teak deck the car parks on, chrome bow rails, a windshield,
+// a swim platform and twin outboard motors whose propellers spin.
+const HULL = [ // z, half-width, keel depth, sheer (top edge) height
+  [-4.8, 2.15, 0.5, 0.78], [-3.4, 2.28, 0.55, 0.78], [-1.5, 2.32, 0.58, 0.8], [0.5, 2.32, 0.6, 0.82], [2.3, 2.24, 0.6, 0.88],
+  [3.8, 2.0, 0.58, 0.98], [5.0, 1.6, 0.52, 1.1], [6.0, 1.05, 0.4, 1.22], [6.7, 0.5, 0.15, 1.32], [7.15, 0.04, -0.35, 1.4],
+];
+// one cross-section, from the keel up to the top edge (x >= 0 side)
+function section([z, b, k, h]) {
+  return [[0, -k], [b * 0.8, -k * 0.3], [b * 0.97, 0.02], [b, 0.18], [b * 1.01, 0.32], [b * 1.04, h]].map(([x, y]) => [x, y, z]);
+}
+// a skin between section points i0..i1 along the hull, both sides
+function hullBand(i0, i1) {
+  const pos = [];
+  const secs = HULL.map(section);
+  for (let s = 0; s < secs.length - 1; s++) for (let i = i0; i < i1; i++) for (const sx of [1, -1]) {
+    const a = secs[s][i], b = secs[s][i + 1], c = secs[s + 1][i + 1], d = secs[s + 1][i];
+    const P = (q) => [q[0] * sx, q[1], q[2]];
+    const tri = sx > 0 ? [a, d, c, a, c, b] : [a, c, d, a, b, c];
+    for (const q of tri) pos.push(...P(q));
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return g;
+}
+function sheerCurve(sx, lift = 0, inset = 1) {
+  return new THREE.CatmullRomCurve3(HULL.slice(0, -1).map(([z, b, , h]) => new THREE.Vector3(sx * b * 1.04 * inset, h + lift, z)).concat([new THREE.Vector3(0, HULL[HULL.length - 1][3] + lift, HULL[HULL.length - 1][0] - 0.05)]));
+}
+function nameTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d');
+  x.font = 'bold italic 44px system-ui, sans-serif'; x.fillStyle = '#0d2a52'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText('MATH TOWN FERRY', 256, 34);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function outboard(mats) {
+  const o = new THREE.Group();
+  const cowl = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.55, 4, 10), mats.motor); cowl.scale.set(0.9, 1, 1.25); cowl.position.y = 1.35; o.add(cowl);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.12, 1.0), mats.chrome); cap.position.y = 1.0; o.add(cap); // the seam under the engine cover
+  for (const sx of [-1, 1]) { const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.07, 0.9), mats.red); stripe.position.set(sx * 0.39, 1.25, 0); o.add(stripe); }
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.3, 0.42), mats.motor); leg.position.y = 0.3; o.add(leg);
+  const gear = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.5, 3, 8).rotateX(Math.PI / 2), mats.motor); gear.position.set(0, -0.38, 0.05); o.add(gear);
+  const skeg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.3), mats.motor); skeg.position.set(0, -0.6, -0.05); o.add(skeg);
+  const prop = new THREE.Group(); prop.position.set(0, -0.38, -0.32);
+  for (let i = 0; i < 3; i++) { const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.12), mats.chrome); blade.position.y = 0.17; const arm = new THREE.Group(); arm.rotation.z = (i / 3) * Math.PI * 2; blade.rotation.y = 0.5; arm.add(blade); prop.add(arm); }
+  o.add(prop);
+  o.userData.prop = prop;
+  return o;
+}
+
 export function buildBoatMesh() {
   const g = new THREE.Group();
-  const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
-  const white = new THREE.MeshStandardMaterial({ color: '#f5f7fa', roughness: 0.35 }), blue = new THREE.MeshStandardMaterial({ color: '#1565c0', roughness: 0.4 });
-  const red = new THREE.MeshStandardMaterial({ color: '#e53935', roughness: 0.4 }), deck = new THREE.MeshStandardMaterial({ color: '#a1887f', roughness: 0.85 });
-  // hull: a pointed shape extruded downwards (front = +z)
-  const sh = new THREE.Shape(); sh.moveTo(-2.1, -4.6); sh.lineTo(2.1, -4.6); sh.lineTo(2.2, 2.4); sh.quadraticCurveTo(1.6, 5.4, 0, 6.6); sh.quadraticCurveTo(-1.6, 5.4, -2.2, 2.4); sh.closePath();
-  const hull = new THREE.ExtrudeGeometry(sh, { depth: 1.3, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.25, bevelSegments: 2 });
-  hull.rotateX(Math.PI / 2); hull.translate(0, 0.55, 0);
-  add(hull, white, 0, 0, 0);
-  const stripe = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false }); stripe.rotateX(Math.PI / 2); stripe.scale(1.04, 1, 1.01); stripe.translate(0, 0.05, 0);
-  add(stripe, blue, 0, 0, 0);
-  const top = new THREE.ShapeGeometry(sh); top.rotateX(-Math.PI / 2); add(top, deck, 0, 0.62, 0);
-  // low rails, a windscreen, an outboard motor and a flag
-  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.12, 0.35, 8.2), white, sx * 2.15, 0.85, 0.6);
-  add(new THREE.BoxGeometry(3.6, 0.9, 0.1), new THREE.MeshStandardMaterial({ color: '#90caf9', transparent: true, opacity: 0.5, roughness: 0.05 }), 0, 1.2, 3.4).rotation.x = -0.4;
-  add(new THREE.BoxGeometry(0.9, 1.4, 0.8), new THREE.MeshStandardMaterial({ color: '#263238', roughness: 0.4, metalness: 0.4 }), 0, 1.0, -5.0);
-  add(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), white, -1.6, 1.9, -4.2);
-  const flag = add(new THREE.PlaneGeometry(1.0, 0.6), red, -1.1, 2.9, -4.2); flag.material = red.clone(); flag.material.side = THREE.DoubleSide; flag.rotation.y = Math.PI / 2;
+  const add = (geo, m, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
+  const mats = {
+    white: new THREE.MeshPhysicalMaterial({ color: '#f7f8fa', roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide }),
+    navy: new THREE.MeshPhysicalMaterial({ color: '#12305e', roughness: 0.3, clearcoat: 1, side: THREE.DoubleSide }),
+    bottom: new THREE.MeshStandardMaterial({ color: '#9c2a24', roughness: 0.7, side: THREE.DoubleSide }),
+    teak: new THREE.MeshStandardMaterial({ color: '#b07d4f', roughness: 0.8, side: THREE.DoubleSide }),
+    chrome: new THREE.MeshStandardMaterial({ color: '#e8ebef', roughness: 0.12, metalness: 1 }),
+    motor: new THREE.MeshPhysicalMaterial({ color: '#202428', roughness: 0.35, clearcoat: 0.8 }),
+    red: new THREE.MeshStandardMaterial({ color: '#e53935', roughness: 0.4 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: '#9fd3ff', roughness: 0.05, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
+  };
+  // hull skin: red bottom paint below the water, a navy stripe at the waterline, white sides above
+  add(hullBand(0, 2), mats.bottom);
+  add(hullBand(2, 4), mats.navy);
+  add(hullBand(4, 5), mats.white);
+  // the flat transom across the back
+  {
+    const s0 = section(HULL[0]), pts = [];
+    for (let i = 0; i < s0.length - 1; i++) { const a = s0[i], b = s0[i + 1]; pts.push(a[0], a[1], a[2], -b[0], b[1], b[2], b[0], b[1], b[2], a[0], a[1], a[2], -a[0], a[1], a[2], -b[0], b[1], b[2]); }
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); tg.computeVertexNormals();
+    add(tg, mats.white);
+  }
+  // teak deck where the car parks, from the transom to the windshield
+  {
+    const sh = new THREE.Shape(), side = HULL.filter(([z]) => z <= 4.1);
+    sh.moveTo(-side[0][1] * 0.98, side[0][0]);
+    for (const [z, b] of side) sh.lineTo(b * 0.98, z);
+    for (const [z, b] of [...side].reverse()) sh.lineTo(-b * 0.98, z);
+    const dg = new THREE.ShapeGeometry(sh); dg.rotateX(Math.PI / 2); // shape y -> +z
+    add(dg, mats.teak, 0, 0.62, 0);
+    // planks
+    for (let x = -1.8; x <= 1.81; x += 0.45) add(new THREE.BoxGeometry(0.03, 0.01, 8.6), new THREE.MeshStandardMaterial({ color: '#6d4c33' }), x, 0.63, -0.5);
+  }
+  // raised white foredeck in front of the windshield, rising with the bow
+  {
+    const pos = [], fore = HULL.filter(([z]) => z >= 3.8);
+    for (let i = 0; i < fore.length - 1; i++) {
+      const [z0, b0, , h0] = fore[i], [z1, b1, , h1] = fore[i + 1];
+      pos.push(-b0 * 1.03, h0, z0, b0 * 1.03, h0, z0, b1 * 1.03, h1, z1, -b0 * 1.03, h0, z0, b1 * 1.03, h1, z1, -b1 * 1.03, h1, z1);
+    }
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.computeVertexNormals();
+    add(fg, mats.white);
+    // a step down from the foredeck to the teak deck
+    add(new THREE.BoxGeometry(4.0, HULL[5][3] - 0.62, 0.1), mats.white, 0, (HULL[5][3] + 0.62) / 2, 3.85);
+  }
+  // gunwale caps and a chrome rub rail along both sides
+  for (const sx of [-1, 1]) {
+    add(new THREE.TubeGeometry(sheerCurve(sx), 40, 0.09, 6), mats.white);
+    add(new THREE.TubeGeometry(sheerCurve(sx, -0.12, 1.012), 40, 0.04, 5), mats.chrome);
+  }
+  // chrome bow rail (the pulpit) on posts
+  {
+    const curve = (sx) => new THREE.CatmullRomCurve3(HULL.filter(([z]) => z >= 3.8).map(([z, b, , h]) => new THREE.Vector3(sx * Math.max(0.1, b * 0.9), h + 0.55, Math.min(z, 6.9))));
+    for (const sx of [-1, 1]) {
+      add(new THREE.TubeGeometry(curve(sx), 24, 0.035, 6), mats.chrome);
+      for (const [z, b, , h] of HULL.filter(([z]) => z >= 3.8 && z < 7)) add(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 5), mats.chrome, sx * Math.max(0.1, b * 0.9), h + 0.27, z);
+    }
+  }
+  // a wrap-around windshield with a chrome frame
+  {
+    const panes = [[0, 2.0, 0], [-1.45, 1.0, 0.55], [1.45, 1.0, -0.55]];
+    for (const [x, w, ry] of panes) {
+      const z = 4.05 - Math.abs(x) * 0.28;
+      const pane = add(new THREE.PlaneGeometry(w, 0.75), mats.glass, x, HULL[5][3] + 0.42, z); pane.rotation.set(-0.35, ry, 0, 'YXZ'); pane.castShadow = false;
+      const top = add(new THREE.BoxGeometry(w, 0.05, 0.05), mats.chrome, x, HULL[5][3] + 0.78, z - 0.12); top.rotation.set(0, ry, 0);
+    }
+  }
+  // the boat's name on both sides of the bow
+  {
+    const nm = new THREE.MeshBasicMaterial({ map: nameTexture(), transparent: true, depthWrite: false });
+    for (const sx of [-1, 1]) { const p = add(new THREE.PlaneGeometry(3.2, 0.4), nm, sx * 2.37, 0.58, 1.2); p.rotation.y = sx * Math.PI / 2; p.castShadow = false; }
+  }
+  // red/green running lights at the bow, cleats, swim platform with a ladder
+  add(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({ color: '#ff1744', emissive: '#d50000', emissiveIntensity: 1.5 }), -1.08, 1.27, 5.95);
+  add(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({ color: '#00e676', emissive: '#00c853', emissiveIntensity: 1.5 }), 1.08, 1.27, 5.95);
+  for (const [x, z] of [[-1.9, -4.2], [1.9, -4.2], [-1.6, 4.6], [1.6, 4.6]]) add(new THREE.BoxGeometry(0.1, 0.08, 0.36), mats.chrome, x, (z > 0 ? 1.08 : 0.86), z);
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.95, 0.12, 0.75), mats.teak, sx * 1.6, 0.32, -5.2); // swim platforms either side of the motors
+  for (const x of [1.4, 1.8]) add(new THREE.BoxGeometry(0.04, 0.7, 0.04), mats.chrome, x, 0.0, -5.55); // a little ladder
+  // twin outboard motors on the transom
+  const props = [];
+  for (const x of [-0.75, 0.75]) { const o = outboard(mats); o.position.set(x, 0.0, -5.05); o.rotation.x = -0.08; o.traverse((m) => { if (m.isMesh) m.castShadow = true; }); g.add(o); props.push(o.userData.prop); }
+  g.userData.props = props;
+  // a flag on a staff at the stern
+  add(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), mats.chrome, -1.7, 1.85, -4.55);
+  const flag = add(new THREE.PlaneGeometry(1.0, 0.6), mats.red.clone(), -1.2, 2.7, -4.55); flag.material.side = THREE.DoubleSide; flag.rotation.y = Math.PI / 2;
   g.userData.flag = flag;
   return g;
 }

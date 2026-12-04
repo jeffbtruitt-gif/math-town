@@ -13,6 +13,8 @@ A 3D browser game where kids solve equations to earn coins, then buy and upgrade
   - **Car Dealership**: 5 cars, plus engine, tires, nitro and paint upgrades.
   - **Home**: upgrade from a tent to a mansion; add-ons and garage stalls.
 - Grab gold coins on the roads. The minimap is in the bottom-right corner.
+- Look for animals: deer and foxes in the pine forest, bunnies, squirrels and butterflies in the parks, a duck family on the forest lake, sea turtles and crabs on the beach, dolphins out at sea, and birds and geese flying overhead. They run away from cars, so they never get hit.
+- Stuck against something? Hold the gas for 3 seconds and the game moves you back a bit.
 - **Crashes damage your car.** A damaged car gets slower and smokes, and at 0% condition it breaks down and can only crawl. Fix it in the dealership's **Repair Shop**: it costs coins and takes real time (up to 2 minutes), and you drive a loaner meanwhile. If you're stuck, Menu → **Call a tow truck**.
 
 ## Math
@@ -51,5 +53,7 @@ No build step. Three.js loads from a CDN, and the site is served by GitHub Pages
 - `js/ui.js`: stations, dealership, home, stats
 - `js/data.js`: prices, unlock levels, payouts and repair costs (tune these after playtesting)
 - `js/traffic.js`: cars driving around town
+- `js/animals.js`: all the animals and birds
+- `js/boat.js`: the car-ferry speedboat (hull, motors) and its physics
 - `js/models.js` + `models/cars/`: optional real 3D car models (for example from Sketchfab). See `models/cars/README.md`.
 - `docs/PLAN.md`: the game plan

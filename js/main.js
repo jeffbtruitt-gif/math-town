@@ -26,6 +26,7 @@ import { SkyLife } from './skylife.js';
 import { CarWash } from './carwash.js';
 import { Stunts } from './stunts.js';
 import { Snow } from './holiday.js';
+import { Animals } from './animals.js';
 import { Finds, FINDS, FIND_REWARD, FIND_BONUS } from './finds.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
@@ -36,7 +37,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 56'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 4 · build 57'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -109,7 +110,8 @@ scene.add(sun, sun.target);
 const mood = new Mood({ scene, renderer, sun, hemi, sunDir }); // golden hour in the pine forest
 
 // ---------- Graphics quality: Low / Medium / High ----------
-let quality = localStorage.getItem('mathtown.quality') || 'medium';
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+let quality = localStorage.getItem('mathtown.quality') || (isTouch ? 'low' : 'medium'); // tablets start on Low: Medium can run them out of graphics memory
 let composer = null;
 let resScale = 1; // dynamic resolution (see adaptResolution)
 const QUALITY = {
@@ -141,6 +143,19 @@ function resize() {
 }
 window.addEventListener('resize', resize); resize();
 
+// If the browser drops the 3D picture (this happens on tablets when graphics memory runs low), the game
+// would keep running underneath a frozen screen. Instead: save, switch to Low graphics, and reload.
+let contextLost = false;
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); contextLost = true;
+  console.error('[MathTown] the 3D picture was lost (graphics memory); reloading on Low graphics');
+  localStorage.setItem('mathtown.quality', 'low');
+  const card = document.createElement('div'); card.className = 'start-card';
+  card.innerHTML = '<h1>Math <span>Town</span></h1><p class="tag">Oops, the picture got stuck. Fixing it…</p>';
+  const st = $('#start'); st.innerHTML = ''; st.appendChild(card); st.classList.add('open');
+  Promise.resolve(window.__mtSaveNow && window.__mtSaveNow()).catch(() => {}).finally(() => setTimeout(() => location.reload(), 600));
+});
+
 $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Building the town…</p></div>';
 $('#start').classList.add('open');
 await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit(), loadStreetProps()]);
@@ -152,6 +167,7 @@ const carWash = new CarWash(scene, world.colliders);
 const stunts = new Stunts(scene, world.colliders);
 const snow = new Snow(scene);
 const finds = new Finds(scene);
+const animals = new Animals(scene);
 const wake = new Wake(scene);
 let nearDock = null;
 let weather = localStorage.getItem('mathtown.weather') || 'sunny';
@@ -221,6 +237,7 @@ async function doSave() {
   const s = $('#saveState');
   if (s) { s.textContent = where === 'cloud' ? '☁️ Saved' : '💾 Saved here'; s.classList.add('flash'); setTimeout(() => s.classList.remove('flash'), 800); }
 }
+window.__mtSaveNow = () => doSave();
 window.addEventListener('beforeunload', () => { if (game.profile) { game.profile.data = game.save; store.save(game.family, game.profile); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) doSave(); });
 
@@ -641,7 +658,44 @@ function updateCamera(dt, snap) {
   sun.target.position.set(car.x, 0, car.z);
 }
 
+// ---------- Stuck? ----------
+// Holding the gas (or reverse) for 3 seconds without really moving means the car is wedged somewhere.
+// Pop it back to the last spot it was driving freely, or onto the nearest road.
+const stuck = { t: 0, x: 0, z: 0, trail: [], trailT: 0 };
+function checkStuck(dt) {
+  if (car.boat || car.scripted || car.air || UI.modalOpen()) { stuck.t = 0; return; }
+  // remember where the car was driving freely over the last few seconds
+  stuck.trailT += dt;
+  if (stuck.trailT > 0.5) {
+    stuck.trailT = 0;
+    const last = stuck.trail[stuck.trail.length - 1];
+    if (!last || Math.hypot(car.x - last.x, car.z - last.z) > 3) { stuck.trail.push({ x: car.x, z: car.z, h: car.heading }); if (stuck.trail.length > 12) stuck.trail.shift(); }
+  }
+  if (!(input.up || input.down)) { stuck.t = 0; stuck.x = car.x; stuck.z = car.z; return; }
+  if (Math.hypot(car.x - stuck.x, car.z - stuck.z) > 2.5) { stuck.t = 0; stuck.x = car.x; stuck.z = car.z; return; }
+  stuck.t += dt;
+  if (stuck.t < 3) return;
+  stuck.t = 0;
+  const back = stuck.trail.length > 2 ? stuck.trail[stuck.trail.length - 3] : null;
+  if (back && Math.hypot(back.x - car.x, back.z - car.z) > 4) car.place(back.x, back.z, back.h);
+  else car.place(home.pad.x, home.pad.z, 0);
+  stuck.trail.length = 0; stuck.x = car.x; stuck.z = car.z;
+  UI.toast('🚗 Looks like you were stuck, so we moved you back a bit!');
+}
+
 // ---------- Main loop ----------
+// One broken part (a coin, the race, the car wash…) must never stop the screen from drawing.
+// Each part runs on its own; if it throws, we note it once and carry on with the rest of the frame.
+const broken = {};
+function safe(name, fn) {
+  try { return fn(); }
+  catch (e) {
+    broken[name] = (broken[name] || 0) + 1;
+    if (broken[name] === 1) console.error(`[MathTown] ${name} failed:`, e);
+    return undefined;
+  }
+}
+window.__mtBroken = broken; // so a grown-up can check the console: __mtBroken
 let last = performance.now(), playAcc = 0;
 // Dynamic resolution: on a slow computer (or a huge window) draw fewer pixels to keep it smooth.
 let fpsAcc = 0, fpsN = 0;
@@ -657,29 +711,40 @@ function adaptResolution(rawDt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000;
-  const dt = Math.min(0.05, rawDt); last = now;
+  const dt = Math.min(0.1, rawDt); last = now; // up to 0.1 s per frame so a slow computer doesn't play in slow motion
   if (game.playing && rawDt < 0.5) adaptResolution(rawDt);
   if (game.playing && game.save) {
     readInput();
-    traffic.update(dt, car);
-    const sev = stunts.update(dt, now / 1000, car);
-    if (sev) {
+    safe('traffic', () => traffic.update(dt, car));
+    const sev = safe('stunts', () => stunts.update(dt, now / 1000, car));
+    if (sev) safe('stunt events', () => {
       if (sev.type === 'boost') { sfx('hop'); UI.toast('⚡ BOOST!'); car.boostFlame = 2; car.padBoost = 2; }
       if (sev.type === 'tooSlow') UI.toast('🎢 Too slow for the loop! Back up and hit the blue boost pad first.');
       if (sev.type === 'loopStart') sfx('buy');
       if (sev.type === 'loopDone') { sfx('win'); award('loop'); const pay = game.save.loopPaidAt && now - game.save.loopPaidAt < 120000 ? 0 : 5; if (pay) { game.save.loopPaidAt = now; game.addCoins(pay); } UI.toast(`🎢 LOOP-THE-LOOP!${pay ? ' +5 coins' : ''}`); celebrate(); }
-    }
-    const res = car.update(dt, input, colliders, world.smalls, now, traffic.cars);
-    if (res.hit > 0.5 && !game.loaner) onCrash(res.hit);
+    });
+    // Physics in small steps (at most 1/30 s each): a slow frame still moves the car the right distance
+    // and collisions stay solid.
+    let hit = 0;
+    safe('car', () => {
+      const steps = Math.max(1, Math.ceil(dt / 0.034));
+      for (let i = 0; i < steps; i++) { const r = car.update(dt / steps, input, colliders, world.smalls, now, traffic.cars); hit = Math.max(hit, r.hit || 0); }
+      if (!Number.isFinite(car.x) || !Number.isFinite(car.z) || !Number.isFinite(car.heading)) { // never leave the car lost at NaN
+        const p = car.lastLand && Number.isFinite(car.lastLand.x) ? car.lastLand : { x: home.pad.x, z: home.pad.z, h: 0 };
+        car.air = false; car.vy = 0; car.place(p.x, p.z, Number.isFinite(p.h) ? p.h : 0);
+      }
+    });
+    if (hit > 0.5 && !game.loaner) safe('crash', () => onCrash(hit));
+    safe('stuck', () => checkStuck(dt));
     // came down in the river? splash, and back to the ramp
-    if (!car.boat && (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5)))) {
+    safe('river', () => { if (!car.boat && (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5)))) {
       let best = null, bd = 1e9; for (const r of RAMPS) if (r.river) { const d = Math.hypot(car.x - r.x0, car.z - r.z0); if (d < bd) { bd = d; best = r; } }
       if (best && (bd < 90 || !car.lastLand)) car.place(best.x0 - best.s * 10, best.z0 - best.c * 10, best.a);
       else if (car.lastLand) car.place(car.lastLand.x, car.lastLand.z, car.lastLand.h + Math.PI);
       car.landed = null;
       sfx('splash'); UI.toast('💦 SPLASH! Not quite far enough. Go faster and try again!');
-    }
-    if (car.landed) { // a jump just ended
+    } });
+    if (car.landed) safe('landing', () => { // a jump just ended
       const { t, spin, flip, ramp } = car.landed; car.landed = null;
       if (ramp && ramp.mega) award('mega');
       if (ramp && ramp.river && Math.sign(car.z - RIVER.z) === Math.sign(ramp.c) && Math.abs(car.z - RIVER.z) > RIVER.bank - 3) award('river');
@@ -697,15 +762,15 @@ function frame(now) {
       if (flip === 'done' && turns > 0) award('combo');
       if (bonus > 0 && !game.loaner) { game.addCoins(bonus); sfx('coin'); }
       if (trick || t > 0.7) UI.toast(`${flip === 'done' ? '🤸' : turns ? '🌀' : t > 1.3 ? '🚀' : '🛫'} ${trick}${t > 1.3 ? 'HUGE air' : t > 0.7 ? 'Big air' : 'Nice'}! ${t.toFixed(1)} s${bonus ? ` · +${bonus} coins` : ''}`);
-    }
-    updateSmoke(dt, now);
-    updateHomeDoor(dt);
-    engineSound.update(car.forwardSpeed / car.tune.maxSpeed, input.up, car.tune, !UI.modalOpen());
-    if (now - lastRepairCheck > 1000) { lastRepairCheck = now; checkRepairs(); }
+    });
+    safe('smoke', () => updateSmoke(dt, now));
+    safe('door', () => updateHomeDoor(dt));
+    safe('engine sound', () => engineSound.update(car.forwardSpeed / car.tune.maxSpeed, input.up, car.tune, !UI.modalOpen()));
+    if (now - lastRepairCheck > 1000) { lastRepairCheck = now; safe('repairs', checkRepairs); }
     // fallen trees pop back up
-    for (const s of world.smalls) if (s.down && s.down < now) { s.down = 0; if (s.restore) s.restore(); else { s.obj.rotation.z = 0; s.obj.position.y = s.baseY !== undefined ? s.baseY : s.rock ? 0.5 : 0; } }
+    safe('knocked props', () => { for (const s of world.smalls) if (s.down && s.down < now) { s.down = 0; if (s.restore) s.restore(); else { s.obj.rotation.z = 0; s.obj.position.y = s.baseY !== undefined ? s.baseY : s.rock ? 0.5 : 0; } } });
     // pickups
-    for (const p of pickups) {
+    safe('coins', () => { for (const p of pickups) {
       if (!p.mesh.visible) {
         if (now > p.respawnAt) { const [x, z] = p.spot(); p.x = x; p.z = z; p.mesh.position.set(x, p.yAbs ?? 1.4 + heightAt(x, z), z); p.mesh.visible = true; }
         continue;
@@ -722,8 +787,9 @@ function frame(now) {
         if (p.yAbs !== undefined) { game.save.stats.skyCoins = (game.save.stats.skyCoins || 0) + 1; if (game.save.stats.skyCoins >= 20) award('catcher'); }
         game.addCoins(PAYOUT.pickup); sfx('coin');
       }
-    }
+    } });
     // stations
+    safe('stations', () => {
     nearStation = null;
     for (const s of STATIONS) {
       const d = Math.hypot(car.x - s.pad.x, car.z - s.pad.z);
@@ -737,7 +803,7 @@ function frame(now) {
       if (dd < (car.boat ? 12 : 5)) nearDock = d;
       if (d.portal) d.portal.userData.update(now, !car.boat && dd < 5, dt);
     }
-    wake.update(dt, car);
+    safe('wake', () => { wake.update(dt, car); });
     const prompt = $('#prompt');
     if (nearDock && !UI.modalOpen()) {
       prompt.innerHTML = car.boat ? `⛵ <b>${nearDock.name} dock</b>: press <kbd>E</kbd> to drive off the boat` : `⛵ <b>Boat dock</b>: press <kbd>E</kbd> to drive onto the boat`;
@@ -746,23 +812,27 @@ function frame(now) {
       prompt.innerHTML = `${nearStation.icon} <b>${nearStation.name}</b>${nearStation.payMult ? ' (pays double!)' : ''}: press <kbd>E</kbd> or tap here to go in`;
       prompt.classList.add('show');
     } else prompt.classList.remove('show');
+    });
     // speed + nitro
-    $('#speed').textContent = Math.round(Math.abs(car.forwardSpeed) * 3.6 * 0.62); // mph-ish
-    $('#nitroBar').style.width = `${Math.round(car.nitroFuel * 100)}%`;
+    safe('speedometer', () => {
+      $('#speed').textContent = Math.round(Math.abs(car.forwardSpeed) * 3.6 * 0.62); // mph-ish
+      $('#nitroBar').style.width = `${Math.round(car.nitroFuel * 100)}%`;
+    });
     playAcc += dt;
     if (playAcc > 10) { game.save.stats.playSeconds += Math.round(playAcc); playAcc = 0; }
-    for (const c of world.clouds) { c.position.x += dt * 2; if (c.position.x > 380) c.position.x = -380; }
-    world.signals.set(now / 1000);
-    world.grassTime.value = now / 1000;
-    world.foliage.update(dt, camera, now);
-    world.updateDowntown(camera, now / 1000);
-    world.geysers.update(dt);
-    world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); });
-    mood.update(dt, car.x, car.z);
-    dayNight.update(dt, car);
-    fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 });
-    skyLife.update(dt, now / 1000);
-    {
+    safe('clouds', () => { for (const c of world.clouds) { c.position.x += dt * 2; if (c.position.x > 380) c.position.x = -380; } });
+    safe('signals', () => { world.signals.set(now / 1000); });
+    safe('grass', () => { world.grassTime.value = now / 1000; });
+    safe('trees', () => world.foliage.update(dt, camera, now));
+    safe('downtown', () => world.updateDowntown(camera, now / 1000));
+    safe('hydrants', () => world.geysers.update(dt));
+    safe('treasure', () => world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); }));
+    safe('mood', () => mood.update(dt, car.x, car.z));
+    safe('day/night', () => dayNight.update(dt, car));
+    safe('fireworks', () => fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 }));
+    safe('sky life', () => skyLife.update(dt, now / 1000));
+    safe('animals', () => animals.update(dt, now / 1000, car, (a) => UI.toast(a)));
+    safe('pi hunt', () => {
       game.save.finds = game.save.finds || {};
       if (finds.owner !== game.save) { finds.owner = game.save; finds.sync(game.save.finds); }
       const got = finds.update(dt, now / 1000, car, game.save.finds);
@@ -771,10 +841,10 @@ function frame(now) {
         game.addCoins(FIND_REWARD + (all ? FIND_BONUS : 0)); sfx('win'); celebrate(); game.persist();
         UI.toast(all ? `🥧 You found ALL ${FINDS.length} golden π! +${FIND_REWARD + FIND_BONUS} coins! You're a math explorer!` : `🥧 Golden π found! ${n} of ${FINDS.length} · +${FIND_REWARD} coins`);
       }
-    }
-    snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) });
-    { const w = carWash.update(dt, now / 1000, car); if (w) { sfx('splash'); if (w.pay) { game.addCoins(5); sfx('coin'); } UI.toast(w.pay ? '🧽✨ Sparkly clean! +5 coins (come back in a few minutes for more)' : '🧽✨ Sparkly clean!'); } }
-    {
+    });
+    safe('snow', () => snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) }));
+    safe('car wash', () => { const w = carWash.update(dt, now / 1000, car); if (w) { sfx('splash'); if (w.pay) { game.addCoins(5); sfx('coin'); } UI.toast(w.pay ? '🧽✨ Sparkly clean! +5 coins (come back in a few minutes for more)' : '🧽✨ Sparkly clean!'); } });
+    safe('race', () => {
       game.save.race = game.save.race || {};
       const ev = race.update(dt, now, car, game.save.race.best);
       if (ev) {
@@ -791,27 +861,32 @@ function frame(now) {
           UI.toast(`🏁 Finished in ${race.fmt(ev.time)}!${record ? ' 🏆 NEW BEST TIME!' : ` Best: ${race.fmt(r.best)}`} +${pay} coins`);
         }
       }
-    }
-    world.knock.update(dt);
-    world.water.material.map.offset.x += dt * 0.02;
-    world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; });
-    for (const b of world.beacons) b.label.position.y = (b.baseY ?? 18) + Math.sin(now / 600) * 0.4;
-    if (game.freezeCam) { const f = game.freezeCam; if (f.lx !== undefined) { camera.position.set(f.x, f.h, f.z); camera.lookAt(f.lx, f.ly, f.lz); } else { camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); } }
-    else updateCamera(dt, false);
-    drawMinimap();
+    });
+    safe('knockables', () => world.knock.update(dt));
+    safe('water', () => { world.water.material.map.offset.x += dt * 0.02; });
+    safe('river boats', () => world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; }));
+    safe('beacons', () => { for (const b of world.beacons) b.label.position.y = (b.baseY ?? 18) + Math.sin(now / 600) * 0.4; });
+    safe('camera', () => { if (game.freezeCam) { const f = game.freezeCam; if (f.lx !== undefined) { camera.position.set(f.x, f.h, f.z); camera.lookAt(f.lx, f.ly, f.lz); } else { camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); } }
+    else updateCamera(dt, false); });
+    safe('minimap', drawMinimap);
   } else {
-    engineSound.update(0, false, {}, false);
-    world.foliage.update(dt, camera, now);
-    world.updateDowntown(camera, now / 1000);
-    world.geysers.update(dt);
-    mood.update(dt, car.x, car.z);
-    world.knock.update(dt);
+    safe('engine sound', () => engineSound.update(0, false, {}, false));
+    safe('trees', () => world.foliage.update(dt, camera, now));
+    safe('downtown', () => world.updateDowntown(camera, now / 1000));
+    safe('hydrants', () => world.geysers.update(dt));
+    safe('mood', () => mood.update(dt, car.x, car.z));
+    safe('knockables', () => world.knock.update(dt));
     // idle orbit behind the start screen
     const t = now / 9000;
     camera.position.set(Math.sin(t) * 120, 60, Math.cos(t) * 120);
     camera.lookAt(0, 0, 0);
   }
-  if (composer) composer.render(dt); else renderer.render(scene, camera);
+  if (contextLost) return;
+  try { if (composer) composer.render(dt); else renderer.render(scene, camera); }
+  catch (e) { // the fancy effects failed: fall back to plain drawing
+    if (composer) { console.error('[MathTown] effects failed, turning them off:', e); composer = null; }
+    else safe('draw', () => renderer.render(scene, camera));
+  }
 }
 requestAnimationFrame(frame);
 
