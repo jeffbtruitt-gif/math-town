@@ -33,7 +33,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 48'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 49'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -617,7 +617,7 @@ function frame(now) {
     traffic.update(dt, car);
     const sev = stunts.update(dt, now / 1000, car);
     if (sev) {
-      if (sev.type === 'boost') { sfx('hop'); UI.toast('⚡ BOOST!'); }
+      if (sev.type === 'boost') { sfx('hop'); UI.toast('⚡ BOOST!'); car.boostFlame = 1.2; }
       if (sev.type === 'tooSlow') UI.toast('🎢 Too slow for the loop! Back up and hit the blue boost pad first.');
       if (sev.type === 'loopStart') sfx('buy');
       if (sev.type === 'loopDone') { sfx('win'); award('loop'); const pay = game.save.loopPaidAt && now - game.save.loopPaidAt < 120000 ? 0 : 5; if (pay) { game.save.loopPaidAt = now; game.addCoins(pay); } UI.toast(`🎢 LOOP-THE-LOOP!${pay ? ' +5 coins' : ''}`); celebrate(); }

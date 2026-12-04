@@ -286,6 +286,13 @@ export class Car {
     this.mesh = buildCarMesh(key, paint, opts);
     this.scene.add(this.mesh.group);
     this.tune = carTuning(key, upgrades);
+    this.neon = null;
+    if (upgrades && upgrades.neon) { // a soft glowing pad under the car
+      if (!Car.neonTex) { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 64, 4, 32, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 128); Car.neonTex = new THREE.CanvasTexture(c); }
+      const L = (this.mesh.length || 4.4) + 1.6;
+      this.neon = new THREE.Mesh(new THREE.PlaneGeometry(3.2, L).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: Car.neonTex, color: '#00e5ff', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      this.neon.position.y = 0.06; this.neon.renderOrder = 2; this.mesh.group.add(this.neon);
+    }
     this.syncMesh();
   }
 
@@ -500,7 +507,9 @@ export class Car {
     for (const w of this.mesh.modelSteer || []) w.node.rotation[w.axis] += (w.base + (this.steer || 0) * 0.45 - w.node.rotation[w.axis]) * Math.min(1, dt * 10);
     for (const w of this.mesh.frontWheels) w.rotation.y += ((this.steer || 0) * 0.45 - w.rotation.y) * Math.min(1, dt * 10);
     this.mesh.tailM.emissive.set(this.braking ? '#ff1a1a' : '#5a0000');
-    this.mesh.flame.visible = this.boosting;
+    this.boostFlame = Math.max(0, (this.boostFlame || 0) - dt);
+    this.mesh.flame.visible = this.boosting || this.boostFlame > 0;
+    if (this.neon) this.neon.material.color.setHSL((performance.now() / 4000) % 1, 1, 0.55);
     if (this.boosting) this.mesh.flame.scale.setScalar(0.8 + Math.random() * 0.5);
   }
 }

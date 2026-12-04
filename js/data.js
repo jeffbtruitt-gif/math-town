@@ -78,10 +78,11 @@ export const UPGRADES = {
   turbo:  { name: 'Turbo', desc: 'A little faster, a lot louder (listen for the whistle!)', costs: [400, 900, 1700], levels: [2, 4, 5],
     tiers: ['Single turbo', 'Twin turbo', 'Race turbo'] },
   tires:  { name: 'Tires', desc: 'Grip and handling', costs: [150, 400, 800], levels: [1, 2, 4], tiers: ['Street', 'Sport', 'Racing slicks'] },
+  neon: { name: 'Neon Lights', desc: 'Color-changing lights that glow under your car (best at night!)', costs: [150], levels: [1], tiers: ['Neon glow'] },
   springs: { name: 'Jump Springs', desc: 'Press J to jump: springs make you jump higher', costs: [200, 500, 1000], levels: [1, 3, 5], tiers: ['Bouncy', 'Super bouncy', 'Moon springs'] },
   nitro:  { name: 'Nitro', desc: 'Hold Shift for a boost', costs: [250, 600, 1200], levels: [2, 4, 6], tiers: ['Small tank', 'Big tank', 'Double bottle'] },
 };
-export const UPGRADE_ORDER = ['engine', 'turbo', 'tires', 'springs', 'nitro'];
+export const UPGRADE_ORDER = ['engine', 'turbo', 'tires', 'springs', 'nitro', 'neon'];
 
 export const PAINTS = ['#4fa3ff', '#e0533d', '#ffb020', '#38c172', '#9b5de5', '#f5f5f5', '#222831', '#ff6fb5', '#00c2c7', '#8d6e63'];
 
