@@ -31,7 +31,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 45'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 46'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -106,6 +106,7 @@ const mood = new Mood({ scene, renderer, sun, hemi, sunDir }); // golden hour in
 // ---------- Graphics quality: Low / Medium / High ----------
 let quality = localStorage.getItem('mathtown.quality') || 'medium';
 let composer = null;
+let resScale = 1; // dynamic resolution (see adaptResolution)
 const QUALITY = {
   low:    { ratio: 1, shadows: false, ao: false, bloom: false, trees: 70, detail: 70 },
   medium: { ratio: 1.5, shadows: true, ao: false, bloom: true, trees: 120, detail: 110 },
@@ -113,7 +114,7 @@ const QUALITY = {
 };
 function applyQuality() {
   const Q = QUALITY[quality];
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.ratio));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.ratio) * resScale);
   if (typeof sun !== 'undefined') sun.castShadow = Q.shadows;
   if (typeof world !== 'undefined' && world) { world.foliage.nearDist = Q.trees; world.foliage.dirty = true; if (world.updateDowntown.dt) world.updateDowntown.dt.range = Q.detail; world.updateDowntown.parked.range = Math.max(80, Q.detail); world.updateDowntown.street.range = Math.max(55, Q.detail * 0.7); }
   composer = null;
@@ -576,9 +577,22 @@ function updateCamera(dt, snap) {
 
 // ---------- Main loop ----------
 let last = performance.now(), playAcc = 0;
+// Dynamic resolution: on a slow computer (or a huge window) draw fewer pixels to keep it smooth.
+let fpsAcc = 0, fpsN = 0;
+function adaptResolution(rawDt) {
+  fpsAcc += rawDt; fpsN++;
+  if (fpsAcc < 2) return;
+  const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
+  let next = resScale;
+  if (fps < 28 && resScale > 0.55) next = Math.max(0.55, resScale - 0.12);
+  else if (fps > 50 && resScale < 1) next = Math.min(1, resScale + 0.08);
+  if (next !== resScale) { resScale = next; renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[quality].ratio) * resScale); resize(); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const rawDt = (now - last) / 1000;
+  const dt = Math.min(0.05, rawDt); last = now;
+  if (game.playing && rawDt < 0.5) adaptResolution(rawDt);
   if (game.playing && game.save) {
     readInput();
     traffic.update(dt, car);
@@ -776,6 +790,7 @@ if (['127.0.0.1', 'localhost'].includes(location.hostname) || new URLSearchParam
     heavy: () => { const out = []; scene.traverse((o) => { if (o.isMesh && o.geometry) { const g = o.geometry; const tri = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); out.push([o.name || o.parent?.name || o.type, Math.round(tri)]); } }); return out.sort((a, b) => b[1] - a[1]).slice(0, 12); },
     quality: (q) => { quality = q; applyQuality(); },
     time: (m) => { timeOfDay = m; dayNight.set(m); },
+    res: () => resScale,
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }),
     fps: () => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }),
     view(x, z, h, lx, ly, lz) { game.freezeCam = { x, z, h, lx, ly, lz }; },
