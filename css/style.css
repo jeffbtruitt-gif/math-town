@@ -203,3 +203,16 @@ table.stats tr.locked { color: #a0aabb; }
 .stunt > div { flex: 1; }
 .stunt .sr { font-weight: 700; color: #8a6d00; white-space: nowrap; }
 .stunt.done .sr { color: #2e7d32; text-decoration: line-through; }
+
+/* touch controls (tablets and phones) */
+#touch { display: none; }
+body.touch #touch { display: block; }
+body.touch .hint-keys { display: none; }
+#touch .tpad { position: absolute; bottom: 70px; display: flex; gap: 14px; align-items: flex-end; }
+#touch .tpad.left { left: 18px; }
+#touch .tpad.right { right: 210px; flex-wrap: wrap; width: 230px; justify-content: flex-end; }
+#touch button { width: 92px; height: 92px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.85); background: rgba(20,24,33,0.45); color: #fff; font-size: 34px; font-weight: 800; touch-action: none; user-select: none; -webkit-user-select: none; }
+#touch button.small { width: 100px; height: 52px; border-radius: 26px; font-size: 15px; }
+#touch button.gas { background: rgba(46,125,50,0.6); }
+#touch button.on { background: rgba(255,255,255,0.45); }
+@media (max-width: 760px) { #touch button { width: 70px; height: 70px; font-size: 26px; } #touch .tpad.right { right: 14px; bottom: 200px; } #minimap { width: 120px; height: 120px; } }

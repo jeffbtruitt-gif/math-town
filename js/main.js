@@ -27,7 +27,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 36'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 37'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -253,6 +253,16 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') UI.openHelp();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+// Touch controls: shown on tablets and phones; each button holds down a key
+if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) {
+  document.body.classList.add('touch');
+  for (const b of document.querySelectorAll('#touch [data-k]')) {
+    const k = b.dataset.k;
+    const down = (e) => { e.preventDefault(); if (!game.playing || UI.modalOpen()) return; b.classList.add('on'); keys[k] = true; if (!muted) engineSound.start(); if (k === 'KeyJ') { const j = car.jump(); if (j) { sfx(j === 'flip' ? 'buy' : 'hop'); if (j !== 'flip') award('hop'); } } };
+    const up = (e) => { e.preventDefault(); b.classList.remove('on'); keys[k] = false; };
+    b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+  }
+}
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 function readInput() {
   const m = UI.modalOpen() || !game.playing;
