@@ -24,6 +24,7 @@ import { SkyLife } from './skylife.js';
 import { CarWash } from './carwash.js';
 import { Stunts } from './stunts.js';
 import { Snow, Santa, buildChristmasTree, XMAS } from './holiday.js';
+import { Finds, FINDS, FIND_REWARD, FIND_BONUS } from './finds.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
@@ -33,7 +34,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 49'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 50'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -148,6 +149,7 @@ const skyLife = new SkyLife(scene);
 const carWash = new CarWash(scene, world.colliders);
 const stunts = new Stunts(scene, world.colliders);
 const snow = new Snow(scene), santa = new Santa(scene), xmasTree = buildChristmasTree(scene, XMAS.x, XMAS.z, world.colliders);
+const finds = new Finds(scene);
 let weather = localStorage.getItem('mathtown.weather') || 'sunny';
 snow.on = weather === 'snow';
 const celebrate = () => { for (let k = 0; k < 3; k++) setTimeout(() => fireworks.burst(car.x + (Math.random() - 0.5) * 16, (car.y || 0) + 14 + Math.random() * 6, car.z + (Math.random() - 0.5) * 16, 80, 10), k * 350); };
@@ -463,7 +465,7 @@ function openMenu() {
       <button class="btn ghost" data-m="time">Time of day: ${TIME_LABEL[timeOfDay]} (click to change)</button>
       <button class="btn ghost" data-m="weather">Weather: ${weather === 'snow' ? '❄️ Snow' : '☀️ Clear'} (click to change)</button>
       <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
-      <button class="btn ghost" data-m="stunts">🏆 Stunt challenges (${Object.keys(game.save.stunts || {}).length}/${STUNTS.length})</button>
+      <button class="btn ghost" data-m="stunts">🏆 Challenges: stunts ${Object.keys(game.save.stunts || {}).length}/${STUNTS.length} · golden π ${Object.keys(game.save.finds || {}).length}/${FINDS.length}</button>
       <button class="btn ghost" data-m="stats">Grown-up stats</button>
       <button class="btn ghost" data-m="home">Drive me home</button>
       <button class="btn ghost" data-m="tow">🛻 Call a tow truck to the repair shop (${REPAIR.tow} coins)</button>
@@ -496,6 +498,9 @@ function openMenu() {
       const got = game.save.stunts || {};
       UI.openModal(`<div class="ms-head" style="--sc:#ff9800"><div><span class="ms-icon">🏆</span> <b>Stunt challenges</b></div><div class="ms-meta">${Object.keys(got).length} of ${STUNTS.length} done</div></div>
         <div class="stunts">${STUNTS.map((x) => `<div class="stunt ${got[x.id] ? 'done' : ''}"><span class="si">${got[x.id] ? '✅' : x.icon}</span><div><b>${x.name}</b><br><small>${x.desc}</small></div><span class="sr">+${x.reward} 🪙</span></div>`).join('')}</div>
+        <div class="ms-head" style="--sc:#ffb300;margin-top:10px"><div><span class="ms-icon">🥧</span> <b>Golden π hunt</b></div><div class="ms-meta">${Object.keys(game.save.finds || {}).length} of ${FINDS.length} found</div></div>
+        <p class="note">Ten golden π symbols are hidden around the island. Look for their light beams! Each one is worth ${FIND_REWARD} coins, and finding all of them pays ${FIND_BONUS} more.</p>
+        <div class="stunts">${FINDS.map((f) => `<div class="stunt ${(game.save.finds || {})[f.id] ? 'done' : ''}"><span class="si">${(game.save.finds || {})[f.id] ? '✅' : '❓'}</span><div><small>${(game.save.finds || {})[f.id] ? f.hint : 'Hint: ' + f.hint}</small></div></div>`).join('')}</div>
         <p class="note" style="text-align:center">Jump with <kbd>J</kbd>. Ramps are the orange arrows on the map.</p>`);
     }
     if (m === 'home') { UI.closeModal(); car.place(home.pad.x, home.pad.z, 0); } // facing the street
@@ -705,6 +710,16 @@ function frame(now) {
     fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 });
     skyLife.update(dt, now / 1000);
     santa.update(now / 1000); xmasTree.update(now / 1000);
+    {
+      game.save.finds = game.save.finds || {};
+      if (finds.owner !== game.save) { finds.owner = game.save; finds.sync(game.save.finds); }
+      const got = finds.update(dt, now / 1000, car, game.save.finds);
+      if (got) {
+        const n = Object.keys(game.save.finds).length, all = n >= FINDS.length;
+        game.addCoins(FIND_REWARD + (all ? FIND_BONUS : 0)); sfx('win'); celebrate(); game.persist();
+        UI.toast(all ? `🥧 You found ALL ${FINDS.length} golden π! +${FIND_REWARD + FIND_BONUS} coins! You're a math explorer!` : `🥧 Golden π found! ${n} of ${FINDS.length} · +${FIND_REWARD} coins`);
+      }
+    }
     snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) });
     { const w = carWash.update(dt, now / 1000, car); if (w) { sfx('splash'); if (w.pay) { game.addCoins(5); sfx('coin'); } UI.toast(w.pay ? '🧽✨ Sparkly clean! +5 coins (come back in a few minutes for more)' : '🧽✨ Sparkly clean!'); } }
     {
