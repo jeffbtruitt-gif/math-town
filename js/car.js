@@ -353,16 +353,25 @@ export class Car {
       if (vF > maxF) vF = maxF + (vF - maxF) * Math.exp(-3 * dt);
 
       // Steering scales with speed so you can't spin in place
-      const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      // Steering eases in (about 0.2 s to full lock) and eases back to straight when you let go,
+      // so a tap of left/right is a small, smooth turn instead of a sudden twitch.
+      const target = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      const ss = this.steerS || 0;
+      const rate = target === 0 ? 10 : Math.sign(target) !== Math.sign(ss) && ss !== 0 ? 12 : 8;
+      this.steerS = ss + Math.max(-rate * dt, Math.min(rate * dt, target - ss));
+      const steer = this.steerS;
       this.steer = steer;
       this.braking = input.brake || (input.down && vF > 0.5);
       const speedFactor = Math.max(-1, Math.min(1, vF / 6));
-      const sharp = 1 - Math.min(0.45, Math.abs(vF) / (T.maxSpeed * 2.2));
+      const sharp = 1 - Math.min(0.5, Math.abs(vF) / (T.maxSpeed * 2)); // gentler at top speed
       this.heading += steer * T.turn * sharp * speedFactor * dt * (input.brake ? 1.35 : 1);
 
-      // Lateral grip: low grip = drift
-      const grip = input.brake ? T.grip * 0.25 : T.grip * (onRoad ? 1 : 0.8);
+      // Lateral grip: tires hold the road firmly (no icy sliding); Space (drift) lets the back slide out.
+      const grip = input.brake ? T.grip * 0.25 : T.grip * 3 * (onRoad ? 1 : 0.75);
+      const vL0 = vL;
       vL *= Math.exp(-grip * dt);
+      // the tires turn sideways speed back into forward speed, so the car carries its speed round corners
+      if (!input.brake && vF > 0) vF = Math.min(Math.max(vF, maxF), Math.sqrt(vF * vF + (vL0 * vL0 - vL * vL) * 0.85));
       if (input.brake) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 6 * dt);
 
       // Hills and bridges: gravity slows you going up and speeds you going down
@@ -419,7 +428,12 @@ export class Car {
         const nz = d2 ? dz / d : 0;
         this.x += nx * (r - d); this.z += nz * (r - d);
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.impact(-vn, b.soft ? 0.3 : (b.maxX - b.minX < 1.6 && b.maxZ - b.minZ < 1.6) ? 0.2 : 1); // signs and posts barely hurt this.vx -= vn * nx * 1.4; this.vz -= vn * nz * 1.4; this.vx *= 0.7; this.vz *= 0.7; }
+        if (vn < 0) {
+          const small = b.maxX - b.minX < 1.6 && b.maxZ - b.minZ < 1.6; // signs and posts barely hurt
+          this.impact(-vn, b.soft ? 0.3 : small ? 0.2 : 1);
+          // stop going into the wall and slide along it (a little bounce, not a pinball)
+          this.vx -= vn * nx * 1.15; this.vz -= vn * nz * 1.15; this.vx *= 0.85; this.vz *= 0.85;
+        }
       }
     }
     for (const s of smalls) {
@@ -438,7 +452,7 @@ export class Car {
         const nx = dx / d, nz = dz / d;
         this.x = s.x + nx * rr; this.z = s.z + nz * rr;
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.impact(-vn, 0.3); this.vx -= vn * nx * 1.3; this.vz -= vn * nz * 1.3; this.vx *= 0.75; this.vz *= 0.75; }
+        if (vn < 0) { this.impact(-vn, 0.3); this.vx -= vn * nx * 1.15; this.vz -= vn * nz * 1.15; this.vx *= 0.85; this.vz *= 0.85; }
       }
     }
     for (const m of movers) {
@@ -449,7 +463,7 @@ export class Car {
         const nx = dx / d, nz = dz / d;
         this.x = m.x + nx * rr; this.z = m.z + nz * rr;
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.impact(-vn, 0.8); this.vx -= vn * nx * 1.3; this.vz -= vn * nz * 1.3; this.vx *= 0.7; this.vz *= 0.7; }
+        if (vn < 0) { this.impact(-vn, 0.8); this.vx -= vn * nx * 1.2; this.vz -= vn * nz * 1.2; this.vx *= 0.8; this.vz *= 0.8; }
       }
     }
   }
