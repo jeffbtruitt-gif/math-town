@@ -27,6 +27,7 @@ import { CarWash } from './carwash.js';
 import { Stunts } from './stunts.js';
 import { Snow } from './holiday.js';
 import { Animals } from './animals.js';
+import { Fishing, FISH_SPOTS } from './fishing.js';
 import { Finds, FINDS, FIND_REWARD, FIND_BONUS } from './finds.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
@@ -37,7 +38,8 @@ import * as UI from './ui.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 4 · build 59'; // shown in the menu so you can tell which version loaded
+const broken = {}; // parts of the game that hit an error (see safe() below)
+export const VERSION = 'Dec 4 · build 60'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -167,7 +169,10 @@ const carWash = new CarWash(scene, world.colliders);
 const stunts = new Stunts(scene, world.colliders);
 const snow = new Snow(scene);
 const finds = new Finds(scene);
-const animals = new Animals(scene);
+// extras: if one of these ever fails to build, the game still starts without it
+const animals = safe('build animals', () => new Animals(scene)) || { update() {} };
+const fishing = safe('build fishing', () => new Fishing(scene)) || { update() {} };
+let nearFish = null;
 const wake = new Wake(scene);
 let nearDock = null;
 let weather = localStorage.getItem('mathtown.weather') || 'sunny';
@@ -478,6 +483,7 @@ function drawMinimap() {
     mctx.fillStyle = s.type === 'garage' && !(game.save && game.save.garages.includes(s.id)) ? '#9e9e9e' : s.color; mctx.beginPath(); mctx.arc(x, y, 8, 0, Math.PI * 2); mctx.fill();
     mctx.fillText(s.icon, x, y + 1);
   }
+  for (const f of FISH_SPOTS) { const [x, y] = toMM(f.x, f.z); mctx.fillStyle = f.color; mctx.beginPath(); mctx.arc(x, y, 7, 0, Math.PI * 2); mctx.fill(); mctx.fillText('🎣', x, y + 1); }
   const [cx, cy] = toMM(car.x, car.z);
   mctx.save(); mctx.translate(cx, cy); mctx.rotate(-car.heading);
   mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.lineWidth = 1.5;
@@ -503,6 +509,7 @@ function useDock() {
 function enterStation() {
   if (UI.modalOpen()) return;
   if (useDock()) return;
+  if (nearFish) { if (race.state === 'racing') race.stop(); car.vx = car.vz = 0; UI.openFishing(game, nearFish); return; }
   if (!nearStation) return;
   if (nearStation.isle) award('islander');
   if (race.state === 'racing') race.stop(); // going into a building ends the race
@@ -693,7 +700,6 @@ function checkStuck(dt) {
 // ---------- Main loop ----------
 // One broken part (a coin, the race, the car wash…) must never stop the screen from drawing.
 // Each part runs on its own; if it throws, we note it once and carry on with the rest of the frame.
-const broken = {};
 function safe(name, fn) {
   try { return fn(); }
   catch (e) {
@@ -803,6 +809,14 @@ function frame(now) {
       if (d < s.pad.r) nearStation = s;
       if (s.portal) s.portal.userData.update(now, d < s.pad.r, dt);
     }
+    // fishing spots
+    nearFish = null;
+    for (const f of FISH_SPOTS) {
+      const d = Math.hypot(car.x - f.x, car.z - f.z);
+      if (d < f.r && !car.boat) nearFish = f;
+      if (f.portal) f.portal.userData.update(now, d < f.r, dt);
+    }
+    fishing.update(now);
     // boat docks: on land (to board) or in the water by the jetty (to drive off)
     nearDock = null;
     for (const d of DOCKS) {
@@ -814,6 +828,9 @@ function frame(now) {
     const prompt = $('#prompt');
     if (nearDock && !UI.modalOpen()) {
       prompt.innerHTML = car.boat ? `⛵ <b>${nearDock.name} dock</b>: press <kbd>E</kbd> to drive off the boat` : `⛵ <b>Boat dock</b>: press <kbd>E</kbd> to drive onto the boat`;
+      prompt.classList.add('show');
+    } else if (nearFish && !UI.modalOpen()) {
+      prompt.innerHTML = `🎣 <b>${nearFish.name}</b>: press <kbd>E</kbd> or tap here to go fishing`;
       prompt.classList.add('show');
     } else if (nearStation && !UI.modalOpen()) {
       prompt.innerHTML = `${nearStation.icon} <b>${nearStation.name}</b>${nearStation.payMult ? ' (pays double!)' : ''}: press <kbd>E</kbd> or tap here to go in`;

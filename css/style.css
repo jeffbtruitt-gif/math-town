@@ -229,3 +229,27 @@ body.touch .hint-keys { display: none; }
 .grade-pick > span { display: block; font-size: 13px; font-weight: 700; opacity: 0.75; margin-bottom: 6px; }
 .grade-pick .btn.sel { background: #ff7a1a; color: #fff; border-color: #ff7a1a; }
 .ms-body .prompt.g1 { font-size: 30px; line-height: 1.5; }
+
+/* fishing */
+.fish-intro { font-size: 16px; line-height: 1.45; }
+.bait-row { display: flex; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
+.btn.bait { flex: 1 1 200px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px; text-align: center; }
+.btn.bait .bi { font-size: 36px; }
+.btn.bait small { font-weight: 400; opacity: 0.85; }
+.btn.bait .bc { font-size: 18px; }
+.pond { position: relative; height: 130px; border-radius: 16px; overflow: hidden; margin: 8px 0 12px; background: linear-gradient(#7ec8f0, #2a7fb8); }
+.pond.lake { background: linear-gradient(#8fd3c7, #2e7d6b); }
+.pond .bobber { position: absolute; left: 50%; top: 52px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: linear-gradient(#e53935 50%, #fff 50%); box-shadow: 0 2px 4px rgba(0,0,0,0.3); animation: bob 1.6s ease-in-out infinite; }
+.pond .ripple { position: absolute; left: 50%; top: 70px; width: 60px; height: 14px; margin-left: -30px; border: 2px solid rgba(255,255,255,0.6); border-radius: 50%; animation: ripple 1.6s ease-out infinite; }
+.pond.biting .bobber { animation: dunk 0.35s ease-in-out infinite; }
+.pond.biting .ripple { animation-duration: 0.5s; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+@keyframes dunk { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(16px); } }
+@keyframes ripple { from { transform: scale(0.5); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+.fish-wait { text-align: center; font-size: 18px; }
+.bite { text-align: center; font-size: 22px; font-weight: 800; color: #e65100; margin-bottom: 8px; animation: pulse 0.6s ease-in-out infinite alternate; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+.catch { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 18px; margin-top: 8px; }
+.catch .fish-icon { line-height: 1.1; animation: flop 0.5s ease-in-out 3; }
+.catch.rare .fish-icon { filter: drop-shadow(0 0 12px gold); }
+@keyframes flop { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-18deg); } }

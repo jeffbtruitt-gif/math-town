@@ -13,6 +13,7 @@ A 3D browser game where kids solve equations to earn coins, then buy and upgrade
   - **Car Dealership**: 5 cars, plus engine, tires, nitro and paint upgrades.
   - **Home**: upgrade from a tent to a mansion; add-ons and garage stalls.
 - Want to race? Drive through the START gate downtown and tap "Want to race?" (or press R). Races never start by themselves; tap ✖ Quit race or press R to stop.
+- Go fishing at the 🎣 rings (end of the Math Pier, and by the forest lake): pay for bait (worm 5 coins, shiny lure 10), and when a fish bites, answer a math question to reel it in. Bigger fish pay more; watch for rare golden fish (and old boots).
 - Grab gold coins on the roads. The minimap is in the bottom-right corner.
 - Look for animals: deer and foxes in the pine forest, bunnies, squirrels and butterflies in the parks, a duck family on the forest lake, sea turtles and crabs on the beach, dolphins out at sea, and birds and geese flying overhead. They run away from cars, so they never get hit.
 - Stuck against something? Hold the gas for 3 seconds and the game moves you back a bit.
@@ -55,6 +56,7 @@ No build step. Three.js loads from a CDN, and the site is served by GitHub Pages
 - `js/data.js`: prices, unlock levels, payouts and repair costs (tune these after playtesting)
 - `js/traffic.js`: cars driving around town
 - `js/animals.js`: all the animals and birds
+- `js/fishing.js`: fishing spots, bait and the fish (sizes and coin values)
 - `js/boat.js`: the car-ferry speedboat (hull, motors) and its physics
 - `js/models.js` + `models/cars/`: optional real 3D car models (for example from Sketchfab). See `models/cars/README.md`.
 - `docs/PLAN.md`: the game plan

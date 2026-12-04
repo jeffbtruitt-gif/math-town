@@ -3,6 +3,7 @@ import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, PAINTS, HOUSES, ADDONS, HOUSE
 import { nextProblem, checkAnswer, recordResult, answerText, EQ_LEVELS, SKILLS, OTHER_SKILLS, MAX_EQ_LEVEL, G1_LEVELS, G1_SKILLS, MAX_G1_LEVEL, playerLevel, levelLabel } from './math/generator.js';
 import { EquationScale } from './math/scale.js';
 import { canPaint } from './models.js';
+import { BAIT, rollFish } from './fishing.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,7 +74,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 4 · build 59</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 4 · build 60</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
@@ -227,6 +228,132 @@ export function openMathStation(game, station) {
   }
 
   showProblem();
+}
+
+// ================= Fishing =================
+// Pay for bait → wait for a bite → answer a math question to reel it in → bigger fish, more coins.
+export function openFishing(game, spot) {
+  const save = game.save, math = save.math;
+  save.fishing = save.fishing || { caught: 0, biggest: null, kinds: {} };
+  const F = save.fishing;
+  let timer = null, problem = null, answered = false, bait = null;
+  const card = openModal(`<div id="ms"></div>`, { wide: true, onClose: () => { if (timer) clearTimeout(timer); timer = null; game.persist(); } });
+  const box = $('#ms', card);
+  const header = () => `
+    <div class="ms-head" style="--sc:${spot.color}">
+      <div><span class="ms-icon">🎣</span> <b>${esc(spot.name)}</b></div>
+      <div class="ms-meta">Fish caught <b>${F.caught}</b>${F.biggest ? ` · Biggest: ${esc(F.biggest.name)} ${F.biggest.size}″` : ''} · Wallet ${coins(save.coins)}</div>
+    </div>`;
+  const stop = () => { if (timer) clearTimeout(timer); timer = null; };
+
+  function chooseBait(msg = '') {
+    stop();
+    box.innerHTML = `${header()}
+      <div class="ms-body fish">
+        ${msg}
+        <p class="fish-intro">${spot.water === 'sea' ? '🌊 Sea fish swim here: sardines, tuna, swordfish… maybe even a shark!' : '🌲 Lake fish swim here: sunfish, trout, bass, pike…'}
+        Pick your bait. When a fish bites, answer the math question to reel it in. <b>Bigger fish = more coins!</b></p>
+        <div class="bait-row">${BAIT.map((b) => `
+          <button class="btn bait" data-b="${b.id}" ${save.coins < b.cost ? 'disabled' : ''}>
+            <span class="bi">${b.icon}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small><span class="bc">${coins(b.cost)}</span>
+          </button>`).join('')}</div>
+        ${save.coins < BAIT[0].cost ? '<p class="note">You need a few more coins for bait. Earn some at the 🏦 Math Bank!</p>' : ''}
+        <div class="next-row"><button class="btn ghost" id="leave">Back to driving</button></div>
+      </div>`;
+    box.querySelectorAll('.bait').forEach((btn) => btn.onclick = () => cast(BAIT.find((b) => b.id === btn.dataset.b)));
+    $('#leave', box).onclick = closeModal;
+  }
+
+  function cast(b) {
+    if (save.coins < b.cost) return;
+    bait = b; game.spend(b.cost); game.sfx('hop');
+    box.innerHTML = `${header()}
+      <div class="ms-body fish">
+        <div class="pond ${spot.water}"><div class="bobber"></div><div class="ripple"></div></div>
+        <p class="fish-wait">${b.icon} Casting your ${esc(b.name.toLowerCase())}… waiting for a bite…</p>
+      </div>`;
+    timer = setTimeout(bite, 1500 + Math.random() * 2500);
+  }
+
+  function bite() {
+    timer = null;
+    problem = nextProblem(math, 0.3); game.currentProblem = problem; answered = false;
+    const isEq = problem.skill === 'eq';
+    box.innerHTML = `${header()}
+      <div class="ms-body fish">
+        <div class="pond ${spot.water} biting"><div class="bobber"></div><div class="ripple"></div></div>
+        <div class="bite">🐟 Something's biting! Answer to reel it in!</div>
+        ${isEq ? `<div class="eq-text">${esc(problem.text)}</div>` : `<div class="prompt${problem.g1 ? ' g1' : ''}">${esc(problem.prompt)}</div>`}
+        <div id="scaleBox"></div>
+        ${answerInputHTML(problem)}
+        <div id="feedback"></div>
+      </div>`;
+    if (isEq && problem.picture) { const sb = $('#scaleBox', box); sb.classList.add('on'); new EquationScale(sb, problem.simple); }
+    wireAnswerInputs(box, problem, reel);
+  }
+
+  function reel(value) {
+    if (answered) return;
+    answered = true;
+    const ok = checkAnswer(problem, value);
+    const { leveledUp } = recordResult(math, problem, ok);
+    save.stats.questions++;
+    math.log.push({ t: Date.now(), s: problem.skill, l: problem.level || 0, ok });
+    if (math.log.length > 120) math.log.shift();
+    box.querySelectorAll('input, .choice, #submit').forEach((n) => n.disabled = true);
+    const fb = $('#feedback', box);
+    if (ok) {
+      save.stats.correct++; math.streak++; math.bestStreak = Math.max(math.bestStreak, math.streak);
+      const fish = rollFish(spot.water, bait.id);
+      const record = !fish.junk && (!F.biggest || fish.size > F.biggest.size);
+      if (!fish.junk) { F.caught++; F.kinds[fish.name] = (F.kinds[fish.name] || 0) + 1; }
+      if (record) F.biggest = { name: fish.name, size: fish.size };
+      game.addCoins(fish.pay); game.sfx(fish.rare || fish.size >= 30 ? 'buy' : 'win');
+      const big = fish.rare ? 'WOW! A super-rare catch!' : fish.junk ? 'Ha! Not a fish… but it still counts for 2 coins.' : fish.size >= 40 ? 'That\'s a MONSTER!' : fish.size >= 20 ? 'Nice big one!' : 'Got one!';
+      fb.innerHTML = `<div class="catch${fish.rare ? ' rare' : ''}">
+          <div class="fish-icon" style="font-size:${Math.min(96, 40 + fish.size)}px">${fish.icon}</div>
+          <div><b>${esc(fish.name)}</b>${fish.junk ? '' : ` · <b>${fish.size} inches</b>`}<br>${big}</div>
+          <div class="good">✅ Correct! +${coins(fish.pay)}</div>
+          ${record && F.caught > 1 ? '<div class="levelup">🏆 Your biggest catch ever!</div>' : ''}
+        </div>`;
+      if (leveledUp) toast(`🎉 Level up! ${math.grade === 1 ? 'Level ' + math.g1Level : 'Equation level ' + math.eqLevel} unlocked!`, 'gold');
+    } else {
+      math.streak = 0; math.misses.answer++; game.sfx('lose');
+      fb.innerHTML = `<div class="bad">💦 Splash! The fish got away. The answer was <b>${esc(answerText(problem))}</b>.</div>
+        <ol class="explain">${problem.explain.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
+    }
+    { const h = $('.ms-head', box); if (h) h.outerHTML = header(); } // show the new fish count and wallet
+    const row = document.createElement('div'); row.className = 'next-row';
+    row.innerHTML = `<button class="btn big" id="again">🎣 Fish again</button><button class="btn ghost" id="leave">Back to driving</button>`;
+    fb.appendChild(row);
+    $('#again', row).onclick = () => chooseBait();
+    $('#leave', row).onclick = closeModal;
+    game.persist();
+  }
+
+  chooseBait();
+}
+
+// Shared answer box for a problem (used by fishing): calls done(value) on submit.
+function answerInputHTML(problem) {
+  switch (problem.answerType) {
+    case 'choice': return `<div class="choices">${problem.choices.map((c) => `<button class="btn choice" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+    case 'remainder': return `<div class="ans-row"><input class="ans" id="ansQ" inputmode="numeric" placeholder="?" /><span class="rlabel">R</span><input class="ans small" id="ansR" inputmode="numeric" placeholder="?" /><button class="btn" id="submit">Reel it in!</button></div>`;
+    case 'money': return `<div class="ans-row"><span class="rlabel">$</span><input class="ans" id="ans" inputmode="decimal" placeholder="0.00" /><button class="btn" id="submit">Reel it in!</button></div>`;
+    default: return `<div class="ans-row">${problem.skill === 'eq' ? '<span class="rlabel">x =</span>' : ''}<input class="ans" id="ans" inputmode="numeric" placeholder="?" /><button class="btn" id="submit">Reel it in!</button></div>`;
+  }
+}
+function wireAnswerInputs(box, problem, done) {
+  const read = () => problem.answerType === 'remainder' ? { q: $('#ansQ', box).value, r: $('#ansR', box).value || '0' } : $('#ans', box).value;
+  const go = () => { const v = read(); if (v === '' || (typeof v === 'object' && v.q === '')) return; done(v); };
+  const submit = $('#submit', box); if (submit) submit.onclick = go;
+  const allowed = problem.answerType === 'money' ? /[^0-9.]/g : /[^0-9]/g;
+  box.querySelectorAll('input.ans').forEach((inp) => {
+    inp.addEventListener('input', () => { const v = inp.value.replace(allowed, ''); if (v !== inp.value) inp.value = v; });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  });
+  box.querySelectorAll('.choice').forEach((b) => b.onclick = () => done(b.dataset.v));
+  const first = $('input.ans', box); if (first) setTimeout(() => first.focus(), 60);
 }
 
 // ================= Dealership =================
@@ -443,6 +570,7 @@ export function openHelp() {
         <div>🎢</div><span>Loop-the-loop on the south beach: hit the blue boost pad, then drive straight in</span>
         <div>⛵</div><span>Boats! Drive onto a blue dock ring (end of the Math Pier or the south beach) and press E. Sail to Pi Island or Fraction Isle: their banks pay double!</span>
         <div>🏁</div><span>Street race (only if you want to!): drive through the START gate downtown and tap “Want to race?” (or press R), then hit every checkpoint and come back to finish. Tap ✖ Quit race (or press R) to stop any time.</span>
+        <div>🎣</div><span>Fishing: park on a 🎣 ring at the end of the Math Pier or by the forest lake. Pay for bait, then answer the math question when a fish bites to reel it in. Bigger fish pay more coins!</span>
         <div><kbd>Shift</kbd></div><span>Nitro boost (after a Nitro upgrade)</span>
         <div><kbd>E</kbd> or <kbd>Enter</kbd></div><span>Go inside when you're on a glowing circle</span>
         <div><kbd>C</kbd></div><span>Change camera</span>
