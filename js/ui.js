@@ -1,6 +1,6 @@
 // All the overlay screens: profile picker, math stations, dealership, home, parent stats.
 import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, PAINTS, HOUSES, ADDONS, HOUSE_COLORS, PAYOUT, SELL_BACK, REPAIR } from './data.js';
-import { nextProblem, checkAnswer, recordResult, answerText, EQ_LEVELS, SKILLS, OTHER_SKILLS, MAX_EQ_LEVEL } from './math/generator.js';
+import { nextProblem, checkAnswer, recordResult, answerText, EQ_LEVELS, SKILLS, OTHER_SKILLS, MAX_EQ_LEVEL, G1_LEVELS, G1_SKILLS, MAX_G1_LEVEL, playerLevel, levelLabel } from './math/generator.js';
 import { EquationScale } from './math/scale.js';
 import { canPaint } from './models.js';
 
@@ -73,31 +73,33 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 3 · build 54</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 3 · build 55</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
   $('#chFam').onclick = onChangeFamily;
   $('#addP').onclick = () => {
-    let avatar = AVATARS[0], color = PCOLORS[0];
+    let avatar = AVATARS[0], color = PCOLORS[0], grade = 3;
     el.innerHTML = `
       <div class="start-card">
         <h1>New <span>player</span></h1>
         <label class="field">Name <input id="pname" maxlength="16" autocomplete="off" /></label>
         <div class="pick-row" id="avs">${AVATARS.map((a, i) => `<button class="av-pick ${i ? '' : 'sel'}" data-v="${a}">${a}</button>`).join('')}</div>
         <div class="pick-row" id="pcs">${PCOLORS.map((c, i) => `<button class="swatch ${i ? '' : 'sel'}" data-v="${c}" style="background:${c}"></button>`).join('')}</div>
+        <div class="grade-pick"><span>Math level</span><div class="pick-row" id="grs"><button class="btn ghost" data-v="1">1st grade</button><button class="btn ghost sel" data-v="3">3rd grade</button></div></div>
         <p class="err" id="perr"></p>
         <button class="btn big" id="pmake">Start playing</button>
         <button class="link" id="pback">Back</button>
       </div>`;
     el.querySelectorAll('#avs button').forEach((b) => b.onclick = () => { el.querySelectorAll('#avs button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); avatar = b.dataset.v; });
+    el.querySelectorAll('#grs button').forEach((b) => b.onclick = () => { el.querySelectorAll('#grs button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); grade = Number(b.dataset.v); });
     el.querySelectorAll('#pcs button').forEach((b) => b.onclick = () => { el.querySelectorAll('#pcs button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); color = b.dataset.v; });
     $('#pback').onclick = () => showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, online });
     const make = async () => {
       const name = $('#pname').value.trim();
       if (!name) { $('#perr').textContent = 'Type a name first.'; return; }
       $('#pmake').disabled = true;
-      try { await onCreate(name, avatar, color); } catch (e) { $('#perr').textContent = e.message; $('#pmake').disabled = false; }
+      try { await onCreate(name, avatar, color, grade); } catch (e) { $('#perr').textContent = e.message; $('#pmake').disabled = false; }
     };
     $('#pmake').onclick = make;
     $('#pname').addEventListener('keydown', (e) => { if (e.key === 'Enter') make(); });
@@ -119,7 +121,7 @@ export function openMathStation(game, station) {
       <div><span class="ms-icon">${station.icon}</span> <b>${esc(station.name)}</b></div>
       <div class="ms-meta" id="msMeta">${metaHTML()}</div>
     </div>`;
-  const metaHTML = () => `Equation level <b>${math.eqLevel}</b>: ${EQ_LEVELS[math.eqLevel].name}
+  const metaHTML = () => `${levelLabel(math)}
         · Streak <b>${math.streak}</b>🔥 · Wallet ${coins(save.coins)}`;
   const refreshMeta = () => { const m = $('#msMeta', box); if (m) m.innerHTML = metaHTML(); };
 
@@ -142,8 +144,8 @@ export function openMathStation(game, station) {
     const pay = basePay();
     box.innerHTML = `${header()}
       <div class="ms-body">
-        <div class="skill-tag">${isEq ? `Equation · Level ${problem.level}` : SKILLS[problem.skill].name} · worth ${coins(pay)}</div>
-        ${isEq ? `<div class="eq-text">${esc(problem.text)}</div>` : `<div class="prompt">${esc(problem.prompt)}</div>`}
+        <div class="skill-tag">${isEq ? `Equation · Level ${problem.level}` : SKILLS[problem.skill].name}${problem.g1 ? ' · 1st grade' : ''} · worth ${coins(pay)}</div>
+        ${isEq ? `<div class="eq-text">${esc(problem.text)}</div>` : `<div class="prompt${problem.g1 ? ' g1' : ''}">${esc(problem.prompt)}</div>`}
         <div id="scaleBox"></div>
         ${isEq && !problem.picture ? `<button class="link" id="hintBtn">🔍 Show it on the scale (half coins)</button>` : ''}
         ${inputHTML()}
@@ -198,8 +200,9 @@ export function openMathStation(game, station) {
       game.sfx('win');
       fb.innerHTML = `<div class="good">✅ Correct! +${coins(pay)}${extra}</div>`;
       if (leveledUp) {
-        fb.innerHTML += `<div class="levelup">🎉 Level up! You reached equation level ${math.eqLevel}: ${EQ_LEVELS[math.eqLevel].name}</div>`;
-        toast(`🎉 Equation level ${math.eqLevel} unlocked!`, 'gold');
+        const lvT = math.grade === 1 ? `level ${math.g1Level}: ${G1_LEVELS[math.g1Level].name}` : `equation level ${math.eqLevel}: ${EQ_LEVELS[math.eqLevel].name}`;
+        fb.innerHTML += `<div class="levelup">🎉 Level up! You reached ${lvT}</div>`;
+        toast(`🎉 Level up! ${math.grade === 1 ? 'Level ' + math.g1Level : 'Equation level ' + math.eqLevel} unlocked!`, 'gold');
       }
       showNext(fb);
     } else {
@@ -237,7 +240,7 @@ export function openDealer(game) {
     const save = game.save;
     const stalls = stallCount(save);
     const owned = ownedCount(save);
-    const lvl = save.math.eqLevel;
+    const lvl = playerLevel(save.math);
     const active = save.activeCar;
     const ac = save.cars[active];
     box.innerHTML = `
@@ -340,7 +343,7 @@ export function openHome(game) {
   const card = openModal(`<div id="hm"></div>`, { wide: true, onClose: () => game.persist() });
   const box = $('#hm', card);
   const render = () => {
-    const save = game.save; const h = save.house; const lvl = save.math.eqLevel;
+    const save = game.save; const h = save.house; const lvl = playerLevel(save.math);
     const cur = HOUSES[h.tier]; const next = HOUSES[h.tier + 1];
     let upgrade;
     if (!next) upgrade = `<span class="pill on">You have the biggest house in town!</span>`;
@@ -394,11 +397,15 @@ export function openStats(game) {
   const save = game.save; const math = save.math; const s = save.stats;
   const pct = (a, b) => b ? Math.round((a / b) * 100) + '%' : '—';
   const rows = [];
-  for (let l = 1; l <= MAX_EQ_LEVEL; l++) {
+  if (math.grade === 1) {
+    for (let l = 1; l <= MAX_G1_LEVEL; l++) rows.push({ name: `1st grade L${l}: ${G1_LEVELS[l].name}`, st: math.skills['g1L' + l], locked: l > (math.g1Level || 1) });
+    for (const k of G1_SKILLS) rows.push({ name: SKILLS[k].name, st: math.skills[k] });
+  }
+  for (let l = 1; l <= MAX_EQ_LEVEL && math.grade !== 1; l++) {
     const st = math.skills['eq' + l];
     rows.push({ name: `Equations L${l}: ${EQ_LEVELS[l].name}`, st, locked: l > math.eqLevel });
   }
-  for (const k of OTHER_SKILLS) rows.push({ name: SKILLS[k].name, st: math.skills[k] });
+  if (math.grade !== 1) for (const k of OTHER_SKILLS) rows.push({ name: SKILLS[k].name, st: math.skills[k] });
   const misses = math.misses;
   const missTop = Object.entries({ 'Wrong answer': misses.answer, 'Needed the scale hint': misses.hint })
     .sort((a, b) => b[1] - a[1])[0];
@@ -408,7 +415,7 @@ export function openStats(game) {
       <div class="ms-meta">${mins} min played · ${s.questions} questions · ${pct(s.correct, s.questions)} correct</div></div>
     <div class="stats-body">
       <div class="kpis">
-        <div><b>${math.eqLevel}</b><span>Equation level</span></div>
+        <div><b>${playerLevel(math)}</b><span>${math.grade === 1 ? '1st grade level' : 'Equation level'}</span></div>
         <div><b>${math.bestStreak}</b><span>Best streak</span></div>
         <div><b>${(save.totalEarned || 0).toLocaleString()}</b><span>Coins earned</span></div>
         <div><b>${missTop && missTop[1] ? missTop[0] : '—'}</b><span>Most common slip</span></div>

@@ -33,10 +33,10 @@ import { loadStreetProps } from './streetprops.js';
 import { Mood } from './mood.js';
 import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
 import * as UI from './ui.js';
-import { EQ_LEVELS } from './math/generator.js';
+import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 54'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 55'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -371,7 +371,7 @@ function updateHud() {
   const s = game.save;
   $('#hudName').innerHTML = `<span class="av">${game.profile.avatar}</span>${escapeHtml(game.profile.name)}`;
   hudCoins(0, true);
-  $('#hudLevel').innerHTML = `Equation level <b>${s.math.eqLevel}</b> <small>${EQ_LEVELS[s.math.eqLevel].name}</small> · 🔥 ${s.math.streak}`;
+  $('#hudLevel').innerHTML = `${levelLabel(s.math)} · 🔥 ${s.math.streak}`;
   const ac = s.cars[s.activeCar];
   if (game.loaner) {
     const left = Math.max(0, Math.ceil((ac.repairUntil - Date.now()) / 1000));
@@ -498,6 +498,7 @@ function openMenu() {
       <button class="btn ghost" data-m="help">How to play</button>
       <button class="btn ghost" data-m="quality">🖥️ Graphics: ${quality[0].toUpperCase() + quality.slice(1)} (click to change)</button>
       <button class="btn ghost" data-m="time">Time of day: ${TIME_LABEL[timeOfDay]} (click to change)</button>
+      <button class="btn ghost" data-m="grade">🎓 Math level: ${game.save.math.grade === 1 ? '1st grade' : '3rd grade'} (click to change)</button>
       <button class="btn ghost" data-m="weather">Weather: ${weather === 'snow' ? '❄️ Snow' : '☀️ Clear'} (click to change)</button>
       <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
       <button class="btn ghost" data-m="stunts">🏆 Challenges: stunts ${Object.keys(game.save.stunts || {}).length}/${STUNTS.length} · golden π ${Object.keys(game.save.finds || {}).length}/${FINDS.length}</button>
@@ -520,6 +521,12 @@ function openMenu() {
       UI.toast(quality === 'high' ? '🖥️ High: best look, needs a strong computer' : quality === 'low' ? '🖥️ Low: fastest' : '🖥️ Medium: balanced');
     }
     if (m === 'stats') UI.openStats(game);
+    if (m === 'grade') {
+      const M = game.save.math; M.grade = M.grade === 1 ? 3 : 1; if (M.grade === 1 && !M.g1Level) M.g1Level = 1;
+      game.persist(); updateHud();
+      b.textContent = `🎓 Math level: ${M.grade === 1 ? '1st grade' : '3rd grade'} (click to change)`;
+      UI.toast(M.grade === 1 ? '🎓 1st grade math: counting, adding, taking away and more!' : '🎓 3rd grade math: equations, multiplication, fractions and more!');
+    }
     if (m === 'weather') {
       weather = weather === 'snow' ? 'sunny' : 'snow'; localStorage.setItem('mathtown.weather', weather); snow.on = weather === 'snow';
       b.textContent = `Weather: ${weather === 'snow' ? '❄️ Snow' : '☀️ Clear'} (click to change)`;
@@ -838,9 +845,10 @@ async function showProfiles() {
   UI.showProfilePicker(list, {
     online: store.online,
     onPick: startPlaying,
-    onCreate: async (name, avatar, color) => {
+    onCreate: async (name, avatar, color, grade = 3) => {
       const id = await store.createProfile(game.family, name, avatar, color);
       const fresh = { id, name, avatar, color, data: newSave() };
+      fresh.data.math.grade = grade; if (grade === 1) fresh.data.math.g1Level = 1;
       game.profile = fresh;
       await store.save(game.family, fresh);
       await startPlaying({ id, name, avatar, color });

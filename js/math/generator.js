@@ -32,6 +32,104 @@ export const SKILLS = {
 };
 export const OTHER_SKILLS = ['word', 'mult', 'div', 'frac', 'area', 'change'];
 
+// ---------- First grade ----------
+// Six levels; each one adds new kinds of questions and keeps the earlier ones for practice.
+export const G1_LEVELS = [
+  null,
+  { name: 'Counting to 10' },
+  { name: 'Adding to 10' },
+  { name: 'Add & subtract to 20' },
+  { name: 'Tens and ones' },
+  { name: 'Bigger numbers' },
+  { name: 'Two-digit math' },
+];
+export const MAX_G1_LEVEL = 6;
+Object.assign(SKILLS, {
+  g1count: { name: 'Counting' }, g1add: { name: 'Adding' }, g1sub: { name: 'Taking away' }, g1miss: { name: 'Missing number' },
+  g1comp: { name: 'Bigger or smaller' }, g1tens: { name: 'Tens and ones' }, g1skip: { name: 'Skip counting' }, g1word: { name: 'Story problems' },
+});
+export const G1_SKILLS = ['g1count', 'g1add', 'g1sub', 'g1miss', 'g1comp', 'g1tens', 'g1skip', 'g1word'];
+// which kinds of questions each level uses
+const G1_MIX = {
+  1: ['g1count', 'g1count', 'g1add'],
+  2: ['g1count', 'g1add', 'g1add', 'g1sub', 'g1word'],
+  3: ['g1add', 'g1sub', 'g1miss', 'g1word', 'g1comp'],
+  4: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word'],
+  5: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word'],
+  6: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word'],
+};
+const EMO = ['🚗', '🍎', '⭐', '🐶', '🎈', '🪙', '🌮', '🦖', '⚽', '🍪'];
+const row = (e, n) => Array(n).fill(e).join('');
+
+function g1Count(L) {
+  const e = pick(EMO), n = rand(L <= 1 ? 3 : 5, L <= 1 ? 10 : 20);
+  // group by fives so it's easy to count
+  const groups = []; for (let i = 0; i < n; i += 5) groups.push(row(e, Math.min(5, n - i)));
+  return { skill: 'g1count', prompt: `How many ${e} are there?\n${groups.join('  ')}`, answerType: 'number', answer: n,
+    explain: [`Count in groups of 5: ${groups.map((g, i) => Math.min(5 * (i + 1), n)).join(', ')}`, `There are ${n}`] };
+}
+function g1Add(L) {
+  let a, b;
+  if (L <= 2) { a = rand(1, 6); b = rand(1, 10 - a); }
+  else if (L <= 4) { a = rand(2, 10); b = rand(1, Math.min(10, 20 - a)); }
+  else if (L === 5) { a = rand(11, 40); b = rand(2, 9); }
+  else { a = rand(10, 60); b = pick([10, 20, 30]) + (Math.random() < 0.5 ? 0 : rand(1, 9)); if (a % 10 + b % 10 >= 10) b -= b % 10; }
+  const e = pick(EMO), pic = a + b <= 10 ? `\n${row(e, a)}  +  ${row(e, b)}` : '';
+  return { skill: 'g1add', prompt: `${a} + ${b} = ?${pic}`, answerType: 'number', answer: a + b,
+    explain: a + b <= 20 ? [`Start at ${Math.max(a, b)} and count up ${Math.min(a, b)} more`, `${a} + ${b} = ${a + b}`] : [`Add the tens: ${a - a % 10} + ${b - b % 10} = ${a - a % 10 + b - b % 10}`, `Add the ones: ${a % 10} + ${b % 10} = ${a % 10 + b % 10}`, `${a} + ${b} = ${a + b}`] };
+}
+function g1Sub(L) {
+  let a, b;
+  if (L <= 2) { a = rand(3, 10); b = rand(1, a - 1); }
+  else if (L <= 4) { a = rand(8, 20); b = rand(1, Math.min(10, a - 1)); }
+  else if (L === 5) { a = rand(20, 49); b = rand(1, a % 10 || 1); }
+  else { a = rand(30, 99); b = pick([10, 20, 30]); }
+  const e = pick(EMO), pic = a <= 10 ? `\n${row(e, a)}  (take away ${b})` : '';
+  return { skill: 'g1sub', prompt: `${a} − ${b} = ?${pic}`, answerType: 'number', answer: a - b,
+    explain: [`Start at ${a} and count back ${b}`, `${a} − ${b} = ${a - b}`] };
+}
+function g1Miss(L) {
+  const tot = L <= 3 ? rand(5, 10) : L <= 4 ? rand(10, 20) : rand(12, 20), a = rand(1, tot - 1);
+  return { skill: 'g1miss', prompt: `${a} + ? = ${tot}`, answerType: 'number', answer: tot - a,
+    explain: [`Count up from ${a} to ${tot}`, `${a} + ${tot - a} = ${tot}`] };
+}
+function g1Comp(L) {
+  let a = rand(1, L <= 3 ? 20 : 99), b = rand(1, L <= 3 ? 20 : 99); if (Math.random() < 0.15) b = a;
+  const ans = a > b ? '>' : a < b ? '<' : '=';
+  return { skill: 'g1comp', prompt: `Which sign goes in the box?\n${a}  ☐  ${b}`, answerType: 'choice', choices: ['<', '=', '>'], answer: ans,
+    explain: [`The open mouth of > or < eats the bigger number`, `${a} ${ans} ${b}`] };
+}
+function g1Tens(L) {
+  const n = rand(11, L >= 5 ? 99 : 59), t = Math.floor(n / 10), o = n % 10;
+  const kind = pick(['tens', 'ones', 'make']);
+  if (kind === 'tens') return { skill: 'g1tens', prompt: `How many tens are in ${n}?`, answerType: 'number', answer: t, explain: [`${n} = ${t} tens and ${o} ones`, `${t} tens`] };
+  if (kind === 'ones') return { skill: 'g1tens', prompt: `How many ones are in ${n}?`, answerType: 'number', answer: o, explain: [`${n} = ${t} tens and ${o} ones`, `${o} ones`] };
+  return { skill: 'g1tens', prompt: `${t} tens and ${o} ones make what number?`, answerType: 'number', answer: n, explain: [`${t} tens = ${t * 10}`, `${t * 10} + ${o} = ${n}`] };
+}
+function g1Skip(L) {
+  const by = pick(L >= 5 ? [2, 5, 10] : [2, 5, 10, 10]), start = by * rand(0, 4), seq = [0, 1, 2, 3, 4].map((i) => start + by * i), hole = rand(2, 4);
+  return { skill: 'g1skip', prompt: `Count by ${by}s. What number is missing?\n${seq.map((v, i) => (i === hole ? '?' : v)).join(',  ')}`, answerType: 'number', answer: seq[hole],
+    explain: [`Each number is ${by} more than the one before`, `${seq[hole - 1]} + ${by} = ${seq[hole]}`] };
+}
+function g1Word(L) {
+  const name = pick(NAMES), big = L >= 5;
+  const t = pick([
+    () => { const a = rand(2, big ? 15 : 8), b = rand(1, big ? 9 : 8); return { p: `${name} has ${a} toy cars. ${name} gets ${b} more. How many toy cars now?`, ans: a + b, ex: [`${a} + ${b} = ${a + b}`] }; },
+    () => { const a = rand(5, big ? 20 : 12), b = rand(1, a - 1); return { p: `There are ${a} coins on the road. ${name}'s car picks up ${b} of them. How many coins are left on the road?`, ans: a - b, ex: [`${a} − ${b} = ${a - b}`] }; },
+    () => { const a = rand(2, 9), b = rand(2, 9); return { p: `${a} red cars and ${b} blue cars are parked at the bank. How many cars in all?`, ans: a + b, ex: [`${a} + ${b} = ${a + b}`] }; },
+    () => { const a = rand(6, big ? 20 : 12), b = rand(1, a - 2); return { p: `${name} had ${a} stickers and gave ${b} to a friend. How many stickers does ${name} have now?`, ans: a - b, ex: [`${a} − ${b} = ${a - b}`] }; },
+  ])();
+  return { skill: 'g1word', prompt: t.p, answerType: 'number', answer: t.ans, explain: t.ex };
+}
+const G1_GEN = { g1count: g1Count, g1add: g1Add, g1sub: g1Sub, g1miss: g1Miss, g1comp: g1Comp, g1tens: g1Tens, g1skip: g1Skip, g1word: g1Word };
+function genG1(L) {
+  const lvl = L > 1 && Math.random() < 0.2 ? rand(1, L - 1) : L; // sometimes review an earlier level
+  const p = G1_GEN[pick(G1_MIX[lvl])](lvl); p.g1 = true; p.level = lvl; return p;
+}
+// The level used for unlocking cars and upgrades, and its label
+export function playerLevel(math) { return math.grade === 1 ? (math.g1Level || 1) : math.eqLevel; }
+export function levelLabel(math) { return math.grade === 1 ? `1st grade · Level <b>${math.g1Level || 1}</b> <small>${G1_LEVELS[math.g1Level || 1].name}</small>` : `Equation level <b>${math.eqLevel}</b> <small>${EQ_LEVELS[math.eqLevel].name}</small>`; }
+
 // ---------- Equations ----------
 // A side is a list of terms: {t:'x', c} pawns (c may be negative only at level 5),
 // {t:'n', v} a constant, {t:'p', k, inner:[terms]} k(...) at level 6.
@@ -330,6 +428,7 @@ export function skillStats(math, key) {
 
 // Choose the next problem for a station. eqShare is the chance of an equation.
 export function nextProblem(math, eqShare = 0.4) {
+  if (math.grade === 1) return genG1(math.g1Level || 1);
   if (Math.random() < eqShare) {
     // Mostly the current level, sometimes a review of an earlier one.
     const lvl = math.eqLevel > 1 && Math.random() < 0.2 ? rand(1, math.eqLevel - 1) : math.eqLevel;
@@ -354,6 +453,12 @@ export function recordResult(math, problem, correct) {
   st.attempts++; if (correct) st.correct++;
   st.recent.push(!!correct); if (st.recent.length > 10) st.recent.shift();
   let leveledUp = false;
+  if (problem.g1) { // first grade: 8 of the last 10 at your level moves you up
+    const L = math.g1Level || 1, ls = skillStats(math, 'g1L' + L);
+    if (problem.level === L) { ls.attempts++; if (correct) ls.correct++; ls.recent.push(!!correct); if (ls.recent.length > 10) ls.recent.shift(); }
+    if (problem.level === L && L < MAX_G1_LEVEL && ls.recent.length >= 10 && ls.recent.filter(Boolean).length >= 8) { math.g1Level = L + 1; leveledUp = true; }
+    return { leveledUp };
+  }
   if (problem.skill === 'eq' && problem.level === math.eqLevel && math.eqLevel < MAX_EQ_LEVEL) {
     const hits = st.recent.filter(Boolean).length;
     if (st.recent.length >= 10 && hits >= 8) { math.eqLevel++; leveledUp = true; }

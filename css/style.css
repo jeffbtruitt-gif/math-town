@@ -219,3 +219,9 @@ body.touch .hint-keys { display: none; }
 
 #raceHud { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); background: rgba(20,24,33,0.85); color: #fff; padding: 8px 18px; border-radius: 999px; font-size: 22px; white-space: nowrap; }
 #raceHud span { font-size: 14px; opacity: 0.85; margin-left: 8px; }
+
+.ms-body .prompt { white-space: pre-line; }
+.grade-pick { margin: 10px 0 4px; text-align: center; }
+.grade-pick > span { display: block; font-size: 13px; font-weight: 700; opacity: 0.75; margin-bottom: 6px; }
+.grade-pick .btn.sel { background: #ff7a1a; color: #fff; border-color: #ff7a1a; }
+.ms-body .prompt.g1 { font-size: 30px; line-height: 1.5; }
