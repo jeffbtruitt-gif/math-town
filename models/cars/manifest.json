@@ -28,7 +28,10 @@
       "author": "amogusstrikesback2",
       "url": "https://sketchfab.com/3d-models/chevrolet-silverado-2500hd-pickup-9db7fc0f8c974008a2d1532af80755c9",
       "license": "CC BY 4.0"
-    }
+    },
+    "hide": [
+      "lights_"
+    ]
   },
   "diablo": {
     "file": "diablo.glb",
