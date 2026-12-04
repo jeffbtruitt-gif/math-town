@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WASH } from './carwash.js';
 import { LOOP } from './stunts.js';
+import { XMAS } from './holiday.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildCarMesh } from './car.js';
 import { Foliage } from './foliage.js';
@@ -1136,7 +1137,7 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
-  foliage.skip = (x, z) => inRampLane(x, z) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14);
+  foliage.skip = (x, z) => inRampLane(x, z) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14) || Math.hypot(x - XMAS.x, z - XMAS.z) < 10;
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
   STREET = new NearInstances(100);

@@ -23,6 +23,7 @@ import { Fireworks } from './fireworks.js';
 import { SkyLife } from './skylife.js';
 import { CarWash } from './carwash.js';
 import { Stunts } from './stunts.js';
+import { Snow, Santa, buildChristmasTree, XMAS } from './holiday.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
@@ -32,7 +33,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 47'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 48'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -146,6 +147,9 @@ const fireworks = new Fireworks(scene);
 const skyLife = new SkyLife(scene);
 const carWash = new CarWash(scene, world.colliders);
 const stunts = new Stunts(scene, world.colliders);
+const snow = new Snow(scene), santa = new Santa(scene), xmasTree = buildChristmasTree(scene, XMAS.x, XMAS.z, world.colliders);
+let weather = localStorage.getItem('mathtown.weather') || 'sunny';
+snow.on = weather === 'snow';
 const celebrate = () => { for (let k = 0; k < 3; k++) setTimeout(() => fireworks.burst(car.x + (Math.random() - 0.5) * 16, (car.y || 0) + 14 + Math.random() * 6, car.z + (Math.random() - 0.5) * 16, 80, 10), k * 350); };
 const dayNight = new DayNight({ scene, renderer, sun, hemi, sunDir, mood, knock: world.knock });
 dayNight.water = world.water;
@@ -457,6 +461,7 @@ function openMenu() {
       <button class="btn ghost" data-m="help">How to play</button>
       <button class="btn ghost" data-m="quality">🖥️ Graphics: ${quality[0].toUpperCase() + quality.slice(1)} (click to change)</button>
       <button class="btn ghost" data-m="time">Time of day: ${TIME_LABEL[timeOfDay]} (click to change)</button>
+      <button class="btn ghost" data-m="weather">Weather: ${weather === 'snow' ? '❄️ Snow' : '☀️ Clear'} (click to change)</button>
       <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
       <button class="btn ghost" data-m="stunts">🏆 Stunt challenges (${Object.keys(game.save.stunts || {}).length}/${STUNTS.length})</button>
       <button class="btn ghost" data-m="stats">Grown-up stats</button>
@@ -478,6 +483,10 @@ function openMenu() {
       UI.toast(quality === 'high' ? '🖥️ High: best look, needs a strong computer' : quality === 'low' ? '🖥️ Low: fastest' : '🖥️ Medium: balanced');
     }
     if (m === 'stats') UI.openStats(game);
+    if (m === 'weather') {
+      weather = weather === 'snow' ? 'sunny' : 'snow'; localStorage.setItem('mathtown.weather', weather); snow.on = weather === 'snow';
+      b.textContent = `Weather: ${weather === 'snow' ? '❄️ Snow' : '☀️ Clear'} (click to change)`;
+    }
     if (m === 'time') {
       timeOfDay = TIMES[(TIMES.indexOf(timeOfDay) + 1) % TIMES.length];
       localStorage.setItem('mathtown.time', timeOfDay); dayNight.set(timeOfDay);
@@ -695,6 +704,8 @@ function frame(now) {
     dayNight.update(dt, car);
     fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 });
     skyLife.update(dt, now / 1000);
+    santa.update(now / 1000); xmasTree.update(now / 1000);
+    snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) });
     { const w = carWash.update(dt, now / 1000, car); if (w) { sfx('splash'); if (w.pay) { game.addCoins(5); sfx('coin'); } UI.toast(w.pay ? '🧽✨ Sparkly clean! +5 coins (come back in a few minutes for more)' : '🧽✨ Sparkly clean!'); } }
     {
       game.save.race = game.save.race || {};
@@ -808,6 +819,7 @@ if (['127.0.0.1', 'localhost'].includes(location.hostname) || new URLSearchParam
     quality: (q) => { quality = q; applyQuality(); },
     time: (m) => { timeOfDay = m; dayNight.set(m); },
     res: () => resScale,
+    santa: () => santa.g.position.toArray(),
     info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }),
     fps: () => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }),
     view(x, z, h, lx, ly, lz) { game.freezeCam = { x, z, h, lx, ly, lz }; },
