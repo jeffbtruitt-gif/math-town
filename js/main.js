@@ -36,7 +36,7 @@ import * as UI from './ui.js';
 import { EQ_LEVELS } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
-export const VERSION = 'Dec 3 · build 53'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 3 · build 54'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
