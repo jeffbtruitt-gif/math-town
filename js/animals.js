@@ -2,6 +2,7 @@
 // and dolphins jumping out at sea. They wander on their own and run (or hop) away when a car comes
 // close, so nobody ever gets hit. The first time you spot each kind, you get a little message.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt, FOREST, LAKE, RIVER, ISLAND, islandPoint, PIER } from './terrain.js';
 
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
@@ -171,6 +172,36 @@ function buildBird(color, size = 1, wingColor) {
   return { group: g, wings };
 }
 
+// ---------- making animals cheap to draw ----------
+// Each animal is built from many little shapes. Drawing each shape separately is slow, so we glue all the
+// shapes that move together (the body, a leg, a wing…) into one piece with the colours painted on.
+// An animal ends up as a handful of pieces instead of 10–25.
+const BAKED = { solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), two: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }) };
+function bake(obj, shadows = true) {
+  for (const child of [...obj.children]) if (!child.isMesh) bake(child, shadows);
+  const meshes = obj.children.filter((c) => c.isMesh);
+  if (meshes.length === 0) return obj;
+  const parts = { solid: [], two: [] };
+  for (const m of meshes) {
+    m.updateMatrix();
+    let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(m.matrix);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const c = m.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts[m.material.side === THREE.DoubleSide ? 'two' : 'solid'].push(g);
+    obj.remove(m);
+  }
+  for (const k of ['solid', 'two']) {
+    if (!parts[k].length) continue;
+    const merged = new THREE.Mesh(mergeGeometries(parts[k]), BAKED[k]);
+    merged.castShadow = shadows; merged.receiveShadow = false;
+    obj.add(merged);
+  }
+  return obj;
+}
+
 // ---------- helpers ----------
 const rnd = (a, b) => a + Math.random() * (b - a);
 const angleTo = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -239,7 +270,7 @@ export class Animals {
       const flock = { cx, cz, y, r, ang: rnd(0, 6.28), spd: rnd(0.25, 0.4) * (Math.random() < 0.5 ? 1 : -1), members: [] };
       for (let i = 0; i < n; i++) {
         const b = buildBird(BIRD_COLORS[(i + n) % BIRD_COLORS.length], rnd(1.4, 2));
-        this.scene.add(b.group);
+        bake(b.group, false); this.scene.add(b.group);
         flock.members.push({ ...b, off: [rnd(-6, 6), rnd(-2.5, 2.5), rnd(-6, 6)], ph: rnd(0, 6.28) });
       }
       this.birds.push(flock);
@@ -250,14 +281,14 @@ export class Animals {
       for (let i = 0; i < 9; i++) {
         const b = buildBird('#7a7a7a', 3.2, '#5a5a5a');
         part(new THREE.SphereGeometry(0.07, 6, 5), M.gooseDark, 0, 0.08, 0.3, b.group); // dark head
-        this.scene.add(b.group);
+        bake(b.group, false); this.scene.add(b.group);
         const row = Math.ceil(i / 2), side = i === 0 ? 0 : (i % 2 ? 1 : -1);
         v.members.push({ ...b, ox: side * row * 3.2, oz: -row * 3.2, ph: i * 0.5 });
       }
       this.geese.push(v);
     }
   }
-  add(a) { a.group.position.set(a.x, 0, a.z); this.scene.add(a.group); this.list.push(a); }
+  add(a) { bake(a.group, !['butterfly', 'crab', 'squirrel'].includes(a.kind)); a.group.position.set(a.x, 0, a.z); this.scene.add(a.group); this.list.push(a); }
 
   update(dt, t, car, spotted) {
     const cs = Math.abs(car.speed || 0);
@@ -285,7 +316,7 @@ export class Animals {
       const cx = f.cx + Math.cos(f.ang) * f.r, cz = f.cz + Math.sin(f.ang * 1.3) * f.r * 0.7, cy = f.y + Math.sin(f.ang * 2) * 6;
       const h = Math.atan2(-Math.sin(f.ang) * f.r * f.spd, Math.cos(f.ang * 1.3) * 1.3 * f.r * 0.7 * f.spd);
       for (const b of f.members) {
-        const far = Math.hypot(cx - car.x, cz - car.z) > 320; b.group.visible = !far; if (far) continue;
+        const far = Math.hypot(cx - car.x, cz - car.z) > 220; b.group.visible = !far; if (far) continue;
         b.group.position.set(cx + b.off[0] + Math.sin(t * 0.8 + b.ph) * 1.5, cy + b.off[1] + Math.sin(t * 1.4 + b.ph) * 0.8, cz + b.off[2]);
         b.group.rotation.set(0, h, Math.sin(t + b.ph) * 0.3, 'YXZ');
         const flap = Math.sin(t * 16 + b.ph) * 0.8;

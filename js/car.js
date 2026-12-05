@@ -346,7 +346,7 @@ export class Car {
       if (this.padBoost > 0) { this.padBoost -= dt; maxF = Math.max(maxF, T.maxSpeed) * 1.7; if (vF > 0 && input.up) vF += 18 * dt; } // only surges while you're pressing go
       if (input.up) vF += accel * dt;
       if (input.down) vF -= (vF > 0.5 ? accel * 2.2 : accel * 0.7) * dt;
-      if (!input.up && !input.down) vF -= Math.sign(vF) * Math.min(Math.abs(vF), (8 + Math.abs(vF) * 0.3) * dt); // let go and the car slows to a stop in a few seconds (it used to coast for 10+)
+      if (!input.up && !input.down) vF -= Math.sign(vF) * Math.min(Math.abs(vF), (12 + Math.abs(vF) * 0.5) * dt); // let go and the car stops in about a second and a half
       vF = Math.max(-10, Math.min(maxF, vF));
       if (vF > maxF) vF -= (vF - maxF) * 3 * dt;
       // Off-road drag pulls fast cars down to the terrain limit

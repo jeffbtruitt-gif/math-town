@@ -39,7 +39,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 4 · build 61'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 4 · build 62'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -720,6 +720,23 @@ function adaptResolution(rawDt) {
   if (fps < 28 && resScale > 0.55) next = Math.max(0.55, resScale - 0.12);
   else if (fps > 50 && resScale < 1) next = Math.min(1, resScale + 0.08);
   if (next !== resScale) { resScale = next; renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[quality].ratio) * resScale); resize(); }
+  autoQuality(fps);
+}
+// Still slow after shrinking the picture? Step the graphics down (High → Medium → Low) so the car answers
+// the keys right away. It only ever steps down by itself; the Menu can turn it back up.
+let slowWindows = 0;
+function autoQuality(fps) {
+  slowWindows = fps < 24 ? slowWindows + 1 : 0;
+  if (slowWindows < 2) return;
+  slowWindows = 0;
+  if (quality !== 'low') {
+    quality = quality === 'high' ? 'medium' : 'low';
+    localStorage.setItem('mathtown.quality', quality); applyQuality();
+    UI.toast(`⚙️ Switched to ${quality === 'low' ? 'Low' : 'Medium'} graphics so driving is smoother (you can change it in the Menu)`);
+  } else if (world && world.foliage.nearDist > 45) { // already Low: draw fewer detailed trees and buildings far away
+    world.foliage.nearDist = Math.max(45, world.foliage.nearDist - 12); world.foliage.dirty = true;
+    if (world.updateDowntown.dt) world.updateDowntown.dt.range = Math.max(45, world.updateDowntown.dt.range - 12);
+  }
 }
 function frame(now) {
   requestAnimationFrame(frame);
