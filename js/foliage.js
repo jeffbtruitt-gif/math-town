@@ -336,3 +336,20 @@ export class Foliage {
     }
   }
 }
+
+// One full-detail tree as an ordinary mesh (for special spots like the treehouse in the yard).
+let SINGLE_MATS = null;
+export function singleTree(kind = 'broad', seed = 7) {
+  if (!SINGLE_MATS) {
+    const t = (u, srgb = true) => { const x = loader.load(u); if (srgb) x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; return x; };
+    SINGLE_MATS = {
+      bark: new THREE.MeshStandardMaterial({ map: t('textures/foliage/bark_diff_1k.jpg'), normalMap: t('textures/foliage/bark_nor_1k.jpg', false), roughness: 0.95 }),
+      leaf: new THREE.MeshStandardMaterial({ map: t('textures/foliage/leaves_a.png'), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 }),
+    };
+    SINGLE_MATS.leaf.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);'); };
+  }
+  const V = makeVariant(kind, seed), g = new THREE.Group();
+  if (V.woodGeo) { const w = new THREE.Mesh(V.woodGeo, SINGLE_MATS.bark); w.castShadow = w.receiveShadow = true; g.add(w); }
+  const l = new THREE.Mesh(V.leafGeo, SINGLE_MATS.leaf); l.castShadow = true; l.receiveShadow = true; g.add(l);
+  return g;
+}

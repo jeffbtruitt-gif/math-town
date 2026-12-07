@@ -1,5 +1,6 @@
 // The player's house on the Home lot: tiers, add-ons, garage stalls and parked cars.
 import * as THREE from 'three';
+import { singleTree } from './foliage.js';
 import { HOUSES } from './data.js';
 import { buildCarMesh } from './car.js';
 import { cloneHouse } from './models.js';
@@ -30,10 +31,7 @@ function addAddons(g, addons, roofM, mansion) {
   // Add-ons in the yard
   if (addons.treehouse) {
     const tx = mansion ? 18 : -15, tz = mansion ? -6 : -8;
-    g.add(box(0.8, 6, 0.8, lam('#7a5230'), tx, 3, tz));
-    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(3.2, 0), lam('#3f9b4b', { flatShading: true })); top.position.set(tx, 8, tz); g.add(top);
-    g.add(box(3, 2, 3, lam('#c58b4c'), tx, 6, tz + 0.5));
-    const tr = gableRoof(3, 3, 1.2, roofM); tr.position.set(tx, 7, tz + 0.5); g.add(tr);
+    g.add(buildTreehouse(tx, tz, roofM));
   }
   if (addons.pool) {
     const px = 13, pz = -9;
@@ -41,6 +39,56 @@ function addAddons(g, addons, roofM, mansion) {
     const water = new THREE.Mesh(new THREE.BoxGeometry(7, 0.32, 4), lam('#29b6f6', { emissive: '#01579b' }));
     water.position.set(px, 0.2, pz); g.add(water);
   }
+}
+
+// A real treehouse: a big oak, a plank deck round the trunk, a cabin with a shingle roof,
+// railings, a ladder and a rope swing.
+function plankTex(base) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d');
+  for (let i = 0; i < 8; i++) { const l = 0.85 + Math.random() * 0.25; x.fillStyle = base; x.globalAlpha = 1; x.fillRect(0, i * 32, 256, 32); x.fillStyle = `rgba(0,0,0,${0.08 + Math.random() * 0.08})`; x.fillRect(0, i * 32 + 30, 256, 2); x.fillStyle = `rgba(255,255,255,${(l - 0.85) * 0.4})`; x.fillRect(0, i * 32, 256, 30); for (let k = 0; k < 40; k++) { x.fillStyle = `rgba(60,30,10,${Math.random() * 0.12})`; x.fillRect(Math.random() * 256, i * 32 + Math.random() * 30, 20 + Math.random() * 60, 1); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function shingleTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#5b3a29'; x.fillRect(0, 0, 256, 256);
+  for (let r = 0; r < 12; r++) for (let k = 0; k < 9; k++) { const off = (r % 2) * 14; x.fillStyle = `hsl(18, 35%, ${22 + Math.random() * 12}%)`; x.fillRect(k * 30 - off, r * 22, 28, 20); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function buildTreehouse(tx, tz) {
+  const g = new THREE.Group(); g.position.set(tx, 0, tz);
+  const tree = singleTree('broad', 4242); tree.scale.setScalar(1.75); g.add(tree);
+  const planks = new THREE.MeshStandardMaterial({ map: plankTex('#9a6b43'), roughness: 0.85 });
+  const wall = new THREE.MeshStandardMaterial({ map: plankTex('#b98552'), roughness: 0.85 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#4e3424', roughness: 0.9 });
+  const roofM = new THREE.MeshStandardMaterial({ map: shingleTex(), roughness: 0.9 });
+  const add = (geo, m, x, y, z, ry = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.y = ry; me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
+  const Y = 4.2; // deck height
+  // the deck and its support posts and braces
+  add(new THREE.BoxGeometry(6, 0.3, 6), planks, 0.6, Y, 0.6);
+  for (const [px, pz] of [[-2.2, -2.2], [3.4, -2.2], [-2.2, 3.4], [3.4, 3.4]]) {
+    add(new THREE.CylinderGeometry(0.16, 0.18, Y, 8), dark, px, Y / 2, pz);
+    const br = add(new THREE.CylinderGeometry(0.08, 0.08, 2.4, 6), dark, (px + 0.6) / 2 + px / 4, Y - 0.9, (pz + 0.6) / 2 + pz / 4); br.lookAt(0.6, Y - 0.2, 0.6); br.rotateX(Math.PI / 2);
+  }
+  // the cabin
+  add(new THREE.BoxGeometry(3.4, 2.4, 3.0), wall, 1.4, Y + 1.35, 1.2);
+  const door = add(new THREE.BoxGeometry(0.9, 1.6, 0.08), dark, 1.0, Y + 0.95, 2.74);
+  for (const [wx, wz, ry] of [[2.2, 2.72, 0], [-0.32, 1.2, Math.PI / 2], [3.12, 1.2, Math.PI / 2]]) {
+    add(new THREE.BoxGeometry(0.8, 0.7, 0.06), new THREE.MeshStandardMaterial({ color: '#7fb6d6', roughness: 0.1, metalness: 0.3 }), wx, Y + 1.6, wz, ry);
+    add(new THREE.BoxGeometry(0.95, 0.1, 0.12), dark, wx, Y + 1.2, wz, ry);
+  }
+  // shingle roof (two slopes and gable ends)
+  for (const s of [-1, 1]) { const r = add(new THREE.BoxGeometry(3.9, 0.12, 2.0), roofM, 1.4, Y + 3.05, 1.2 + s * 0.85); r.rotation.x = s * 0.62; }
+  const gab = new THREE.Shape(); gab.moveTo(-1.5, 0); gab.lineTo(1.5, 0); gab.lineTo(0, 1.05); gab.closePath();
+  for (const s of [-1, 1]) { const gm = add(new THREE.ShapeGeometry(gab), wall, 1.4 + s * 1.7, Y + 2.55, 1.2, Math.PI / 2); gm.material = wall; }
+  // railing round the open sides of the deck
+  const rail = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(x1 - x0, z1 - z0); add(new THREE.BoxGeometry(0.1, 0.1, len), dark, (x0 + x1) / 2, Y + 1.0, (z0 + z1) / 2, a); for (let k = 0; k <= len; k += 0.6) add(new THREE.BoxGeometry(0.07, 0.85, 0.07), dark, x0 + (x1 - x0) * k / len, Y + 0.55, z0 + (z1 - z0) * k / len); };
+  rail(-2.4, -2.4, 3.6, -2.4); rail(-2.4, -2.4, -2.4, 3.6); rail(3.6, -2.4, 3.6, 0.0);
+  // a ladder up the front, and a rope swing hanging from a branch
+  for (const s of [-0.35, 0.35]) add(new THREE.BoxGeometry(0.1, Y + 0.6, 0.1), dark, -0.2 + s, (Y + 0.6) / 2, 3.75);
+  for (let k = 0.5; k < Y; k += 0.45) add(new THREE.BoxGeometry(0.8, 0.07, 0.09), planks, -0.2, k, 3.75);
+  for (const s of [-0.35, 0.35]) add(new THREE.CylinderGeometry(0.025, 0.025, 4.4, 4), new THREE.MeshStandardMaterial({ color: '#c9b48a' }), -3.6 + s, 3.4, -1.0);
+  add(new THREE.BoxGeometry(0.95, 0.08, 0.35), planks, -3.6, 1.2, -1.0);
+  return g;
 }
 
 // Canvas for the tent: nylon with stitched seams.
