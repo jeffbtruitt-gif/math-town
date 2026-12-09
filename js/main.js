@@ -28,6 +28,7 @@ import { Stunts } from './stunts.js';
 import { Snow } from './holiday.js';
 import { Animals } from './animals.js';
 import { Fishing, FISH_SPOTS } from './fishing.js';
+import { QuickFix, QUICK_FIX, quickFixCost } from './quickfix.js';
 import { Finds, FINDS, FIND_REWARD, FIND_BONUS } from './finds.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
@@ -39,7 +40,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 8 · build 63'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 8 · build 64'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -166,6 +167,7 @@ const race = new Race(scene);
 const fireworks = new Fireworks(scene);
 const skyLife = new SkyLife(scene);
 const carWash = new CarWash(scene, world.colliders);
+const quickFix = safe('build quick fix', () => new QuickFix(scene, world.colliders)) || { update() { return null; }, celebrate() {} };
 const stunts = new Stunts(scene, world.colliders);
 const snow = new Snow(scene);
 const finds = new Finds(scene, world.colliders, world.smalls);
@@ -483,6 +485,7 @@ function drawMinimap() {
     mctx.fillStyle = s.type === 'garage' && !(game.save && game.save.garages.includes(s.id)) ? '#9e9e9e' : s.color; mctx.beginPath(); mctx.arc(x, y, 8, 0, Math.PI * 2); mctx.fill();
     mctx.fillText(s.icon, x, y + 1);
   }
+  for (const q of QUICK_FIX) { const [x, y] = toMM(q.x, q.z); mctx.fillStyle = '#d32f2f'; mctx.beginPath(); mctx.arc(x, y, 6, 0, Math.PI * 2); mctx.fill(); mctx.fillText('🔧', x, y + 1); }
   for (const f of FISH_SPOTS) { const [x, y] = toMM(f.x, f.z); mctx.fillStyle = f.color; mctx.beginPath(); mctx.arc(x, y, 7, 0, Math.PI * 2); mctx.fill(); mctx.fillText('🎣', x, y + 1); }
   const [cx, cy] = toMM(car.x, car.z);
   mctx.save(); mctx.translate(cx, cy); mctx.rotate(-car.heading);
@@ -885,6 +888,17 @@ function frame(now) {
       }
     });
     safe('snow', () => snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) }));
+    safe('quick fix', () => {
+      const spot = quickFix.update(dt, car);
+      if (!spot || game.loaner) return;
+      const k = game.save.activeCar, c = game.save.cars[k], dmg = c.damage || 0;
+      if (dmg < 1) { UI.toast('🔧 Quick Fix: your car is already in great shape!'); return; }
+      const cost = quickFixCost(k, dmg);
+      if (game.save.coins < cost) { UI.toast(`🔧 Quick Fix costs ${cost} coins for this much damage. Earn more at a math station, or use the cheaper 🚗 Repair shop.`, 'bad'); return; }
+      game.spend(cost); c.damage = 0; car.damage = 0; c.repairUntil = null;
+      quickFix.celebrate(spot, car); sfx('buy'); updateHud(); game.persist();
+      UI.toast(`🔧✨ Quick Fix! Your ${CARS[k].name} is good as new (−${cost} coins)`, 'gold');
+    });
     safe('car wash', () => { const w = carWash.update(dt, now / 1000, car); if (w) { sfx('splash'); if (w.pay) { game.addCoins(5); sfx('coin'); } UI.toast(w.pay ? '🧽✨ Sparkly clean! +5 coins (come back in a few minutes for more)' : '🧽✨ Sparkly clean!'); } });
     safe('race', () => {
       game.save.race = game.save.race || {};
