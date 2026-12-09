@@ -213,6 +213,165 @@ function buildAFrame(g) {
   return { w: W + 0.6, d: D + dd + 0.8 };
 }
 
+// ---------- shared house details ----------
+const TRIM = lam('#f7f5f0');
+const SLAT = lam('#162019');
+const GLASS = new THREE.MeshStandardMaterial({ color: '#8fb6d4', emissive: '#ffd79a', emissiveIntensity: 0.08, roughness: 0.05, metalness: 0.5 });
+// A proper window: white frame and sill, glass with a cross of glazing bars, and optional shutters.
+// face: +1 = on a wall facing +z, -1 = facing -z, 'x+' / 'x-' = on a side wall.
+function fancyWindow(g, x, y, z, w, h, face = 1, { shutters = null, box: flowers = false } = {}) {
+  const grp = new THREE.Group(); grp.position.set(x, y, z);
+  grp.rotation.y = face === 1 ? 0 : face === -1 ? Math.PI : face === 'x+' ? Math.PI / 2 : -Math.PI / 2;
+  const t = 0.16, d = 0.14;
+  grp.add(box(w, h, 0.06, GLASS, 0, 0, 0.0));
+  grp.add(box(w + t * 2, t, d, TRIM, 0, h / 2 + t / 2, 0.04)); // head
+  grp.add(box(w + t * 3, t * 0.9, d * 2, TRIM, 0, -h / 2 - t / 2, 0.1)); // sill
+  for (const sx of [-1, 1]) grp.add(box(t, h, d, TRIM, sx * (w / 2 + t / 2), 0, 0.04));
+  grp.add(box(0.06, h, 0.08, TRIM, 0, 0, 0.05)); grp.add(box(w, 0.06, 0.08, TRIM, 0, 0, 0.05)); // glazing bars
+  if (shutters) for (const sx of [-1, 1]) {
+    const sh = box(w * 0.5, h + 0.1, 0.08, shutters, sx * (w / 2 + t + w * 0.25 + 0.05), 0, 0.02); grp.add(sh);
+    for (let k = -2; k <= 2; k++) grp.add(box(w * 0.42, 0.04, 0.1, SLAT, sx * (w / 2 + t + w * 0.25 + 0.05), k * (h / 6), 0.05)); // louvres
+  }
+  if (flowers) {
+    grp.add(box(w + 0.2, 0.35, 0.4, lam('#7b5133'), 0, -h / 2 - 0.45, 0.3));
+    for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), lam(i % 2 ? '#e53935' : '#ffb300')); f.position.set(-w / 2 + 0.15 + i * (w - 0.3) / 4, -h / 2 - 0.2, 0.32); grp.add(f); }
+    const leaves = box(w, 0.12, 0.3, lam('#43a047'), 0, -h / 2 - 0.25, 0.3); grp.add(leaves);
+  }
+  grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
+  g.add(grp); return grp;
+}
+function column(g, x, z, y0, h, r = 0.22) {
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 14), TRIM); c.position.set(x, y0 + h / 2, z); c.castShadow = true; g.add(c);
+  g.add(box(r * 2.6, 0.22, r * 2.6, TRIM, x, y0 + 0.11, z)); // base
+  g.add(box(r * 2.6, 0.2, r * 2.6, TRIM, x, y0 + h - 0.1, z)); // capital
+}
+// a railing from (x0,z0) to (x1,z1): top and bottom rails with balusters
+function railing(g, x0, z0, x1, z1, y0, h = 0.95) {
+  const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  for (const yy of [y0 + h, y0 + 0.15]) { const r = box(0.12, 0.1, len, TRIM, mx, yy, mz); r.rotation.y = ang; g.add(r); }
+  const n = Math.max(2, Math.round(len / 0.35));
+  for (let i = 1; i < n; i++) { const t = i / n; g.add(box(0.06, h - 0.15, 0.06, TRIM, x0 + (x1 - x0) * t, y0 + 0.15 + (h - 0.15) / 2, z0 + (z1 - z0) * t)); }
+}
+function frontDoor(g, x, y, z, color = '#7b1f1f', w = 1.3, h = 2.4, glassSides = true) {
+  g.add(box(w, h, 0.12, lam(color, { roughness: 0.5 }), x, y + h / 2, z));
+  for (const [py, ph] of [[0.6, 0.7], [1.6, 0.9]]) for (const sx of [-1, 1]) g.add(box(w * 0.32, ph, 0.05, lam(color, { roughness: 0.4 }), x + sx * w * 0.2, y + py, z + 0.08)); // panels
+  g.add(box(0.1, 0.1, 0.12, lam('#d4af37', { metalness: 0.9, roughness: 0.25 }), x + w * 0.36, y + 1.15, z + 0.1));
+  g.add(box(w + 0.4, 0.18, 0.18, TRIM, x, y + h + 0.09, z + 0.05));
+  for (const sx of [-1, 1]) g.add(box(0.18, h, 0.18, TRIM, x + sx * (w / 2 + 0.09), y + h / 2, z + 0.05));
+  if (glassSides) for (const sx of [-1, 1]) { g.add(box(0.4, h - 0.3, 0.06, GLASS, x + sx * (w / 2 + 0.42), y + (h - 0.3) / 2 + 0.15, z)); g.add(box(0.12, h, 0.14, TRIM, x + sx * (w / 2 + 0.7), y + h / 2, z + 0.04)); }
+  g.add(box(w + (glassSides ? 1.6 : 0.4), 0.45, 0.08, GLASS, x, y + h + 0.42, z)); // transom window
+  const lamp = box(0.22, 0.32, 0.22, lam('#fff3c4', { emissive: '#ffcc66', emissiveIntensity: 1.1 }), x + w / 2 + (glassSides ? 1.1 : 0.5), y + 1.9, z + 0.18); g.add(lamp);
+}
+function rockingChair(g, x, z, y, ry) {
+  const c = new THREE.Group(); c.position.set(x, y, z); c.rotation.y = ry; const m = lam('#ffffff');
+  c.add(box(0.6, 0.06, 0.55, m, 0, 0.45, 0)); c.add(box(0.6, 0.7, 0.06, m, 0, 0.8, -0.27));
+  for (const sx of [-1, 1]) { c.add(box(0.05, 0.45, 0.05, m, sx * 0.27, 0.22, 0.22)); c.add(box(0.05, 0.45, 0.05, m, sx * 0.27, 0.22, -0.22)); const rk = box(0.05, 0.05, 0.75, m, sx * 0.27, 0.02, 0); c.add(rk); c.add(box(0.06, 0.05, 0.5, m, sx * 0.3, 0.65, 0)); }
+  g.add(c);
+}
+function brickChimney(g, x, z, top) {
+  const bm = pbrMat('brick_wall_02', 0.6, 2, { color: new THREE.Color('#d8a490') });
+  g.add(box(1.1, top, 1.1, bm, x, top / 2, z)); g.add(box(1.35, 0.25, 1.35, lam('#6d6d6d'), x, top + 0.12, z));
+}
+
+// The House: a classic porch house. Front gable with an attic window, a full-width front porch with
+// white columns, railings and rocking chairs, shuttered windows with flower boxes, a brick chimney
+// and a stone path to the steps.
+function buildPorchHouse(g, color) {
+  const W = 12, D = 8, H = 4.4, F = 0.7, zc = -1.5; // width, depth, wall height, foundation, body centre
+  const wallM = pbrMat('weathered_plank_siding', 3, 1.5, { color: new THREE.Color(color).multiplyScalar(1.9) });
+  const roofM = pbrMat('grey_roof_tiles', 0.5, 0.5, { color: new THREE.Color('#9aa3ad') });
+  const shut = lam('#24452f');
+  const zf = zc + D / 2; // front wall
+  g.add(box(W + 0.4, F, D + 0.4, pbrMat('brick_wall_02', 3, 0.4, { color: new THREE.Color('#c9a090') }), 0, F / 2, zc));
+  g.add(box(W, H, D, wallM, 0, F + H / 2, zc));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.3, H, 0.3, TRIM, sx * W / 2, F + H / 2, zc + sz * D / 2)); // corner boards
+  g.add(box(W + 0.3, 0.3, D + 0.3, TRIM, 0, F + H - 0.15, zc)); // frieze under the roof
+  // front-facing gable roof (gableRoof runs its ridge front to back)
+  const r = gableRoof(W, D, 3.6, roofM); r.position.set(0, F + H, zc); g.add(r);
+  // gable wall triangle with a round attic window
+  const tri = new THREE.Shape(); tri.moveTo(-W / 2, 0); tri.lineTo(W / 2, 0); tri.lineTo(0, 3.4); tri.lineTo(-W / 2, 0);
+  for (const zz of [zf - 0.05, zc - D / 2 - 0.15]) { const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.2, bevelEnabled: false }), wallM); gm.position.set(0, F + H, zz); g.add(gm); }
+  const att = new THREE.Mesh(new THREE.CircleGeometry(0.6, 20), GLASS); att.position.set(0, F + H + 1.3, zf + 0.17); g.add(att);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.1, 6, 24), TRIM); ring.position.copy(att.position); g.add(ring);
+  // front windows (shutters + flower boxes), door in the middle
+  for (const x of [-3.6, 3.6]) fancyWindow(g, x, F + 2.0, zf + 0.06, 1.5, 1.8, 1, { shutters: shut, box: true });
+  frontDoor(g, 0, F, zf + 0.06, '#7b1f1f');
+  // side and back windows
+  for (const z of [zc - 2, zc + 1.8]) { fancyWindow(g, W / 2 + 0.06, F + 2.0, z, 1.3, 1.6, 'x+', { shutters: shut }); fancyWindow(g, -W / 2 - 0.06, F + 2.0, z, 1.3, 1.6, 'x-', { shutters: shut }); }
+  for (const x of [-3, 3]) fancyWindow(g, x, F + 2.0, zc - D / 2 - 0.06, 1.3, 1.6, -1);
+  // the porch: deck, columns, a low-sloped roof, railings and steps
+  const pd = 3.4, pz = zf + pd / 2, pf = zf + pd;
+  g.add(box(W + 1, 0.25, pd, lam('#9e7a5a'), 0, F - 0.12, pz));
+  g.add(box(W + 1, F - 0.25, 0.2, TRIM, 0, (F - 0.25) / 2, pf - 0.1)); // porch skirt
+  const ph = 3.0, colX = [-W / 2, -2.2, 2.2, W / 2];
+  for (const x of colX) column(g, x, pf - 0.3, F, ph);
+  const pr = box(W + 1.4, 0.18, pd + 0.6, roofM, 0, F + ph + 0.35, pz + 0.15); pr.rotation.x = 0.12; g.add(pr);
+  g.add(box(W + 1.4, 0.35, 0.2, TRIM, 0, F + ph + 0.1, pf - 0.05)); // beam
+  railing(g, -W / 2, pf - 0.3, -2.2 + 0.25, pf - 0.3, F); railing(g, 2.2 - 0.25, pf - 0.3, W / 2, pf - 0.3, F);
+  railing(g, -W / 2, zf + 0.2, -W / 2, pf - 0.3, F); railing(g, W / 2, zf + 0.2, W / 2, pf - 0.3, F);
+  for (let k = 0; k < 3; k++) g.add(box(3.6, 0.2, 0.45, lam('#9e7a5a'), 0, F - 0.3 - k * 0.2, pf + 0.2 + k * 0.42)); // steps
+  rockingChair(g, -4.2, zf + 1.4, F, 0.3); rockingChair(g, 4.2, zf + 1.4, F, -0.3);
+  // brick chimney on the side, a stone path to the steps
+  brickChimney(g, W / 2 - 1.2, zc - 1.5, F + H + 3.6);
+  for (let i = 0; i < 7; i++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.08, 7), lam('#b0aaa0')); st.position.set((i % 2 ? 0.35 : -0.35), 0.04, pf + 1.8 + i * 1.0); st.receiveShadow = true; g.add(st); }
+  // hedges along the front of the porch
+  for (const sx of [-1, 1]) { const hg = box(3.4, 0.9, 0.9, lam('#2e7d32'), sx * 4.2, 0.45, pf + 0.6); g.add(hg); }
+  return { w: W + 1.4, d: 2 * Math.max(zc + D / 2 + pd + 0.9, -(zc - D / 2)) }; // centred box that covers house and porch
+}
+
+// The Two-Story: a grand house. Hipped roof, a two-storey columned entry (portico) with a balcony,
+// tall shuttered windows on both floors, a side wing, brick chimneys and a circle of hedges.
+function buildGrandTwoStory(g, color) {
+  const W = 14, D = 9, H1 = 3.6, H2 = 3.4, F = 0.6, zc = -2;
+  const wallM = pbrMat('white_stucco_02', 3, 2, { color: new THREE.Color(color) });
+  const roofM = pbrMat('grey_roof_tiles', 0.5, 0.5, { color: new THREE.Color('#7d8690') });
+  const shut = lam('#1c2a3a');
+  const zf = zc + D / 2, top = F + H1 + H2;
+  g.add(box(W + 0.4, F, D + 0.4, pbrMat('brick_wall_02', 3, 0.4, { color: new THREE.Color('#c9a090') }), 0, F / 2, zc));
+  g.add(box(W, H1 + H2, D, wallM, 0, F + (H1 + H2) / 2, zc));
+  g.add(box(W + 0.25, 0.25, D + 0.25, TRIM, 0, F + H1, zc)); // band between floors
+  g.add(box(W + 0.5, 0.45, D + 0.5, TRIM, 0, top - 0.1, zc)); // cornice
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.35, H1 + H2, 0.35, TRIM, sx * W / 2, F + (H1 + H2) / 2, zc + sz * D / 2));
+  // hipped roof: a 4-sided pyramid stretched over the house
+  const hip = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4, 1), roofM); hip.rotation.y = Math.PI / 4; hip.scale.set((W + 1.2) / Math.SQRT2 * 1, 3.2, (D + 1.2) / Math.SQRT2); hip.position.set(0, top + 0.12 + 1.6, zc); hip.castShadow = true; g.add(hip);
+  // side wing (one storey) with its own little hipped roof
+  const wx = W / 2 + 2.6, wz = zc + 0.5;
+  g.add(box(5.2, F, 6.4, pbrMat('brick_wall_02', 1.5, 0.3, { color: new THREE.Color('#c9a090') }), wx, F / 2, wz));
+  g.add(box(5, H1, 6, wallM, wx, F + H1 / 2, wz));
+  const wr = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4, 1), roofM); wr.rotation.y = Math.PI / 4; wr.scale.set(5.8 / Math.SQRT2, 1.8, 6.8 / Math.SQRT2); wr.position.set(wx, F + H1 + 0.9, wz); g.add(wr);
+  fancyWindow(g, wx, F + 1.9, wz + 3.06, 2.4, 1.8, 1, { shutters: shut, box: true });
+  // windows: two floors across the front, shutters everywhere, flower boxes downstairs
+  for (const x of [-5, -2.6, 2.6, 5]) {
+    fancyWindow(g, x, F + 1.8, zf + 0.06, 1.3, 2.0, 1, { shutters: shut, box: true });
+    fancyWindow(g, x, F + H1 + 1.7, zf + 0.06, 1.3, 1.8, 1, { shutters: shut });
+  }
+  for (const z of [zc - 2.4, zc + 2.4]) for (const yy of [F + 1.8, F + H1 + 1.7]) fancyWindow(g, -W / 2 - 0.06, yy, z, 1.2, 1.8, 'x-', { shutters: shut });
+  for (const x of [-4.5, 0, 4.5]) for (const yy of [F + 1.8, F + H1 + 1.7]) fancyWindow(g, x, yy, zc - D / 2 - 0.06, 1.2, 1.8, -1);
+  frontDoor(g, 0, F, zf + 0.06, '#1c2a3a', 1.5, 2.6);
+  // the portico: four tall columns up to a triangle pediment, with a balcony on the second floor
+  const pd = 2.8, pz = zf + pd, colH = H1 + H2 - 0.2;
+  g.add(box(6.4, 0.3, pd + 0.4, lam('#d8d2c6'), 0, F - 0.15, zf + pd / 2));
+  for (const x of [-2.6, -0.95, 0.95, 2.6]) column(g, x, pz - 0.3, F, colH, 0.26);
+  g.add(box(6.6, 0.5, pd + 0.6, TRIM, 0, F + colH + 0.25, zf + pd / 2)); // entablature
+  const ped = new THREE.Shape(); ped.moveTo(-3.4, 0); ped.lineTo(3.4, 0); ped.lineTo(0, 1.6); ped.lineTo(-3.4, 0);
+  const pm = new THREE.Mesh(new THREE.ExtrudeGeometry(ped, { depth: pd + 0.6, bevelEnabled: false }), TRIM); pm.position.set(0, F + colH + 0.5, zf - 0.3); pm.castShadow = true; g.add(pm);
+  const pc = new THREE.Mesh(new THREE.CircleGeometry(0.45, 18), GLASS); pc.position.set(0, F + colH + 1.05, zf + pd + 0.32); g.add(pc);
+  // balcony across the portico at the second floor, and a door onto it
+  g.add(box(6.2, 0.25, pd - 0.4, lam('#d8d2c6'), 0, F + H1 + 0.05, zf + (pd - 0.4) / 2));
+  railing(g, -2.9, pz - 0.45, 2.9, pz - 0.45, F + H1 + 0.17, 0.85);
+  frontDoor(g, 0, F + H1 + 0.15, zf + 0.06, '#1c2a3a', 1.2, 2.2, false);
+  // steps, chimneys, and a curved hedge row with round bushes
+  for (let k = 0; k < 3; k++) g.add(box(4.4, 0.2, 0.45, lam('#d8d2c6'), 0, F - 0.35 - k * 0.18, pz + 0.3 + k * 0.42));
+  brickChimney(g, -W / 2 + 1.4, zc - 1, top + 2.8); brickChimney(g, W / 2 - 1.4, zc - 1, top + 2.8);
+  for (const sx of [-1, 1]) {
+    g.add(box(3.8, 1.0, 1.0, lam('#2e7d32'), sx * 5.2, 0.5, zf + 1.1));
+    for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), lam('#388e3c')); b.position.set(sx * (3.8 + i * 1.4), 0.55, zf + 2.4); b.castShadow = true; g.add(b); }
+  }
+  // two lanterns on posts by the steps
+  for (const sx of [-1, 1]) { g.add(box(0.15, 1.6, 0.15, lam('#222'), sx * 2.6, 0.8, pz + 1.7)); g.add(box(0.35, 0.45, 0.35, lam('#fff3c4', { emissive: '#ffcc66', emissiveIntensity: 1.1 }), sx * 2.6, 1.75, pz + 1.7)); }
+  return { w: 2 * (wx + 2.8), d: 2 * Math.max(pz + 1.6, -(zc - D / 2)) }; // centred box wide enough for the side wing
+}
+
 export function buildHouse(tier, color, addons) {
   const g = new THREE.Group();
   const wall = pbrMat('weathered_plank_siding', 3, 1.5, { color: new THREE.Color(color).multiplyScalar(1.9) });
@@ -226,20 +385,9 @@ export function buildHouse(tier, color, addons) {
   } else if (key === 'cabin') {
     footprint = buildAFrame(g);
   } else if (key === 'house') {
-    g.add(box(12, 4.2, 8, wall, 0, 2.1, 0));
-    const r = gableRoof(12, 8, 3.2, roofM); r.position.y = 4.2; g.add(r);
-    g.add(box(1.5, 2.6, 0.2, door, 0, 1.3, 4.05));
-    windowRow(g, 12, 2.4, 4, 4);
-    g.add(box(0.9, 2.2, 0.9, lam('#9e9e9e'), 3.5, 6.2, -1)); // chimney
-    footprint = { w: 12, d: 8 };
+    footprint = buildPorchHouse(g, color);
   } else if (key === 'twostory') {
-    g.add(box(13, 7.6, 9, wall, 0, 3.8, 0));
-    const r = gableRoof(13, 9, 3.4, roofM); r.position.y = 7.6; g.add(r);
-    g.add(box(1.6, 2.7, 0.2, door, 0, 1.35, 4.55));
-    windowRow(g, 13, 2.4, 4.5, 4);
-    windowRow(g, 13, 5.8, 4.5, 4);
-    g.add(box(5, 0.3, 2, lam('#ffffff'), 0, 3.2, 5.4)); // porch roof
-    footprint = { w: 13, d: 9 };
+    footprint = buildGrandTwoStory(g, color);
   } else if (key === 'mansion' && cloneHouse('mansion')) {
     const m = cloneHouse('mansion');
     m.group.position.set(-5.5, 0, -2);
