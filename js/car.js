@@ -364,7 +364,10 @@ export class Car {
       const steer = this.steerS;
       this.steer = steer;
       this.braking = input.brake || (input.down && vF > 0.5);
-      const speedFactor = Math.max(-1, Math.min(1, vF / 6));
+      let speedFactor = Math.max(-1, Math.min(1, vF / 6));
+      // Pushing against something with the gas held? Let the car still turn (slowly) so you can steer away
+      // instead of being stuck until you think to back up.
+      if (Math.abs(speedFactor) < 0.45 && (input.up || input.down)) speedFactor = input.down && !input.up ? -0.45 : 0.45;
       const sharp = 1 - Math.min(0.5, Math.abs(vF) / (T.maxSpeed * 2)); // gentler at top speed
       this.heading += steer * T.turn * sharp * speedFactor * dt * (input.brake ? 1.35 : 1);
 
@@ -414,64 +417,116 @@ export class Car {
   impact(v, factor = 1) {
     // Jumps are for fun: flying off a ramp, and the first couple of seconds after landing, never cost damage.
     if (this.graceT > 0 || (this.air && this.launchRamp)) return;
-    if (v > 12) this.hit = Math.max(this.hit, (v - 12) * 0.5 * factor); // gentle: only real crashes count, and they do about half the damage they used to
+    if (v > 15) this.hit = Math.max(this.hit, (v - 15) * 0.4 * factor); // forgiving: bumps and scrapes are free; only a real crash (head-on, fast) costs condition
+  }
+
+  // The car's real footprint, measured from its 3D model: half its width and half its length.
+  // (Collisions used to treat every car as one big circle 4-5 steps wide, so it "hit" things
+  // it was only driving next to, and got stuck in narrow spots.)
+  footprint() {
+    const m = this.mesh;
+    if (m && this.footFor !== m) {
+      const g = m.group, rot = g.rotation.clone(), pos = g.position.clone();
+      // leave out the under-glow and the (hidden) nitro flame: they stick out past the car itself
+      const extras = [this.neon, m.flame].filter((o) => o && o.parent === g);
+      for (const o of extras) g.remove(o);
+      g.rotation.set(0, 0, 0); g.position.set(0, 0, 0); g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g); g.rotation.copy(rot); g.position.copy(pos);
+      for (const o of extras) g.add(o);
+      g.updateMatrixWorld(true);
+      const sx = box.max.x - box.min.x, sz = box.max.z - box.min.z;
+      if (Number.isFinite(sx) && sx > 0.5 && sz > 1) { // (a model still loading measures tiny: try again later)
+        const w = Math.min(sx, sz), l = Math.max(sx, sz);
+        this.foot = { hw: Math.min(1.6, Math.max(0.8, w / 2 * 0.9)), hl: Math.min(3.4, Math.max(1.8, l / 2 * 0.92)) }; // a little inside the paint: mirrors and bumpers can brush things
+        this.footFor = m;
+      }
+    }
+    if (!this.foot) { const r = this.tune.radius; this.foot = { hw: r * 0.5, hl: r * 1.15 }; }
+    return this.foot;
+  }
+  // three overlapping circles from the back bumper to the front bumper
+  circles() {
+    const { hw, hl } = this.footprint(), fx = Math.sin(this.heading), fz = Math.cos(this.heading), off = Math.max(0, hl - hw);
+    return [[this.x + fx * off, this.z + fz * off], [this.x, this.z], [this.x - fx * off, this.z - fz * off], hw];
+  }
+
+  // push the car out along (nx, nz) by `depth`, and take the bump: `dmg` is how much it can hurt (0 = never)
+  bump(nx, nz, depth, dmg, bounce = 1.1, keep = 0.88) {
+    this.x += nx * depth; this.z += nz * depth;
+    const vn = this.vx * nx + this.vz * nz;
+    if (vn >= 0) return 0;
+    // Only a real head-on hit hurts. Brushing past or scraping along something at an angle costs nothing.
+    if (dmg > 0) this.impact(-vn, dmg);
+    this.vx -= vn * nx * bounce; this.vz -= vn * nz * bounce;
+    // scraping along a wall: keep most of your speed instead of grinding to a halt
+    this.vx *= keep; this.vz *= keep;
+    return -vn;
   }
 
   collide(colliders, smalls, now, movers = []) {
-    const r = this.tune.radius;
     if (this.air && this.y - heightAt(this.x, this.z) > 1.1) { smalls = []; movers = []; } // jumping over traffic and lamp posts
     const flying = this.air && this.y - heightAt(this.x, this.z) > 0.4;
     for (const b of colliders) {
       if (flying && b.river) continue; // sail over the river bank
-      const cx = Math.max(b.minX, Math.min(this.x, b.maxX));
-      const cz = Math.max(b.minZ, Math.min(this.z, b.maxZ));
-      const dx = this.x - cx, dz = this.z - cz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < r * r) {
-        if (b.water && this.tune.crusher) continue; // monster trucks splash through ponds
-        const d = Math.sqrt(d2) || 0.001;
-        const nx = d2 ? dx / d : (this.x > (b.minX + b.maxX) / 2 ? 1 : -1);
-        const nz = d2 ? dz / d : 0;
-        this.x += nx * (r - d); this.z += nz * (r - d);
-        const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) {
-          const small = b.maxX - b.minX < 1.6 && b.maxZ - b.minZ < 1.6; // signs and posts barely hurt
-          if (b.edge) { if (-vn > 8 && !(this.splashT > 0)) { this.splashT = 1; this.edgeSplash = true; } } // the water's edge: a splash, no damage
-          else this.impact(-vn, b.soft ? 0.3 : small ? 0.2 : 1);
-          // stop going into the wall and slide along it (a little bounce, not a pinball)
-          this.vx -= vn * nx * 1.15; this.vz -= vn * nz * 1.15; this.vx *= 0.85; this.vz *= 0.85;
+      if (b.water && this.tune.crusher) continue; // monster trucks splash through ponds
+      // quick skip: nowhere near this box
+      const reach = this.foot ? this.foot.hl + 0.5 : 4;
+      if (this.x < b.minX - reach || this.x > b.maxX + reach || this.z < b.minZ - reach || this.z > b.maxZ + reach) continue;
+      const [c0, c1, c2, rc] = this.circles();
+      let best = null;
+      for (const [px, pz] of [c0, c1, c2]) {
+        const cx = Math.max(b.minX, Math.min(px, b.maxX)), cz = Math.max(b.minZ, Math.min(pz, b.maxZ));
+        const dx = px - cx, dz = pz - cz, d2 = dx * dx + dz * dz;
+        if (d2 >= rc * rc) continue;
+        let nx, nz, depth;
+        if (d2 > 1e-6) { const d = Math.sqrt(d2); nx = dx / d; nz = dz / d; depth = rc - d; }
+        else { // the circle's centre is inside the box: push out the shortest way
+          const l = px - b.minX, rgt = b.maxX - px, dn = pz - b.minZ, up = b.maxZ - pz, m = Math.min(l, rgt, dn, up);
+          if (m === l) { nx = -1; nz = 0; } else if (m === rgt) { nx = 1; nz = 0; } else if (m === dn) { nx = 0; nz = -1; } else { nx = 0; nz = 1; }
+          depth = m + rc;
         }
+        if (!best || depth > best.depth) best = { nx, nz, depth };
       }
+      if (!best) continue;
+      const small = b.maxX - b.minX < 1.6 && b.maxZ - b.minZ < 1.6; // signs and posts barely hurt
+      if (b.edge) { // the water's edge: a splash, no damage
+        const v = this.bump(best.nx, best.nz, best.depth, 0);
+        if (v > 8 && !(this.splashT > 0)) { this.splashT = 1; this.edgeSplash = true; }
+      } else this.bump(best.nx, best.nz, best.depth, b.soft ? 0.3 : small ? 0.2 : 1);
     }
     for (const s of smalls) {
       if (s.down > now) continue;
-      const dx = this.x - s.x, dz = this.z - s.z;
-      const rr = r + s.r;
-      if (dx * dx + dz * dz < rr * rr) {
-        if ((this.tune.crusher && this.speed > 4) || (s.breakable && Math.abs(this.speed) > 2)) {
-          s.down = now + 20000; // knocked over; pops back up in 20 s
-          if (s.knock) s.knock(dx > 0 ? -1 : 1, this.vx || -dx, this.vz || -dz);
-          else { s.obj.rotation.z = Math.PI / 2.2 * (dx > 0 ? -1 : 1); s.obj.position.y = s.rock ? 0.2 : 0.4; }
-          if (s.breakable && !this.tune.crusher) { this.vx *= 0.85; this.vz *= 0.85; } // bump, slow a little, keep going
-          continue;
-        }
-        const d = Math.hypot(dx, dz) || 0.001;
-        const nx = dx / d, nz = dz / d;
-        this.x = s.x + nx * rr; this.z = s.z + nz * rr;
-        const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.impact(-vn, 0.3); this.vx -= vn * nx * 1.15; this.vz -= vn * nz * 1.15; this.vx *= 0.85; this.vz *= 0.85; }
+      if (Math.abs(this.x - s.x) > 5 || Math.abs(this.z - s.z) > 5) continue;
+      const [c0, c1, c2, rc] = this.circles();
+      const rr = rc + s.r;
+      let best = null;
+      for (const [px, pz] of [c0, c1, c2]) {
+        const dx = px - s.x, dz = pz - s.z, d2 = dx * dx + dz * dz;
+        if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001; if (!best || rr - d > best.depth) best = { nx: dx / d, nz: dz / d, depth: rr - d, dx }; }
       }
+      if (!best) continue;
+      if ((this.tune.crusher && this.speed > 4) || (s.breakable && Math.abs(this.speed) > 2)) {
+        s.down = now + 20000; // knocked over; pops back up in 20 s
+        if (s.knock) s.knock(best.dx > 0 ? -1 : 1, this.vx || -best.nx, this.vz || -best.nz);
+        else { s.obj.rotation.z = Math.PI / 2.2 * (best.dx > 0 ? -1 : 1); s.obj.position.y = s.rock ? 0.2 : 0.4; }
+        if (s.breakable && !this.tune.crusher) { this.vx *= 0.85; this.vz *= 0.85; } // bump, slow a little, keep going
+        continue;
+      }
+      this.bump(best.nx, best.nz, best.depth, 0.3);
     }
     for (const m of movers) {
-      const dx = this.x - m.x, dz = this.z - m.z;
-      const rr = r + m.r;
-      if (dx * dx + dz * dz < rr * rr) {
-        const d = Math.hypot(dx, dz) || 0.001;
-        const nx = dx / d, nz = dz / d;
-        this.x = m.x + nx * rr; this.z = m.z + nz * rr;
-        const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.impact(-vn, 0.8); this.vx -= vn * nx * 1.2; this.vz -= vn * nz * 1.2; this.vx *= 0.8; this.vz *= 0.8; }
+      if (Math.abs(this.x - m.x) > 9 || Math.abs(this.z - m.z) > 9) continue;
+      // traffic cars are long and narrow too
+      const mhl = (m.r || 2) >= 2.4 ? 2.6 : 2.2, mhw = 0.95, moff = mhl - mhw, mfx = Math.sin(m.heading || 0), mfz = Math.cos(m.heading || 0);
+      const mc = [[m.x + mfx * moff, m.z + mfz * moff], [m.x, m.z], [m.x - mfx * moff, m.z - mfz * moff]];
+      const [c0, c1, c2, rc] = this.circles();
+      const rr = rc + mhw;
+      let best = null;
+      for (const [px, pz] of [c0, c1, c2]) for (const [qx, qz] of mc) {
+        const dx = px - qx, dz = pz - qz, d2 = dx * dx + dz * dz;
+        if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001; if (!best || rr - d > best.depth) best = { nx: dx / d, nz: dz / d, depth: rr - d }; }
       }
+      if (best) this.bump(best.nx, best.nz, best.depth, 0.5, 1.15, 0.85);
     }
   }
 
