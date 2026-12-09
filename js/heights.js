@@ -3,7 +3,7 @@
 // trees, and the player's home lot at the top.
 import * as THREE from 'three';
 import { makePortal } from './portal.js';
-import { smooth, HROADS, JUNCTIONS, LOTS, HROAD_HALF, BULB_R, HOME_LOT, HOME_Y, terrainY, highRoadDist, islandD, ISLAND, GRID_WEST, RIVER } from './terrain.js';
+import { smooth, HROADS, JUNCTIONS, LOTS, HROAD_HALF, BULB_R, HOME_LOT, HOME_Y, terrainY, heightAt, highRoadDist, islandD, ISLAND, GRID_WEST, RIVER } from './terrain.js';
 
 const LIFT = 0.07; // road surface sits just above the levelled ground
 
@@ -163,8 +163,15 @@ export function buildHeights(ctx) {
   const home = STATIONS.find((s) => s.type === 'home');
   {
     const { x: cx, z: cz } = HOME_LOT, y = HOME_Y;
-    const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 30 - HROAD_HALF - 4), texMat('lot', 2, 2.5));
-    lot.rotation.x = -Math.PI / 2; lot.position.set(home.pad.x, y + 0.14, cz + (4 + 30 - HROAD_HALF) / 2); lot.receiveShadow = true; scene.add(lot);
+    // The driveway follows the ground: the hill slopes down to the street, and a flat slab used to
+    // float up to 0.6 above the ground the cars drive on, hiding their wheels.
+    const lotL = 30 - HROAD_HALF - 4, lotZ = cz + (4 + 30 - HROAD_HALF) / 2;
+    const lotGeo = new THREE.PlaneGeometry(18, lotL, 18, 26); lotGeo.rotateX(-Math.PI / 2);
+    const lp = lotGeo.attributes.position;
+    for (let i = 0; i < lp.count; i++) lp.setY(i, heightAt(home.pad.x + lp.getX(i), lotZ + lp.getZ(i)) + 0.04);
+    lotGeo.computeVertexNormals();
+    const lot = new THREE.Mesh(lotGeo, texMat('lot', 2, 2.5));
+    lot.position.set(home.pad.x, 0, lotZ); lot.receiveShadow = true; scene.add(lot);
     home.portal = makePortal(home.color, home.pad.r, home.pad.x, y, home.pad.z); scene.add(home.portal);
     const label = labelSprite(`${home.icon} ${home.name}`, '#ffffff', '#1b1b1b', 1.1);
     label.position.set(cx, y + 16, cz - 4); scene.add(label);
