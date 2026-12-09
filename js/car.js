@@ -309,6 +309,8 @@ export class Car {
     if (this.boat) { const r = boatUpdate(this, dt, input); this.syncMesh(dt, this.boatV || 0); return r; } // out at sea
     const T = this.tune;
     this.hit = 0;
+    if (this.graceT > 0) this.graceT -= dt; // no-damage time after landing a jump
+    if (this.splashT > 0) this.splashT -= dt;
     // Damage: 0-100. Worse damage = slower; at 100 the car limps along.
     const dmg = this.damage || 0;
     const perf = dmg >= 100 ? 0.22 : 1 - dmg * 0.004;
@@ -409,7 +411,11 @@ export class Car {
   }
 
   // Record how hard we hit something (impact speed into the obstacle).
-  impact(v, factor = 1) { if (v > 12) this.hit = Math.max(this.hit, (v - 12) * 0.5 * factor); } // gentle: only real crashes count, and they do about half the damage they used to
+  impact(v, factor = 1) {
+    // Jumps are for fun: flying off a ramp, and the first couple of seconds after landing, never cost damage.
+    if (this.graceT > 0 || (this.air && this.launchRamp)) return;
+    if (v > 12) this.hit = Math.max(this.hit, (v - 12) * 0.5 * factor); // gentle: only real crashes count, and they do about half the damage they used to
+  }
 
   collide(colliders, smalls, now, movers = []) {
     const r = this.tune.radius;
@@ -430,7 +436,8 @@ export class Car {
         const vn = this.vx * nx + this.vz * nz;
         if (vn < 0) {
           const small = b.maxX - b.minX < 1.6 && b.maxZ - b.minZ < 1.6; // signs and posts barely hurt
-          this.impact(-vn, b.soft ? 0.3 : small ? 0.2 : 1);
+          if (b.edge) { if (-vn > 8 && !(this.splashT > 0)) { this.splashT = 1; this.edgeSplash = true; } } // the water's edge: a splash, no damage
+          else this.impact(-vn, b.soft ? 0.3 : small ? 0.2 : 1);
           // stop going into the wall and slide along it (a little bounce, not a pinball)
           this.vx -= vn * nx * 1.15; this.vz -= vn * nz * 1.15; this.vx *= 0.85; this.vz *= 0.85;
         }
@@ -502,7 +509,7 @@ export class Car {
       if (y <= ground) {
         const hitV = -this.vy; y = ground;
         if (hitV > 9 && !this.bounced) { this.vy = hitV * 0.2; this.bounced = true; y = ground + 0.01; }
-        else { this.air = false; this.vy = 0; this.landed = { t: this.airTime, v: hitV, spin: this.spinAcc || 0, flip: this.flip ? (this.flip.t >= 0.8 ? 'done' : 'wobble') : null, ramp: this.launchRamp || null, from: this.launchFrom }; this.flip = null; this.squash = Math.min(0.3, hitV * 0.025); }
+        else { this.air = false; this.vy = 0; if (this.launchRamp) this.graceT = 2; this.landed = { t: this.airTime, v: hitV, spin: this.spinAcc || 0, flip: this.flip ? (this.flip.t >= 0.8 ? 'done' : 'wobble') : null, ramp: this.launchRamp || null, from: this.launchFrom }; this.flip = null; this.squash = Math.min(0.3, hitV * 0.025); }
       }
     } else if (this.rampVy > 2.5 && ground < this.y + this.rampVy * dt * 0.5) {
       // off the lip of a ramp: launch!

@@ -1829,10 +1829,11 @@ export function buildWorld(scene, renderer) {
 
   // World edge walls (invisible) so cars stay in town
   const E = ISLAND.beachEnd + 6, EW = E / ISLAND.west;
-  colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -E - 5, maxZ: E + 5 });
-  colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: PIER.z - PIER.half }, { minX: E, maxX: E + 5, minZ: PIER.z + PIER.half, maxZ: E + 5 }); // a gap for the pier
-  colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E });
-  colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5 }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5 }); // the forest mountain stays open
+  // edge: true = the water's edge. It stops the car with a splash but never does crash damage.
+  colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -E - 5, maxZ: E + 5, edge: true });
+  colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: PIER.z - PIER.half, edge: true }, { minX: E, maxX: E + 5, minZ: PIER.z + PIER.half, maxZ: E + 5, edge: true }); // a gap for the pier
+  colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E, edge: true });
+  colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5, edge: true }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5, edge: true }); // the forest mountain stays open
 
   buildIsles(scene, B, colliders, beacons, foliage, rng);
   const pier = buildPier(scene, B, colliders);

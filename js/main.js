@@ -40,7 +40,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 8 · build 64'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 8 · build 65'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -769,14 +769,15 @@ function frame(now) {
       }
     });
     if (hit > 0.5 && !game.loaner) safe('crash', () => onCrash(hit));
+    if (car.edgeSplash) { car.edgeSplash = false; sfx('splash'); } // bumped the water's edge: splash, no damage
     safe('stuck', () => checkStuck(dt));
     // came down in the river? splash, and back to the ramp
-    safe('river', () => { if (!car.boat && (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5)))) {
+    safe('river', () => { const overshot = car.inSea && car.launchRamp && !car.launchRamp.river; if (!car.boat && (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5)))) {
       let best = null, bd = 1e9; for (const r of RAMPS) if (r.river) { const d = Math.hypot(car.x - r.x0, car.z - r.z0); if (d < bd) { bd = d; best = r; } }
       if (best && (bd < 90 || !car.lastLand)) car.place(best.x0 - best.s * 10, best.z0 - best.c * 10, best.a);
       else if (car.lastLand) car.place(car.lastLand.x, car.lastLand.z, car.lastLand.h + Math.PI);
       car.landed = null;
-      sfx('splash'); UI.toast('💦 SPLASH! Not quite far enough. Go faster and try again!');
+      sfx('splash'); UI.toast(overshot ? '💦 Whoa, you flew right off the island into the sea! Try that jump a little slower.' : '💦 SPLASH! Not quite far enough. Go faster and try again!');
     } });
     if (car.landed) safe('landing', () => { // a jump just ended
       const { t, spin, flip, ramp } = car.landed; car.landed = null;
