@@ -156,6 +156,63 @@ function buildTent(g) {
   g.userData.flames = flame;
 }
 
+// The Cabin: a classic A-frame. A steep dark roof that comes right down to the ground, a big triangle
+// of windows across the front that glows warm at night, a wooden deck with railings, and a stone chimney.
+function buildAFrame(g) {
+  const W = 9, H = 8.2, D = 7, base = 0.45, z0 = -2.2; // width at the ground, ridge height, depth, foundation, centre of the A
+  const roofM = lam('#2f3439', { roughness: 0.6, metalness: 0.3 });
+  const trimM = lam('#e9e1d3');
+  const woodM = pbrMat('weathered_plank_siding', 2, 2, { color: new THREE.Color('#b9875a') });
+  const deckM = lam('#a0714a');
+  const glassM = new THREE.MeshStandardMaterial({ color: '#6f9bbd', emissive: '#ffcf87', emissiveIntensity: 0.12, roughness: 0.04, metalness: 0.55 }); // sky-blue glass with a cosy glow inside
+  const stoneM = lam('#8b8680', { roughness: 0.95 });
+  // stone foundation
+  g.add(box(W + 0.4, base, D + 0.2, stoneM, 0, base / 2, z0));
+  // the two roof slabs, meeting at the ridge, running past the walls front and back
+  const half = W / 2 + 0.35, slope = Math.atan2(H, half), len = Math.hypot(H, half) + 0.3;
+  for (const sx of [-1, 1]) {
+    const slab = box(len, 0.35, D + 1.4, roofM, sx * half / 2, base + H / 2 - 0.05, z0);
+    slab.rotation.z = -sx * slope; g.add(slab);
+    // white trim along the front and back edges of the roof
+    for (const ez of [D / 2 + 0.72, -D / 2 - 0.72]) { const t = box(len, 0.42, 0.14, trimM, sx * half / 2, base + H / 2 - 0.05, z0 + ez); t.rotation.z = -sx * slope; g.add(t); }
+  }
+  g.add(box(0.5, 0.5, D + 1.5, roofM, 0, base + H + 0.05, z0)); // ridge cap
+  // triangle walls: back is wood, front is mostly glass in a wood frame
+  const tri = (w, h) => { const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(0, h); sh.lineTo(-w / 2, 0); return sh; };
+  const wallGeo = (w, h, t) => new THREE.ExtrudeGeometry(tri(w, h), { depth: t, bevelEnabled: false });
+  const back = new THREE.Mesh(wallGeo(W - 0.2, H - 0.2, 0.25), woodM); back.position.set(0, base, z0 - D / 2); back.castShadow = back.receiveShadow = true; g.add(back);
+  const front = new THREE.Mesh(wallGeo(W - 0.2, H - 0.2, 0.25), woodM); front.position.set(0, base, z0 + D / 2 - 0.25); front.castShadow = true; g.add(front);
+  const glass = new THREE.Mesh(wallGeo(W - 2.2, H - 2.0, 0.1), glassM); glass.position.set(0, base + 0.35, z0 + D / 2 + 0.02); g.add(glass);
+  // window frame: posts and cross beams, cut to the triangle
+  const gw = W - 2.2, gh = H - 2.0, gy = base + 0.35, fz = z0 + D / 2 + 0.14;
+  for (const x of [-gw / 4, 0, gw / 4]) { const h = gh * (1 - Math.abs(x) / (gw / 2)); g.add(box(0.16, h, 0.12, trimM, x, gy + h / 2, fz)); }
+  for (const y of [2.7, 5.0]) { const w = gw * (1 - (y - 0.35) / gh); if (w > 0.4) g.add(box(w, 0.16, 0.12, trimM, 0, gy + y - 0.35, fz)); }
+  // front door in the middle of the glass
+  g.add(box(1.4, 2.4, 0.14, lam('#5d3a22'), 0, base + 1.2, fz + 0.02));
+  g.add(box(0.12, 0.12, 0.1, lam('#d4af37', { metalness: 0.8, roughness: 0.3 }), 0.5, base + 1.2, fz + 0.1));
+  // a warm light over the door
+  g.add(box(0.35, 0.35, 0.35, lam('#fff3c4', { emissive: '#ffcc66', emissiveIntensity: 1.2 }), 0, base + 2.85, fz + 0.2));
+  // wooden deck across the front with railings and steps down the middle
+  const dz0 = z0 + D / 2, dd = 3.2, dzc = dz0 + dd / 2;
+  g.add(box(W + 0.4, 0.3, dd, deckM, 0, base - 0.05, dzc));
+  for (let i = 0; i < 9; i++) g.add(box(0.03, 0.02, dd, lam('#6d4c33'), -W / 2 + 0.5 + i * (W - 1) / 8, base + 0.11, dzc));
+  const rail = (x, z, w, d) => g.add(box(w, 0.1, d, trimM, x, base + 1.05, z));
+  for (const sx of [-1, 1]) {
+    rail(sx * (W / 2 + 0.1), dzc, 0.1, dd); // sides
+    rail(sx * (W / 4 + 0.6), dz0 + dd, W / 2 - 1.0, 0.1); // front, with a gap for the steps
+    for (const [x, z] of [[sx * (W / 2 + 0.1), dz0 + 0.2], [sx * (W / 2 + 0.1), dz0 + dd], [sx * 1.1, dz0 + dd]]) g.add(box(0.14, 1.1, 0.14, trimM, x, base + 0.5, z));
+    for (let k = 1; k < 5; k++) g.add(box(0.05, 0.95, 0.05, trimM, sx * (W / 2 + 0.1), base + 0.5, dz0 + 0.2 + k * (dd - 0.2) / 5));
+  }
+  for (let k = 0; k < 2; k++) g.add(box(2.2, 0.15, 0.45, deckM, 0, base - 0.25 - k * 0.2, dz0 + dd + 0.25 + k * 0.45)); // steps
+  // stone chimney coming up through the right-hand roof slope
+  const cx = 2.1, cz = z0 - 1.2, roofY = base + H * (1 - cx / half);
+  g.add(box(1.1, roofY + 1.6 - base, 1.1, stoneM, cx, base + (roofY + 1.6 - base) / 2, cz));
+  g.add(box(1.3, 0.2, 1.3, lam('#5f5b56'), cx, roofY + 1.7, cz));
+  // a little stack of firewood by the deck
+  for (let i = 0; i < 6; i++) { const log = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.2, 8), lam(i % 2 ? '#7b5133' : '#8d5f3c')); log.rotation.z = Math.PI / 2; log.position.set(-W / 2 - 1.3, 0.2 + Math.floor(i / 3) * 0.33, z0 + 1.3 + (i % 3) * 0.36 + (i >= 3 ? 0.18 : 0)); log.castShadow = true; g.add(log); }
+  return { w: W + 0.6, d: D + dd + 0.8 };
+}
+
 export function buildHouse(tier, color, addons) {
   const g = new THREE.Group();
   const wall = pbrMat('weathered_plank_siding', 3, 1.5, { color: new THREE.Color(color).multiplyScalar(1.9) });
@@ -167,11 +224,7 @@ export function buildHouse(tier, color, addons) {
     buildTent(g);
     footprint = { w: 6, d: 6 };
   } else if (key === 'cabin') {
-    g.add(box(8, 3.4, 6, lam('#a1673f'), 0, 1.7, 0));
-    const r = gableRoof(8, 6, 2.4, roofM); r.position.y = 3.4; g.add(r);
-    g.add(box(1.3, 2.2, 0.2, door, 0, 1.1, 3.05));
-    windowRow(g, 8, 2, 3, 2);
-    footprint = { w: 8, d: 6 };
+    footprint = buildAFrame(g);
   } else if (key === 'house') {
     g.add(box(12, 4.2, 8, wall, 0, 2.1, 0));
     const r = gableRoof(12, 8, 3.2, roofM); r.position.y = 4.2; g.add(r);
