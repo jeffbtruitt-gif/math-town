@@ -6,7 +6,7 @@ import { buildWorld, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RI
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
-import { CARS, PAYOUT, REPAIR, LOANER } from './data.js';
+import { CARS, PAYOUT, REPAIR, LOANER, ARMOR_DAMAGE } from './data.js';
 import { Traffic } from './traffic.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
@@ -39,7 +39,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 4 · build 63'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 8 · build 63'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -168,7 +168,7 @@ const skyLife = new SkyLife(scene);
 const carWash = new CarWash(scene, world.colliders);
 const stunts = new Stunts(scene, world.colliders);
 const snow = new Snow(scene);
-const finds = new Finds(scene);
+const finds = new Finds(scene, world.colliders, world.smalls);
 // extras: if one of these ever fails to build, the game still starts without it
 const animals = safe('build animals', () => new Animals(scene)) || { update() {} };
 const fishing = safe('build fishing', () => new Fishing(scene)) || { update() {} };
@@ -592,6 +592,7 @@ function openMenu() {
 let lastCrashToast = 0, lastRepairCheck = 0;
 function onCrash(hit) {
   const c = game.save.cars[game.save.activeCar];
+  hit *= ARMOR_DAMAGE[Math.min(ARMOR_DAMAGE.length - 1, c.armor || 0)]; // armor upgrade soaks up part of the crash
   const before = c.damage || 0;
   c.damage = Math.min(100, before + hit);
   car.damage = c.damage;
@@ -1000,6 +1001,7 @@ if (['127.0.0.1', 'localhost'].includes(location.hostname) || new URLSearchParam
     tune: () => car.tune,
     crash: (v) => onCrash(v),
     carObj: () => car,
+    finds: () => finds.items.map((f) => ({ id: f.id, x: +f.x.toFixed(1), z: +f.z.toFixed(1) })),
     heavy: () => { const out = []; scene.traverse((o) => { if (o.isMesh && o.geometry) { const g = o.geometry; const tri = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); out.push([o.name || o.parent?.name || o.type, Math.round(tri)]); } }); return out.sort((a, b) => b[1] - a[1]).slice(0, 12); },
     quality: (q) => { quality = q; applyQuality(); },
     time: (m) => { timeOfDay = m; dayNight.set(m); },

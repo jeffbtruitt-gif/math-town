@@ -27,13 +27,33 @@ function piTex() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// Is (x, z) a spot the car can actually reach? Not inside (or hugging) something solid, and not on a tree.
+function blocked(x, z, colliders, smalls) {
+  const pad = 2.2; // room for the car next to a wall
+  for (const b of colliders) {
+    if (b.water || b.soft) continue;
+    if (x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) return true;
+  }
+  for (const s of smalls) if (Math.hypot(x - s.x, z - s.z) < (s.r || 0.5) + 1.6) return true;
+  return false;
+}
+
 export class Finds {
-  constructor(scene) {
+  constructor(scene, colliders = [], smalls = []) {
     const tex = piTex();
     const face = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffb300', emissiveIntensity: 0.6, emissiveMap: tex, metalness: 0.5, roughness: 0.3 });
     const rim = new THREE.MeshStandardMaterial({ color: '#ffca28', emissive: '#ff8f00', emissiveIntensity: 0.5, metalness: 0.8, roughness: 0.25 });
     const beamM = new THREE.MeshBasicMaterial({ color: '#ffe082', transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.items = FINDS.map((f) => {
+    this.items = FINDS.map((f0) => {
+      // a π that landed inside something solid (like the palm island at the end of a court) can't be picked up:
+      // slide it out to the nearest open spot (searching outward in rings)
+      let f = f0;
+      if (blocked(f.x, f.z, colliders, smalls)) {
+        search: for (let r = 2; r <= 16; r += 1) for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2, x = f0.x + Math.cos(a) * r, z = f0.z + Math.sin(a) * r;
+          if (!blocked(x, z, colliders, smalls)) { f = { ...f0, x, z }; break search; }
+        }
+      }
       const y = heightAt(f.x, f.z), g = new THREE.Group(); g.position.set(f.x, y + 1.8, f.z); scene.add(g);
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.22, 32).rotateX(Math.PI / 2), [rim, face, face]); disc.castShadow = true; g.add(disc);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.4, 40, 16, 1, true).translate(0, 18, 0), beamM); g.add(beam); // a light beam so you can spot it from far away
