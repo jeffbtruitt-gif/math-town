@@ -281,21 +281,25 @@ function texMat(name, repeatX, repeatY = repeatX, extra = {}) {
 // the waves meet the beach.
 const WATER_SPAN = 1400, DEPTH_MAX = 9;
 export const WATER_TIME = { value: 0 };
-function tropicalWater(renderer, groundGeo, mat) {
+function tropicalWater(renderer, groundGeo, mat, mounds = []) { // mounds: [x, z, r] rocks standing in the surf
   const RES = 1024;
   const rt = new THREE.WebGLRenderTarget(RES, RES, { depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const s = new THREE.Scene(); s.background = new THREE.Color(1, 1, 1); // outside the ground = open ocean
-  s.add(new THREE.Mesh(groundGeo, new THREE.ShaderMaterial({
-    vertexShader: 'varying float vY; void main() { vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  const heightMat = new THREE.ShaderMaterial({
+    vertexShader: 'varying float vY; void main() { vY = (modelMatrix * vec4(position, 1.0)).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying float vY; void main() { float d = clamp((${RIVER.water.toFixed(2)} - vY) / ${DEPTH_MAX.toFixed(1)}, 0.0, 1.0); gl_FragColor = vec4(d, d, d, 1.0); }`,
-  })));
+  });
+  s.add(new THREE.Mesh(groundGeo, heightMat));
+  // each rock in the surf as a little cone of 'sea floor', so foam wraps round it and the water is shallower beside it
+  const cone = new THREE.ConeGeometry(1, 1, 16);
+  for (const [x, z, r] of mounds) { const m = new THREE.Mesh(cone, heightMat); m.scale.set(r * 1.5, 2.4, r * 1.5); m.position.set(x, RIVER.water + 0.4, z); s.add(m); }
   const H = WATER_SPAN / 2, cam = new THREE.OrthographicCamera(-H, H, H, -H, 1, 600);
   cam.position.set(0, 300, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); // screen right = +x, screen bottom = +z
   const prevT = renderer.getRenderTarget(), prevTM = renderer.toneMapping, prevCS = renderer.outputColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.setRenderTarget(rt); renderer.render(s, cam); renderer.setRenderTarget(prevT);
   renderer.toneMapping = prevTM;
-  s.children[0].material.dispose();
+  heightMat.dispose(); cone.dispose();
   // A blurred copy: how close the nearest land or sandbank is (spreads ~70 m). Far from it the sea turns deep blue.
   const rt2 = new THREE.WebGLRenderTarget(256, 256, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -1447,7 +1451,6 @@ export function buildWorld(scene, renderer) {
   const ripples = rippleNormals(); ripples.repeat.set(150, 150);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: waterTex, normalMap: ripples, normalScale: new THREE.Vector2(0.55, 0.55), color: '#ffffff', transparent: true, opacity: 0.93, roughness: 0.05, metalness: 0.15, envMapIntensity: 1.25 }));
   water.rotation.x = -Math.PI / 2; water.position.set(0, RIVER.water, 0); scene.add(water);
-  if (renderer) tropicalWater(renderer, tgeo, water.material);
   // Other islands far out on the horizon: hazy blue-green peaks, like the view from any tropical beach
   {
     const hz = seeded(5150), haze = new THREE.Color('#9fb6c8');
@@ -1942,11 +1945,13 @@ export function buildWorld(scene, renderer) {
       if (picked[kind].length >= n || !clear(x, z) || !far(picked[kind], x, z, gap)) continue;
       picked[kind].push([x, z, y]);
     }
+    const mounds = [];
     for (const [x, z, y] of picked.coast) {
       const sc = 0.8 + brng() * 0.8;
-      prop('coast', x, y - 0.1 * sc, z, brng() * 6.28, sc);
+      if (prop('coast', x, y - 0.1 * sc, z, brng() * 6.28, sc)) mounds.push([x, z, 1.6 * sc]);
       if (y > W - 0.5) colliders.push({ minX: x - 1.5 * sc, maxX: x + 1.5 * sc, minZ: z - 1.5 * sc, maxZ: z + 1.5 * sc });
     }
+    if (renderer) tropicalWater(renderer, tgeo, water.material, mounds); // after the rocks are placed: they make surf too
     for (const [x, z, y] of picked.pebbles) prop('pebbles', x, y - 0.05, z, brng() * 6.28, 0.6 + brng() * 0.5);
     for (const [x, z, y] of picked.shell) prop('shell', x, y - 0.01, z, brng() * 6.28, 2.6 + brng() * 1.4);
     for (const [x, z, y] of picked.drift) prop('drift', x, y - 0.05, z, brng() * 6.28, 0.7 + brng() * 0.4);
