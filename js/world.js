@@ -247,6 +247,10 @@ const WET_SAND = `float wetSand = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.w
 float tideLine = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.water + 0.38).toFixed(2)}, ${(RIVER.water + 0.46).toFixed(2)}, vGW.y) * smoothstep(${(RIVER.water + 0.62).toFixed(2)}, ${(RIVER.water + 0.5).toFixed(2)}, vGW.y);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.57, 0.52), wetSand);
 diffuseColor.rgb *= 1.0 + tideLine * 0.08;
+{ // wind ripples in the dry sand: faint wavy light and dark lines
+  float rip = sin(dot(vGW.xz, vec2(0.8, 0.6)) * 5.2 + gNoise(vGW.xz * 0.3) * 7.0);
+  diffuseColor.rgb *= 1.0 + rip * 0.075 * clamp(vSand, 0.0, 1.0) * (1.0 - wetSand);
+}
 { // shadows of the clouds drifting over the land
   vec2 cq = vGW.xz * 0.0055 + vec2(uTime * 0.0042, uTime * 0.0027);
   if (uDetail > 0.5) diffuseColor.rgb *= mix(1.0, 0.74, smoothstep(0.56, 0.74, gNoise(cq) * 0.62 + gNoise(cq * 2.4 + 5.0) * 0.38));
