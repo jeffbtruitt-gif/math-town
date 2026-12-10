@@ -167,6 +167,13 @@ export class Wake {
         const out = arm * (0.25 + sp * 0.11); this.v[i * 2] = fz * out; this.v[i * 2 + 1] = -fx * out; // spreads sideways
         this.life[i] = (arm ? LIFE : LIFE * 0.6) - (1 - t) * dt; // the older ones along the stretch are a little older
       }
+      // the bow wave: short-lived white water peeling off both sides of the front
+      for (let j = 0, m = Math.ceil(dt * sp * 4); j < m; j++) {
+        const i = this.k, side = Math.random() < 0.5 ? -1 : 1; this.k = (this.k + 1) % this.N;
+        this.p.set([car.x + fx * 1.6 + fz * side * 0.95, RIVER.water + 0.14, car.z + fz * 1.6 - fx * side * 0.95], i * 3);
+        const out = side * (1.5 + sp * 0.12); this.v[i * 2] = fz * out - fx * sp * 0.3; this.v[i * 2 + 1] = -fx * out - fz * sp * 0.3;
+        this.life[i] = 0.7 + Math.random() * 0.4;
+      }
       this.lx = car.x; this.lz = car.z;
     } else { this.lx = this.lz = undefined; }
     for (let i = 0; i < this.N; i++) {
