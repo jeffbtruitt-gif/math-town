@@ -1,7 +1,7 @@
 // Car models (built from simple shapes) and arcade driving physics.
 import * as THREE from 'three';
 import { CARS } from './data.js';
-import { isRoad, heightAt, terrainY, ISLAND } from './world.js';
+import { isRoad, heightAt, terrainY, ISLAND, surfaceLift } from './world.js';
 import { rampAt, RIVER as RV } from './terrain.js';
 import { buildBoatMesh, boatUpdate } from './boat.js';
 import { inLake } from './terrain.js';
@@ -614,7 +614,9 @@ export class Car {
     }
     this.y = y;
     this.squash = Math.max(0, (this.squash || 0) - dt * 1.2);
-    g.position.set(this.x, y - this.squash * Math.sin(Math.min(1, this.squash * 8) * Math.PI) * 0.6, this.z);
+    const liftT = surfaceLift(this.x, this.z); // sit on top of the painted road / sidewalk, not in it
+    this.lift = this.lift === undefined || !dt ? liftT : this.lift + (liftT - this.lift) * Math.min(1, dt * 14);
+    g.position.set(this.x, y + this.lift - this.squash * Math.sin(Math.min(1, this.squash * 8) * Math.PI) * 0.6, this.z);
     g.rotation.order = 'YXZ';
     let flipA = 0;
     if (this.flip) { this.flip.t += dt; const k = Math.min(1, this.flip.t / 0.8); flipA = Math.PI * 2 * k * k * (3 - 2 * k); }

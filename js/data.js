@@ -68,8 +68,14 @@ export const CARS = {
     stats: { speed: 10, accel: 10, handling: 9, offroad: 1 },
     color: '#ffd400', topBonus: 3,
   },
+  countach: {
+    name: 'Toro 800-4', brand: 'Toro', price: 18000, unlockLevel: 6, shape: 'supercar',
+    strength: 'The newest Toro: a sharp, wedge-shaped rocket',
+    stats: { speed: 10, accel: 10, handling: 10, offroad: 1 },
+    color: '#e8e8e8', topBonus: 4,
+  },
 };
-export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'yukon', 'monster', 'humvee', 'velar', 'supercar', 'stradale', 'vision', 'diablo'];
+export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'yukon', 'monster', 'humvee', 'velar', 'supercar', 'stradale', 'vision', 'diablo', 'countach'];
 
 // Each upgrade has 3 stages: cost and minimum equation level for each stage.
 export const UPGRADES = {
@@ -118,7 +124,7 @@ export const SELL_BACK = 0.5;
 
 // Repairs: coins per 1% of damage, and real seconds in the shop per 1% of damage.
 export const REPAIR = {
-  coinsPerPct: { compact: 0.3, pickup: 0.6, muscle: 0.9, yukon: 1, monster: 1.2, humvee: 1.4, velar: 1.6, supercar: 1.8, stradale: 2.2, vision: 2.3, diablo: 2.4 }, // Dec 3: 60% cheaper again
+  coinsPerPct: { compact: 0.3, pickup: 0.6, muscle: 0.9, yukon: 1, monster: 1.2, humvee: 1.4, velar: 1.6, supercar: 1.8, stradale: 2.2, vision: 2.3, diablo: 2.4, countach: 2.5 }, // Dec 3: 60% cheaper again
   secondsPerPct: 0.6,   // 100% damage = 1 minute in the shop
   tow: 10,
 };

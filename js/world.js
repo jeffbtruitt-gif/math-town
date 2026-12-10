@@ -90,6 +90,18 @@ export function isRoad(x, z) {
   }
   return false;
 }
+// How far the visible surface sits above heightAt(): roads are painted a few cm up and the town's
+// sidewalks and block lawns are 12-13 cm up, so cars ride on top of them instead of sinking in.
+export function surfaceLift(x, z) {
+  if (rampAt(x, z) || (x > PIER.x0 && pierAt(x, z) !== null)) return 0.02;
+  const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
+  if (x < GRID_WEST - SIDEWALK || Math.abs(x) > lim || Math.abs(z) > lim) return 0.03;
+  if (z > BRIDGE.z0 && z < BRIDGE.z1) return 0.03;
+  let dr = Infinity;
+  for (const l of GX) dr = Math.min(dr, Math.abs(x - l));
+  for (const l of GZ) dr = Math.min(dr, Math.abs(z - l));
+  return dr <= ROAD_HALF + 0.1 ? 0.05 : 0.14;
+}
 const isHomeLot = (x, z) => x - HOME_LOT.x >= -13 && x - HOME_LOT.x <= 21 && z >= HOME_LOT.z + 9 && z <= HOME_LOT.z + 30;
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, ...extra });

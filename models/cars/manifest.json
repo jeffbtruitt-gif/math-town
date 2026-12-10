@@ -161,5 +161,19 @@
       "license": "CC BY-NC-SA 4.0"
     },
     "tire": "Wheel1A"
+  },
+  "countach": {
+    "file": "countach.glb",
+    "merge": true,
+    "lazy": true,
+    "paintMaterial": "^Material\\.012$",
+    "credit": {
+      "title": "2021 Lamborghini Countach LPI 800-4",
+      "author": "Lexyc16",
+      "url": "https://sketchfab.com/3d-models/2021-lamborghini-countach-lpi-800-4-d76b94884432422b966d1a7f8815afb5",
+      "license": "CC BY-NC 4.0 (reduced to 88k triangles and 1024px textures to load faster)"
+    },
+    "flip": true,
+    "tire": "^Material\\.025$"
   }
 }
