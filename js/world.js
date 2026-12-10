@@ -375,6 +375,26 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   return rt;
 }
 
+// Beach umbrella canvas: coloured and white stripes round the cone
+const STRIPES = {};
+function stripeTex(col) {
+  if (STRIPES[col]) return STRIPES[col];
+  const c = document.createElement('canvas'); c.width = 256; c.height = 16; const g = c.getContext('2d');
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f7f4ee' : col; g.fillRect(i * 32, 0, 32, 16); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (STRIPES[col] = t);
+}
+// Palapa thatch: streaky dry palm leaves
+let THATCH = null;
+function thatchMat() {
+  if (THATCH) return THATCH;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'), r = seeded(31);
+  g.fillStyle = '#b08d57'; g.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 700; i++) { const v = r(); g.strokeStyle = `rgba(${Math.round(120 + v * 90)},${Math.round(90 + v * 70)},${Math.round(45 + v * 40)},0.8)`; g.lineWidth = 1 + r() * 2; const x = r() * 256; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 8, 128); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1);
+  return (THATCH = new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 1 }));
+}
+
 // ---------- Batcher: merges thousands of small static pieces into a few meshes ----------
 class Batcher {
   constructor() { this.groups = new Map(); this.tmp = new THREE.Object3D(); }
@@ -1852,9 +1872,22 @@ export function buildWorld(scene, renderer) {
     const a = rng() * Math.PI * 2;
     const [x, z] = islandPoint(a, ISLAND.town + 22); if (nearRiver(x, z, 6) || inRampLane(x, z) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14) || (x > 184 && Math.abs(z - PIER.z) < 12) || Math.hypot(x - 204, z + 204) < 14) continue;
     const y = Math.max(0, terrainY(x, z)), col = ['#e53935', '#fdd835', '#1e88e5', '#ff7043', '#ab47bc'][i % 5];
-    B.add(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6), 'metal', M.metal, { x, y: y + 1.3, z });
-    B.add(new THREE.ConeGeometry(1.8, 0.7, 10), 'umb' + col, () => mat(col, { side: THREE.DoubleSide }), { x, y: y + 2.6, z });
-    B.box(1.0, 0.04, 2.0, 'towel' + col, () => mat(col), { x: x + 1.4, y: y + 0.05, z: z + 0.4, ry: a });
+    const sea = Math.atan2(x, z); // straight out from the island's middle: the loungers face the sea
+    if (i % 2) { // a thatched palapa on a wooden post
+      B.add(new THREE.CylinderGeometry(0.09, 0.11, 2.7, 8), 'wood', M.wood, { x, y: y + 1.35, z });
+      B.add(new THREE.ConeGeometry(2.1, 1.0, 18, 1, true), 'thatch', thatchMat, { x, y: y + 2.95, z });
+      B.add(new THREE.CylinderGeometry(2.1, 2.15, 0.35, 18, 1, true), 'thatch', thatchMat, { x, y: y + 2.3, z }); // ragged fringe
+    } else { // a striped canvas umbrella with a white pole
+      B.add(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), 'umbPole', () => mat('#f2f2f2', { roughness: 0.4 }), { x, y: y + 1.3, z });
+      B.add(new THREE.ConeGeometry(1.8, 0.55, 16, 1, true), 'umb' + col, () => new THREE.MeshStandardMaterial({ map: stripeTex(col), side: THREE.DoubleSide, roughness: 0.75 }), { x, y: y + 2.55, z });
+    }
+    for (const sd of [-1, 1]) { // two wooden sun loungers with a towel on each
+      const lx = x + Math.cos(sea) * sd * 0.9 + Math.sin(sea) * 0.6, lz = z - Math.sin(sea) * sd * 0.9 + Math.cos(sea) * 0.6;
+      B.box(0.7, 0.08, 1.4, 'wood', M.wood, { x: lx, y: y + 0.32, z: lz, ry: sea });
+      B.box(0.7, 0.08, 0.75, 'wood', M.wood, { x: lx - Math.sin(sea) * 0.95, y: y + 0.55, z: lz - Math.cos(sea) * 0.95, ry: sea, rx: 0.75, order: 'YXZ' }); // backrest, raised at the land end
+      for (const [fx, fz] of [[-0.3, 0.6], [0.3, 0.6], [-0.3, -0.55], [0.3, -0.55]]) B.box(0.06, 0.3, 0.06, 'wood', M.wood, { x: lx + Math.cos(sea) * fx + Math.sin(sea) * fz, y: y + 0.15, z: lz - Math.sin(sea) * fx + Math.cos(sea) * fz });
+      B.box(0.62, 0.03, 1.3, 'towel' + col, () => mat(col), { x: lx, y: y + 0.38, z: lz, ry: sea });
+    }
   }
 
   // Grass tufts on every lawn (not on roads, lots, paths or inside buildings)
