@@ -377,6 +377,8 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   diffuseColor.a = max(diffuseColor.a, wFoam * 0.95);
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, wFoam);')
+      // at night the breaking surf glows a faint blue, like the bioluminescent plankton on tropical beaches
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.15, 0.65, 1.0) * wFoam * (1.0 - smoothstep(0.25, 0.6, dot(diffuse, vec3(0.33)))) * 0.38;')
       // far water fades into a blue haze, never the pale band the land fog gives
       .replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * vec3(0.78, 0.88, 1.0), fogFactor * 0.6 );'))
       // three layers of ripples at different sizes and directions, so the repeating tile pattern disappears; calmer far away
