@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND, surfaceLift } from './world.js';
-import { deepSea, wading } from './terrain.js';
+import { deepSea, wading, waterDepth } from './terrain.js';
 import { rampAt, RIVER as RV } from './terrain.js';
 import { buildBoatMesh, boatUpdate } from './boat.js';
 import { inLake } from './terrain.js';
@@ -346,7 +346,10 @@ export class Car {
     let maxF = T.maxSpeed * terrain * perf;
     let accel = T.accel * (onRoad ? 1 : 0.6 + T.offroad * 0.04) * Math.max(0.35, perf);
     this.wading = !this.air && !this.boat && wading(this.x, this.z);
-    if (this.wading) { maxF *= 0.72; accel *= 0.8; } // splashing through the shallows slows you a little
+    if (this.wading) { // splashing through the shallows slows you a little, and more the deeper it gets
+      const deep = Math.min(1, waterDepth(this.x, this.z) / 2.5);
+      maxF *= 0.75 - 0.55 * deep; accel *= 0.85 - 0.5 * deep;
+    }
 
     if (this.air) {
       // in the air: no grip and no engine, you keep flying the way you launched.
@@ -416,8 +419,8 @@ export class Car {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     // The ocean: you can drive on the sand and out into the shallows, but not into deep water
-    if (!this.air && deepSea(this.x, this.z)) {
-      this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3;
+    if (!this.air && deepSea(this.x, this.z)) { // too deep: the car just can't go further (it's crawling by now anyway)
+      this.x = ox; this.z = oz; this.vx *= 0.2; this.vz *= 0.2;
     }
     // the side of a jump ramp is a wall when you're on the ground
     if (!this.air && rampAt(this.x, this.z) && heightAt(this.x, this.z) - this.y > 0.9) { this.x = ox; this.z = oz; this.impact(this.speed, 0.4); this.vx *= -0.3; this.vz *= -0.3; }

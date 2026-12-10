@@ -286,14 +286,16 @@ export function pierAt(x, z) {
   if (x < P.ramp) { const g = Math.max(0, terrainY(x, z)); return Math.max(g, g + (P.y - g) * ((x - P.x0) / (P.ramp - P.x0))); }
   return P.y;
 }
-// Driving into the sea: cars can wade out over the sand until the water is about 0.9 m deep (6 m or so from
-// the shore on most beaches). Past that is deep water.
-export const WADE_FLOOR = RIVER.water - 0.9;
+// Driving into the sea: cars can wade out over the sand until the water is about 2.5 m deep (about 20 m from
+// the shore on most beaches), slower and slower the deeper it gets. Past that is deep water.
+export const WADE_FLOOR = RIVER.water - 2.5;
+export const waterDepth = (x, z) => Math.max(0, RIVER.water - terrainY(x, z));
 export const deepSea = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town && terrainY(x, z) < WADE_FLOOR;
 export const wading = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town && terrainY(x, z) < RIVER.water - 0.05;
 // On the beach the cars used to ride on a flat y = 0 even where the sand dips below it; near the water they
 // now follow the sand down, so they roll into the shallows instead of hovering over them.
-const beachGround = (g) => (g >= -0.2 ? Math.max(0, g) : g * Math.min(1, (-0.2 - g) / 0.55));
+// (In deeper water they stop sinking at 1 m under the surface, so the car never vanishes.)
+const beachGround = (g) => (g >= -0.2 ? Math.max(0, g) : Math.max(RIVER.water - 1, g * Math.min(1, (-0.2 - g) / 0.55)));
 export function groundAt(x, z) {
   if (x > PIER.x0) { const py = pierAt(x, z); if (py !== null) return py; }
   if (z > BRIDGE.z0 && z < BRIDGE.z1) for (const l of GX) if (Math.abs(x - l) <= BRIDGE.half + 1) return hump(z);
