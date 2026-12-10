@@ -1869,6 +1869,25 @@ export function buildWorld(scene, renderer) {
     for (const [x, z, y] of picked.pebbles) prop('pebbles', x, y - 0.05, z, brng() * 6.28, 0.6 + brng() * 0.5);
     for (const [x, z, y] of picked.shell) prop('shell', x, y - 0.01, z, brng() * 6.28, 2.6 + brng() * 1.4);
     for (const [x, z, y] of picked.drift) prop('drift', x, y - 0.05, z, brng() * 6.28, 0.7 + brng() * 0.4);
+    // the green edge behind the sand: clumps of shrubs, the odd flowering tree and groups of palms, with gaps
+    const veg = [];
+    for (let i = 0; i < 70000 && veg.length < 340; i++) {
+      const x = (brng() - 0.5) * 1380, z = (brng() - 0.5) * 1380, y = terrainY(x, z);
+      if (y < W + 0.35 || y > 4) continue;
+      const sd = sandAt(x, z, y);
+      if (sd < 0.25 || sd > 0.8 || !clear(x, z) || isRoad(x + 4, z) || isRoad(x - 4, z) || isRoad(x, z + 4) || isRoad(x, z - 4)) continue;
+      if (!far(veg, x, z, 5.5)) continue;
+      veg.push([x, z, y]);
+      const roll = brng();
+      if (roll < 0.62) {
+        foliage.add('bush', x, z, y - 0.05, 0.9 + brng() * 0.8);
+        if (brng() < 0.5) foliage.add('bush', x + (brng() - 0.5) * 3, z + (brng() - 0.5) * 3, y - 0.05, 0.7 + brng() * 0.5);
+      } else if (roll < 0.72) foliage.add('flower', x, z, y - 0.05, 0.8 + brng() * 0.3);
+      else {
+        const n = 1 + Math.floor(brng() * 3); // palms grow in little groups
+        for (let k = 0; k < n; k++) foliage.add('palm', x + (brng() - 0.5) * 5, z + (brng() - 0.5) * 5, y - 0.1, 0.85 + brng() * 0.4);
+      }
+    }
   }
   // ---- The pine forest on the northern mountain (Poly Haven pine forest collection) ----
   const forestGrass = [];
@@ -2056,7 +2075,8 @@ function buildIsles(scene, B, colliders, beacons, foliage, rng) {
     for (let i = 0; i < 10; i++) {
       const a = rng() * Math.PI * 2, r = I.r - 8 + rng() * 10, x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r;
       if (inRampLane(x, z)) continue;
-      B.add(new THREE.DodecahedronGeometry(0.8 + rng() * 1.4, 0), 'rock', M.stone || mat('#8d8d8d'), { x, y: Math.max(-0.5, terrainY(x, z)) + 0.3, z, ry: rng() * 6 });
+      const size = 0.8 + rng() * 1.4, ry = rng() * 6, gy = Math.max(-0.5, terrainY(x, z));
+      if (!prop('coast', x, gy - 0.15, z, ry, 0.35 + size * 0.3)) B.add(new THREE.DodecahedronGeometry(size, 0), 'rock', M.stone || mat('#8d8d8d'), { x, y: gy + 0.3, z, ry });
     }
     const sign = labelSprite(`🏝️ ${I.name}`, '#fff8e1', '#4e342e', 1.0); sign.position.set(I.x, 34, I.z); scene.add(sign);
   }
