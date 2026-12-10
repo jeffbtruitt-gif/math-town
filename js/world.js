@@ -557,6 +557,10 @@ export function buildGrass(scene, spots) {
   inst.name = 'grassTufts';
   const d = new THREE.Object3D();
   spots.forEach(([x, z, y, s], i) => { d.position.set(x, y, z); d.rotation.set(0, (i * 2.399) % 6.283, 0); d.scale.set(s, s * (0.8 + ((i * 7) % 5) * 0.1), s); d.updateMatrix(); inst.setMatrixAt(i, d.matrix); });
+  if (spots.some((p) => p[4])) { // optional tint per tuft (dune grass is drier and paler)
+    const white = new THREE.Color(1, 1, 1), tint = new THREE.Color();
+    spots.forEach((p, i) => inst.setColorAt(i, p[4] ? tint.set(p[4]) : white));
+  }
   inst.receiveShadow = true; inst.frustumCulled = false;
   scene.add(inst);
   return uTime;
@@ -1430,7 +1434,7 @@ export function buildWorld(scene, renderer) {
         const bumps = 1 + 0.12 * Math.sin(x * 11 + p1) * Math.sin(z * 9 + p2) + 0.06 * Math.sin(x * 23 + z * 19);
         const yy = Math.pow(y, 1.6) * ridge * (y > 0.05 ? bumps : 1);
         pos.setXYZ(i, x * rad * stretch, yy * h - 2, z * rad);
-        const c = new THREE.Color().setHSL(0.30 + hz() * 0.04, 0.45, 0.09 + yy * 0.05).lerp(haze, 0.5);
+        const c = new THREE.Color().setHSL(0.30 + hz() * 0.04, 0.45, 0.09 + yy * 0.05).lerp(haze, 0.6);
         col.push(c.r, c.g, c.b);
       }
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -1916,7 +1920,7 @@ export function buildWorld(scene, renderer) {
       const sd = sandAt(x, z, y);
       if (sd < 0.35 || sd > 0.95 || isRoad(x, z) || !clear(x, z) || inRampLane(x, z)) continue;
       const n = 3 + Math.floor(brng() * 5);
-      for (let k = 0; k < n; k++) { grassSpots.push([x + (brng() - 0.5) * 2.5, z + (brng() - 0.5) * 2.5, y + 0.02, 0.7 + brng() * 0.6]); made++; }
+      for (let k = 0; k < n; k++) { grassSpots.push([x + (brng() - 0.5) * 2.5, z + (brng() - 0.5) * 2.5, y + 0.02, 0.7 + brng() * 0.6, brng() < 0.5 ? '#d9cf86' : '#bfc77a']); made++; }
     }
     // the green edge behind the sand: clumps of shrubs, the odd flowering tree and groups of palms, with gaps
     const veg = [];
