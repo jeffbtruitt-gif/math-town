@@ -2224,6 +2224,34 @@ export function buildWorld(scene, renderer) {
   if (PROPS.whale) { const [px, pz] = PARKS[0]; big('whale', 2.6, px, 2.95, pz, 0.8); }
   // a pirate ship sailing round the island, buoys bobbing offshore, giant rubber ducks, and treasure on the beach
   const ship = big('ship', 30, 0, RIVER.water - 2.2, 0);
+  // The ship's course hugs the coast but always stays in deep water: for each bearing, find the
+  // furthest shallows or land out from the centre and keep the hull well clear of it.
+  const SHIP_N = 180, shipR = new Float32Array(SHIP_N);
+  {
+    const raw = new Float32Array(SHIP_N);
+    for (let i = 0; i < SHIP_N; i++) {
+      const a = i / SHIP_N * Math.PI * 2, cx = Math.cos(a), sz = Math.sin(a); let last = 200;
+      for (let r = 200; r <= 650; r += 4) {
+        const x = cx * r, z = sz * r;
+        if (ISLES.some((q) => Math.hypot(x - q.x, z - q.z) < q.r + 40)) continue; // the far islands sit well off this course
+        if (terrainY(x, z) > -3.1 || pierAt(x, z) !== null) last = r; // land, sand or shallows the hull would scrape
+      }
+      let R = Math.max(280, last + 38);
+      while (R < 700 && ISLES.some((q) => Math.hypot(cx * R - q.x, sz * R - q.z) < q.r + 35)) R += 4; // swing wide round a far island
+      raw[i] = R;
+    }
+    for (let i = 0; i < SHIP_N; i++) { let m = 0; for (let k = -8; k <= 8; k++) m = Math.max(m, raw[(i + k + SHIP_N) % SHIP_N]); shipR[i] = m; }
+    const tmp = Float32Array.from(shipR);
+    for (let i = 0; i < SHIP_N; i++) { let s2 = 0; for (let k = -6; k <= 6; k++) s2 += tmp[(i + k + SHIP_N) % SHIP_N]; shipR[i] = Math.max(tmp[i], s2 / 13); }
+    // smoothing can bulge the course toward a far island, so push those bearings out past it and blend again
+    const clear = (i, R) => { const a = i / SHIP_N * Math.PI * 2; while (R < 700 && ISLES.some((q) => Math.hypot(Math.cos(a) * R - q.x, Math.sin(a) * R - q.z) < q.r + 35)) R += 4; return R; };
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < SHIP_N; i++) shipR[i] = clear(i, shipR[i]);
+      const t2 = Float32Array.from(shipR);
+      for (let i = 0; i < SHIP_N; i++) { let m = 0; for (let k = -5; k <= 5; k++) m = Math.max(m, t2[(i + k + SHIP_N) % SHIP_N] - Math.abs(k) * 6); shipR[i] = Math.max(t2[i], m); }
+    }
+  }
+  const shipAt = (a) => { const f = ((a / (Math.PI * 2)) % 1 + 1) % 1 * SHIP_N, i = Math.floor(f), u = f - i, R = shipR[i] * (1 - u) + shipR[(i + 1) % SHIP_N] * u; return [Math.cos(a) * R, Math.sin(a) * R]; };
   // Sailboats out on the open sea, beyond the islands, slowly circling
   const sails = [];
   {
@@ -2282,7 +2310,7 @@ export function buildWorld(scene, renderer) {
   placeChest();
   const fun = (dt, now, car, onTreasure) => {
     const t = now / 1000;
-    if (ship) { const a = t * 0.012, R = 300; ship.position.set(Math.cos(a) * R, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, Math.sin(a) * R); ship.rotation.set(Math.sin(t * 0.5) * 0.03, -a - Math.PI / 2, Math.sin(t * 0.6) * 0.04); }
+    if (ship) { const a = t * 0.012, [x, z] = shipAt(a), [x2, z2] = shipAt(a + 0.01); ship.position.set(x, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, z); ship.rotation.set(Math.sin(t * 0.5) * 0.03, Math.atan2(x2 - x, z2 - z) - Math.PI / 2, Math.sin(t * 0.6) * 0.04); }
     for (const D of dolphins) { // swim round a circle; every 5 s leap for 1.3 s
       const a = (t + D.lag) * 0.09 + D.off, cyc = window.__dolphCyc ?? ((t + D.lag * 0.35 + D.off * 1.9) % 5) / 1.3; // (__dolphCyc: tests can freeze a leap)
       if (cyc > 1) { D.g.visible = false; continue; }

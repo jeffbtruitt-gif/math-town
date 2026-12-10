@@ -628,10 +628,12 @@ export class Car {
         // hills and humps (the hill-climb mound, bridges, the Heights): how fast the ground is rising under the car.
         // Steep enough and fast enough, and when the slope stops at the crest the car keeps going up: air!
         const e = 0.06, gv = (heightAt(this.x + this.vx * e, this.z + this.vz * e) - heightAt(this.x - this.vx * e, this.z - this.vz * e)) / (2 * e);
-        // the ground's upward speed falling away faster than (cartoon-strength) gravity could pull the car down
-        // means it's going over a crest too fast to stay stuck to it: take off with the speed it was climbing at
-        const prev = this.prevGv ?? gv, curve = (gv - prev) / dt;
-        if (prev > 2.2 && curve < -11 && Math.hypot(this.vx, this.vz) > 9) {
+        // Look a moment ahead: if the ground there falls away faster than (cartoon-strength) gravity could pull
+        // the car down, it can't stay stuck to it: over a crest, or tipping fast onto a downhill (the slope down to
+        // the beach, anywhere the road drops away), it takes off with the up/down speed it had.
+        const prev = this.prevGv ?? gv, sp = Math.hypot(this.vx, this.vz), T = 0.22, DROP = 0.08;
+        const ahead = heightAt(this.x + this.vx * T, this.z + this.vz * T), flight = ground + prev * T - 0.25 * G * T * T;
+        if (sp > 11 && ahead < flight - DROP) {
           this.air = true; this.vy = prev; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null;
           this.launchRamp = null; this.airPitch = this.pitch || 0;
         }
