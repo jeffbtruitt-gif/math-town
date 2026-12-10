@@ -17,7 +17,8 @@ import { makePortal } from './portal.js';
 
 import { CAMPUS, inCampus, campusBlock } from './terrain.js';
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS } from './terrain.js';
+import { buildSouthCity } from './southcity.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
@@ -42,7 +43,7 @@ for (const s of STATIONS) if (s.type === 'spell') { s.pad = { x: CAMPUS.cx, z: C
 // Boat docks: drive onto the ring on land and press E; the boat waits at the end of the jetty
 export const DOCKS = [
   { id: 'pier', name: 'Math Pier', land: { x: 278, z: 136, h: -Math.PI / 2 }, water: { x: 302, z: 136, h: Math.PI / 2 }, jetty: false },
-  { id: 'south', name: 'South Beach', land: { x: 150, z: -207, h: 0 }, water: { x: 150, z: -252, h: Math.PI }, jetty: true },
+  { id: 'south', name: 'South Beach', land: { x: 150, z: -207 - SOUTH.ext, h: 0 }, water: { x: 150, z: -252 - SOUTH.ext, h: Math.PI }, jetty: true },
   { id: 'pi', name: 'Pi Island', land: { x: 358, z: 30, h: Math.PI / 2 }, water: { x: 322, z: 30, h: -Math.PI / 2 }, jetty: true },
   { id: 'frac', name: 'Fraction Isle', land: { x: 297, z: -298, h: Math.PI * 0.75 }, water: { x: 272, z: -273, h: -Math.PI * 0.25 }, jetty: true },
 ];
@@ -87,6 +88,7 @@ export function isRoad(x, z) {
   const edge = ROAD_HALF + SIDEWALK;
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
   if (z > WORLD_HALF + ROAD_HALF + SIDEWALK - 2) return highRoadDist(x, z) < 6.5 || (Math.abs(x - 30) <= ROAD_HALF && z < 176);
+  if (z < -lim + 1 && (onCityPlate(x, z) || onSouthRoad(x, z))) return true; // South City and its streets
   if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
   if (inCampus(x, z)) return STATIONS.some((s) => s.type === 'spell' && Math.abs(x - s.pad.x) <= 9 && z >= s.pad.z - 8 && z <= s.driveTo); // only the school's drive
   for (const l of GX) if (Math.abs(x - l) <= edge) return true;
@@ -102,6 +104,7 @@ export function isRoad(x, z) {
 export function surfaceLift(x, z) {
   if (rampAt(x, z) || (x > PIER.x0 && pierAt(x, z) !== null)) return 0.02;
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
+  if (z < -lim + 1) { if (onCityPlate(x, z)) return CITY.y + 0.06; if (onSouthRoad(x, z)) return 0.05; }
   if (x < GRID_WEST - SIDEWALK || Math.abs(x) > lim || Math.abs(z) > lim) return 0.03;
   if (z > BRIDGE.z0 && z < BRIDGE.z1) return 0.03;
   if (inCampus(x, z)) return 0.14;
@@ -1577,6 +1580,38 @@ export function buildWorld(scene, renderer) {
       B.box(0.4, 0.02, 4, 'dash', M.dash, { x: l, y: 0.036, z: p + 2 });
     }
   }
+  // South City's streets: the outer avenues carry on south, and Ocean Drive runs along the new beach
+  for (const r of SROADS) {
+    const len = r.b - r.a, alongZ = r.axis === 'z';
+    const m = texMat(alongZ ? 'roadZ' : 'roadX', alongZ ? 1 : len / 14, alongZ ? len / 14 : 1, { roughness: 0.78 });
+    m.normalMap = alongZ ? normalOnly('asphalt_02', ROAD_HALF * 2 / 3, len / 3) : normalOnly('asphalt_02', len / 3, ROAD_HALF * 2 / 3); m.normalScale.set(0.7, 0.7);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(alongZ ? ROAD_HALF * 2 : len, alongZ ? len : ROAD_HALF * 2), m);
+    g.rotation.x = -Math.PI / 2; g.position.set(alongZ ? r.at : (r.a + r.b) / 2, alongZ ? 0.022 : 0.023, alongZ ? (r.a + r.b) / 2 : r.at); g.receiveShadow = true; scene.add(g);
+    for (let p = r.a + 10; p < r.b - 10; p += 8) {
+      if (alongZ && Math.abs(p + 2 - r.a - ROAD_HALF) < ROAD_HALF + 4) continue;
+      if (!alongZ && SROADS.some((q) => q.axis === 'z' && Math.abs(p + 2 - q.at) < ROAD_HALF + 4)) continue;
+      if (alongZ) B.box(0.4, 0.02, 4, 'dash', M.dash, { x: r.at, y: 0.037, z: p + 2 }); else B.box(4, 0.02, 0.4, 'dash', M.dash, { x: p + 2, y: 0.038, z: r.at });
+    }
+  }
+  const southCity = buildSouthCity(scene, colliders);
+  { // palms down the new avenues and along Ocean Drive, shade trees on the lawns beside South City
+    const srng = seeded(4242), OZ = SROADS[2].at, kickX = [-30, 30, 90];
+    for (let x = -84; x <= 144; x += 14) for (const side of [-1, 1]) {
+      const z = OZ + side * (ROAD_HALF + 3.5);
+      if (side < 0 && kickX.some((k) => Math.abs(x - k) < 9)) continue; // keep the jump run-ups clear
+      if (side > 0 && x > CITY.x0 - 4 && x < CITY.x1 + 4) continue; // the city's own edge
+      if (Math.abs(x + 90) < 10 || Math.abs(x - 150) < 10) continue;
+      foliage.add('palm', x + (srng() - 0.5) * 3, z, 0.05, 0.9 + srng() * 0.35);
+    }
+    for (const ax of [-90, 150]) for (let z = -186; z > OZ + 12; z -= 16) for (const side of [-1, 1]) {
+      const x = ax + side * (ROAD_HALF + 3.5); if (x > CITY.x0 - 4 && x < CITY.x1 + 4) continue;
+      foliage.add('palm', x, z + (srng() - 0.5) * 3, 0.05, 0.85 + srng() * 0.4);
+    }
+    for (const [x0, x1] of [[-80, CITY.x0 - 8], [CITY.x1 + 8, 140]]) for (let i = 0; i < 26; i++) {
+      const x = x0 + srng() * (x1 - x0), z = -184 - srng() * (-184 - (OZ + 14)), r = srng();
+      foliage.add(r < 0.55 ? 'broad' : r < 0.75 ? 'flower' : 'bush', x, z, 0.05, 0.8 + srng() * 0.5);
+    }
+  }
   buildRamps(scene, B);
   // lane edges and manholes: east-west roads between the north-south ones, and the other way round
   for (const l of GZ) for (let i = 0; i < GX.length - 1; i++) {
@@ -1951,7 +1986,7 @@ export function buildWorld(scene, renderer) {
   // beach umbrellas and towels
   for (let i = 0; i < 14; i++) {
     const a = rng() * Math.PI * 2;
-    const [x, z] = islandPoint(a, ISLAND.town + 22); if (nearRiver(x, z, 6) || inRampLane(x, z) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14) || (x > 184 && Math.abs(z - PIER.z) < 12) || Math.hypot(x - 204, z + 204) < 14) continue;
+    const [x, z] = islandPoint(a, ISLAND.town + 22); if (nearRiver(x, z, 6) || inRampLane(x, z) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14) || (x > 184 && Math.abs(z - PIER.z) < 12) || Math.hypot(x - 204, z + 204 + SOUTH.ext) < 14) continue;
     const y = Math.max(0, terrainY(x, z)), col = ['#e53935', '#fdd835', '#1e88e5', '#ff7043', '#ab47bc'][i % 5];
     const sea = Math.atan2(x, z); // straight out from the island's middle: the loungers face the sea
     if (i % 2) { // a thatched palapa on a wooden post
@@ -2299,11 +2334,11 @@ export function buildWorld(scene, renderer) {
     });
   }
   const buoys = [];
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.3, b = big('buoy', 2.4, Math.cos(a) * 248, RIVER.water - 0.3, Math.sin(a) * 248); if (b) buoys.push(b); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.3, [bx, bz] = islandPoint(a, 252), b = big('buoy', 2.4, bx, RIVER.water - 0.3, bz); if (b) buoys.push(b); }
   const ducks = [];
   const lakeDuck = big('duck', 3.2, LAKE.x, LAKE.water - 0.2, LAKE.z); if (lakeDuck) ducks.push({ o: lakeDuck, path: (t) => [LAKE.x + Math.cos(t * 0.12) * 11, LAKE.z + Math.sin(t * 0.12) * 11, -t * 0.12], y: LAKE.water - 0.2 });
   const riverDuck = big('duck', 2.6, 0, RIVER.water - 0.2, RIVER.z); if (riverDuck) ducks.push({ o: riverDuck, path: (t) => [Math.sin(t * 0.08) * 18, RIVER.z + Math.sin(t * 0.21) * 3, Math.cos(t * 0.08) > 0 ? Math.PI / 2 : -Math.PI / 2], y: RIVER.water - 0.2 });
-  const chestSpots = [[196, -120], [130, -197], [196, 40], [60, -197]];
+  const chestSpots = [[196, -120], [130, -197 - SOUTH.ext], [196, 40], [60, -197 - SOUTH.ext]];
   const chest = big('chest', 1.2, 0, 0, 0);
   const treasure = { o: chest, i: 0, next: 0 };
   const placeChest = () => { if (!chest) return; const [x, z] = chestSpots[treasure.i % chestSpots.length]; chest.position.set(x, Math.max(0, terrainY(x, z)), z); chest.rotation.y = treasure.i * 1.3; chest.visible = true; treasure.x = x; treasure.z = z; };
@@ -2372,9 +2407,10 @@ export function buildWorld(scene, renderer) {
   // World edge walls (invisible) so cars stay in town
   const E = ISLAND.beachEnd + 40, EW = E / ISLAND.west; // (out past the shallows: the car's own depth check stops it first)
   // edge: true = the water's edge. It stops the car with a splash but never does crash damage.
-  colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -E - 5, maxZ: E + 5, edge: true });
-  colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: PIER.plat.z0, edge: true }, { minX: E, maxX: E + 5, minZ: PIER.plat.z1, maxZ: E + 5, edge: true }); // a gap for the pier
-  colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E, edge: true });
+  const ES = E + SOUTH.ext; // the south shore is further out since the island grew
+  colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -ES - 5, maxZ: E + 5, edge: true });
+  colliders.push({ minX: E, maxX: E + 5, minZ: -ES - 5, maxZ: PIER.plat.z0, edge: true }, { minX: E, maxX: E + 5, minZ: PIER.plat.z1, maxZ: E + 5, edge: true }); // a gap for the pier
+  colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -ES - 5, maxZ: -ES, edge: true });
   colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5, edge: true }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5, edge: true }); // the forest mountain stays open
 
   buildIsles(scene, B, colliders, beacons, foliage, rng);
@@ -2431,7 +2467,7 @@ function buildIsles(scene, B, colliders, beacons, foliage, rng) {
 
 // ---------- A red-and-white lighthouse on the south-east point; its beam sweeps the sea at night ----------
 function buildLighthouse(scene, colliders) {
-  const L = { x: 204, z: -204 }, y0 = Math.max(0, terrainY(L.x, L.z));
+  const L = { x: 204, z: -204 - SOUTH.ext }, y0 = Math.max(0, terrainY(L.x, L.z));
   const g = new THREE.Group(); g.position.set(L.x, y0, L.z); scene.add(g);
   const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
   const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d');

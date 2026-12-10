@@ -234,7 +234,7 @@ export class Animals {
       this.add({ kind: 'duck', ...d, lane: i < 2 ? LAKE.r - 10 - i * 1.2 : LAKE.r - 11, ang: -i * (i < 2 ? 0.12 : 0.07) - (i >= 2 ? 0.3 : 0), dir: 1, x: LAKE.x, z: LAKE.z, h: 0 });
     });
     // dolphin pods out at sea, along the boat routes
-    for (const [px, pz] of [[318, 90], [300, -200], [360, -60], [215, -265], [395, -150]]) {
+    for (const [px, pz] of [[318, 90], [300, -200], [360, -60], [215, -440], [395, -150]]) {
       for (let i = 0; i < 3; i++) {
         const d = buildDolphin();
         this.add({ kind: 'dolphin', ...d, cx: px, cz: pz, ang: rnd(0, 6.28) + i * 0.4, rad: rnd(14, 22), jumpT: rnd(0, 4), x: px, z: pz, h: 0 });

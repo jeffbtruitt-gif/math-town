@@ -38,7 +38,7 @@ export class SkyLife {
       const o = balloon(a, b); o.position.set(x, y, z); scene.add(o); return { o, x, z, y, ph: i * 2.1 };
     });
     this.gulls = [];
-    for (const [cx, cz, n] of [[195, -60, 4], [0, -200, 3], [240, 150, 4], [180, 40, 3]]) for (let i = 0; i < n; i++) {
+    for (const [cx, cz, n] of [[195, -60, 4], [0, -375, 3], [240, 150, 4], [180, 40, 3]]) for (let i = 0; i < n; i++) {
       const o = gullGeo(); scene.add(o);
       this.gulls.push({ o, cx, cz, r: 14 + Math.random() * 22, h: 14 + Math.random() * 10, sp: (0.25 + Math.random() * 0.2) * (Math.random() < 0.5 ? 1 : -1), ph: Math.random() * 7 });
     }

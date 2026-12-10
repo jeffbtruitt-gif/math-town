@@ -63,15 +63,33 @@ export function hillAt(x, z) {
   const bumps = 0.7 * (Math.sin(dx * 0.55) * Math.sin(dz * 0.5) + 1);
   return (big + bumps) * fade;
 }
+// The island was stretched south to make room for South City: everything south of z = -150 slid 175 m
+// further out, so the shape is measured as if that band weren't there.
+export const SOUTH = { z: -150, ext: 175 };
+export const unstretchZ = (z) => (z < SOUTH.z ? Math.min(SOUTH.z, z + SOUTH.ext) : z);
+// South City: the city-block model sits in the new land, north edge on the last downtown street.
+export const CITY = { x0: -29, x1: 89, z0: -305, z1: -175, y: 0.04 }; // (the model is turned so its open side faces downtown)
+export const onCityPlate = (x, z) => x >= CITY.x0 && x <= CITY.x1 && z >= CITY.z0 && z <= CITY.z1;
+// New streets round it: the outer avenues run on south to Ocean Drive along the new beach.
+export const OCEAN_Z = -332;
+export const SROADS = [
+  { axis: 'z', at: -90, a: OCEAN_Z - 7, b: -175 },
+  { axis: 'z', at: 150, a: OCEAN_Z - 7, b: -175 },
+  { axis: 'x', at: OCEAN_Z, a: -97, b: 157 },
+];
+export const onSouthRoad = (x, z, m = 0) => SROADS.some((r) => r.axis === 'z'
+  ? Math.abs(x - r.at) <= ROAD_HALF + m && z >= r.a && z <= r.b
+  : Math.abs(z - r.at) <= ROAD_HALF + m && x >= r.a && x <= r.b);
 const roundedD = (x, z) => { const p = 6; return Math.pow(Math.pow(Math.abs(x), p) + Math.pow(Math.abs(z), p), 1 / p); };
 // Distance from the island's middle in its own rounded-square shape.
-export const islandD = (x, z) => roundedD(x < 0 ? x * ISLAND.west : x, z);
+export const islandD = (x, z) => roundedD(x < 0 ? x * ISLAND.west : x, unstretchZ(z));
 // The point at "distance" rr in direction a (inverse of islandD).
 export function islandPoint(a, rr) {
   const c = Math.cos(a), s = Math.sin(a);
   const k = rr / Math.pow(Math.pow(Math.abs(c), 6) + Math.pow(Math.abs(s), 6), 1 / 6);
-  let x = c * k; const z = s * k;
+  let x = c * k, z = s * k;
   if (x < 0) x /= ISLAND.west;
+  if (z < SOUTH.z) z -= SOUTH.ext;
   return [x, z];
 }
 
@@ -81,12 +99,12 @@ export function baseY(x, z) {
   const river = (dz < RIVER.bed ? -RIVER.depth : dz < RIVER.bank ? -RIVER.depth * (1 - smooth(RIVER.bed, RIVER.bank, dz)) : 0)
     * smooth(RIVER.west - 10, RIVER.west + 2, x); // the river starts in a pond at the foot of the Heights
   const d = islandD(x, z);
-  const ang = Math.atan2(z, x);
+  const ang = Math.atan2(unstretchZ(z), x);
   const wobble = 6 * Math.sin(ang * 5) + 4 * Math.sin(ang * 11 + 1);
   const beach = -3.2 * smooth(ISLAND.beachEnd + wobble, ISLAND.sea + 14 + wobble, d) - 0.25 * smooth(ISLAND.town, ISLAND.beachEnd, d);
   const pk = ISLAND.peak, pd = Math.hypot(x - pk.x, z - pk.z);
   const peak = pk.h * Math.exp(-(pd * pd) / (2 * (pk.r * 0.42) ** 2)) * smooth(150, 230, z) * (1 + 0.08 * Math.sin(x * 0.05) * Math.cos(z * 0.04));
-  const far = -6 * smooth(420, 560, Math.hypot(x, z));
+  const far = -6 * smooth(420, 560, Math.hypot(x, unstretchZ(z)));
   const high = HIGH.h * smooth(HIGH.x0, HIGH.x1, x) * (1 - smooth(ISLAND.town - 14, ISLAND.town + 6, d))
     + 1.2 * smooth(HIGH.x0 - 20, HIGH.x1, x) * Math.sin(x * 0.045) * Math.cos(z * 0.05); // gentle rolling on top
   const main = river * smooth(ISLAND.beachEnd + 30, ISLAND.beachEnd, d) + Math.max(beach + far, peak > 1 ? peak - 0.5 : beach + far) + high;
@@ -232,7 +250,7 @@ export function terrainY(x, z) {
 // H = lip height, back = the short slope down behind it, w = width.
 const kick = (x0, z0, a, o = {}) => ({ x0, z0, a, L: 10, H: 2.4, back: 2.6, w: 6.5, ...o });
 export const RAMPS = [
-  kick(-30, -169, Math.PI), kick(30, -169, Math.PI, { H: 2.8, L: 11 }), kick(90, -169, Math.PI),
+  kick(-30, -169 - SOUTH.ext, Math.PI), kick(30, -169 - SOUTH.ext, Math.PI, { H: 2.8, L: 11 }), kick(90, -169 - SOUTH.ext, Math.PI), // off Ocean Drive onto the sand
   kick(169, -30, Math.PI / 2), kick(169, 30, Math.PI / 2, { H: 2.8, L: 11 }), kick(169, 90, Math.PI / 2),
   kick(168, -136, 0, { w: 7 }), kick(168, 136, Math.PI, { w: 7 }), // along the east strip
   kick(60, -82, 0, { L: 11, H: 3.2, w: 7, river: true }), kick(-60, -38, Math.PI, { L: 11, H: 3.2, w: 7, river: true }), // jump the river!

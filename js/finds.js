@@ -5,13 +5,13 @@ import { heightAt } from './terrain.js';
 
 export const FINDS = [
   { id: 'pier', x: 288, z: 150, hint: 'At the very end of the Math Pier' },
-  { id: 'lighthouse', x: 189, z: -191, hint: 'Next to the lighthouse' },
+  { id: 'lighthouse', x: 189, z: -366, hint: 'Next to the lighthouse' },
   { id: 'wash', x: 164, z: 82, hint: 'Behind the car wash' },
   { id: 'lake', x: 150, z: 262, hint: 'By the forest lake' },
   { id: 'sunset', x: -168, z: -138, hint: 'At the end of Sunset Court (the Heights)' },
   { id: 'bayview', x: -150, z: -58, hint: 'At the end of Bayview Court (the Heights)' },
   { id: 'hill', x: 120, z: -120, hint: 'On top of the Hill Climb' },
-  { id: 'loop', x: 158, z: -190, hint: 'Where you come out of the loop' },
+  { id: 'loop', x: 158, z: -365, hint: 'Where you come out of the loop' },
   { id: 'trail', x: 30, z: 192, hint: 'At the start of the Pine Ridge Trail' },
   { id: 'beach', x: 197, z: -30, hint: 'Where the MEGA jump lands' },
   { id: 'isle_pi', x: 424, z: 52, hint: 'On Pi Island (take a boat!)' },

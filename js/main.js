@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DOCKS } from './world.js';
 import { Wake } from './boat.js';
 import { buildWorld, WATER_TIME, WATER_DETAIL, onSand, sandY, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
-import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R, CAMPUS } from './terrain.js';
+import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R, CAMPUS, SOUTH, CITY, SROADS } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
 import { CARS, PAYOUT, REPAIR, LOANER, ARMOR_DAMAGE } from './data.js';
@@ -44,7 +44,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 10 · build 111'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 10 · build 112'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -472,7 +472,7 @@ const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 const mm = $('#minimap'); const mctx = mm.getContext('2d');
 const MM = 180;
 const mapView = (x0, x1, z0, z1) => ({ s: MM / Math.max(x1 - x0, z1 - z0), xc: (x0 + x1) / 2, zc: (z0 + z1) / 2 });
-const VIEW_TOWN = mapView(-255, 296, -216, 275), VIEW_SEA = mapView(-260, 470, -400, 280); // the sea view shows the islands too
+const VIEW_TOWN = mapView(-255, 296, -391, 275), VIEW_SEA = mapView(-260, 470, -455, 280); // the sea view shows the islands too
 let MV = VIEW_TOWN, MS = MV.s;
 const toMM = (x, z) => [MM / 2 - (x - MV.xc) * MV.s, MM / 2 - (z - MV.zc) * MV.s]; // flipped so "forward" matches the chase view from home
 // The roads never change, so draw them once.
@@ -482,15 +482,15 @@ for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
   MV = view; MS = view.s;
   const c = cv.getContext('2d');
   c.fillStyle = 'rgba(61,159,214,0.95)'; c.fillRect(0, 0, MM, MM); // the sea
-  { const [a, b] = toMM(212, 212), [d, e] = toMM(-212 / 0.7, -212); c.fillStyle = 'rgba(230,206,150,0.97)'; c.fillRect(a, b, d - a, e - b); } // beach
-  { const [a, b] = toMM(180, 180 + 200), [d, e] = toMM(-180 / 0.7, -180); c.fillStyle = 'rgba(124,195,106,0.97)'; c.fillRect(a, b, d - a, e - b); } // land
+  { const [a, b] = toMM(212, 212), [d, e] = toMM(-212 / 0.7, -212 - SOUTH.ext); c.fillStyle = 'rgba(230,206,150,0.97)'; c.fillRect(a, b, d - a, e - b); } // beach
+  { const [a, b] = toMM(180, 180 + 200), [d, e] = toMM(-180 / 0.7, -180 - SOUTH.ext); c.fillStyle = 'rgba(124,195,106,0.97)'; c.fillRect(a, b, d - a, e - b); } // land
   { const [a, b] = toMM(PIER.x1, PIER.z + PIER.half), [d, e] = toMM(PIER.x0, PIER.z - PIER.half); c.fillStyle = '#8d6e4f'; c.fillRect(a, b, d - a, e - b);
     const p = PIER.plat, [f, g] = toMM(p.x1, p.z1), [h, k] = toMM(p.x0, p.z0); c.fillRect(f, g, h - f, k - g); }
   c.font = '12px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
   { const [x, y] = toMM(275, 152); c.fillText('🎡', x, y); }
-  { const [x, y] = toMM(204, -204); c.fillText('🗼', x, y); }
+  { const [x, y] = toMM(204, -379); c.fillText('🗼', x, y); }
   { const [x, y] = toMM(168, 60); c.fillText('🧽', x, y); }
-  { const [x, y] = toMM(142, -194); c.fillText('🎢', x, y); }
+  { const [x, y] = toMM(142, -369); c.fillText('🎢', x, y); }
   const [wx] = toMM(GRID_WEST - 10, 0);
   c.fillStyle = 'rgba(96,160,84,0.95)'; c.fillRect(wx, 0, MM - wx, MM); // the Heights are shaded darker
   { const [fx0, fz0] = toMM(215, 186); const [fx1] = toMM(-110, 186); c.fillStyle = 'rgba(46,94,52,0.95)'; c.fillRect(fx0, 0, fx1 - fx0, fz0); } // pine forest
@@ -503,6 +503,12 @@ for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
   { // the school campus covers the roads that used to cross it
     const [ax, az] = toMM(CAMPUS.x0 + ROAD_HALF, CAMPUS.z0 + ROAD_HALF), [bx, bz] = toMM(CAMPUS.x1 - ROAD_HALF, CAMPUS.z1 - ROAD_HALF);
     c.fillStyle = '#7fbf6a'; c.fillRect(Math.min(ax, bx), Math.min(az, bz), Math.abs(bx - ax), Math.abs(bz - az)); c.fillStyle = '#4a4f57';
+  }
+  { // South City and its streets
+    for (const r of SROADS) { const [ax, az] = r.axis === 'z' ? toMM(r.at - ROAD_HALF, r.a) : toMM(r.a, r.at - ROAD_HALF), [bx, bz] = r.axis === 'z' ? toMM(r.at + ROAD_HALF, r.b) : toMM(r.b, r.at + ROAD_HALF); c.fillRect(Math.min(ax, bx), Math.min(az, bz), Math.abs(bx - ax), Math.abs(bz - az)); }
+    const [ax, az] = toMM(CITY.x0, CITY.z0), [bx, bz] = toMM(CITY.x1, CITY.z1);
+    c.fillStyle = '#6b6f78'; c.fillRect(Math.min(ax, bx), Math.min(az, bz), Math.abs(bx - ax), Math.abs(bz - az)); c.fillStyle = '#4a4f57';
+    const [tx, ty] = toMM((CITY.x0 + CITY.x1) / 2, (CITY.z0 + CITY.z1) / 2); c.fillText('🏙️', tx, ty);
   }
   c.strokeStyle = '#4a4f57'; c.lineWidth = HROAD_HALF * 2 * MS; c.lineJoin = c.lineCap = 'round';
   for (const r of HROADS) {

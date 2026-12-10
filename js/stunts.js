@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 
 // The loop: you drive east along the beach; it is a slight corkscrew so you come out beside where you went in.
-export const LOOP = { x: 142, z: -194, r: 9, w: 6.5, shift: 7, minSpeed: 13 };
+export const LOOP = { x: 142, z: -369, r: 9, w: 6.5, shift: 7, minSpeed: 13 };
 // Boost pads: [x, z, heading]
 export const PADS = [
   [112, -197.5, Math.PI / 2], [197, -150, 0], [60, -89, 0], [-60, -27, Math.PI], [90, -132, 0], [-30, 20, Math.PI], [30, -157, Math.PI], [-30, -157, Math.PI],
