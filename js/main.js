@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DOCKS } from './world.js';
 import { Wake } from './boat.js';
-import { buildWorld, WATER_TIME, WATER_DETAIL, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
+import { buildWorld, WATER_TIME, WATER_DETAIL, onSand, sandY, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
@@ -35,6 +35,7 @@ import { Finds, FINDS, FIND_REWARD, FIND_BONUS } from './finds.js';
 import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
+import { Tracks } from './tracks.js';
 import { Mood } from './mood.js';
 import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
 import * as UI from './ui.js';
@@ -42,7 +43,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 10 · build 92'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 10 · build 93'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -201,6 +202,7 @@ const world = buildWorld(scene, renderer);
 const race = new Race(scene);
 const fireworks = new Fireworks(scene);
 const skyLife = new SkyLife(scene);
+const tracks = new Tracks(scene, onSand, sandY);
 const carWash = new CarWash(scene, world.colliders);
 const quickFix = safe('build quick fix', () => new QuickFix(scene, world.colliders)) || { update() { return null; }, celebrate() {} };
 const stunts = new Stunts(scene, world.colliders);
@@ -959,6 +961,7 @@ function frame(now) {
         UI.toast(all ? `🥧 You found ALL ${FINDS.length} golden π! +${FIND_REWARD + FIND_BONUS} coins! You're a math explorer!` : `🥧 Golden π found! ${n} of ${FINDS.length} · +${FIND_REWARD} coins`);
       }
     });
+    safe('tracks', () => tracks.update(car));
     safe('snow', () => snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) }));
     safe('quick fix', () => {
       const spot = quickFix.update(dt, car);

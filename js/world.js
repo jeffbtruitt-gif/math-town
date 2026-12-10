@@ -61,6 +61,17 @@ function sandAt(x, z, y) {
   return Math.max(smooth(ISLAND.town + 4, ISLAND.town + 14, d), smooth(RIVER.bank + 6, RIVER.bank, Math.abs(z - RIVER.z)) * 0.8 * smooth(RIVER.west - 12, RIVER.west, x));
 }
 
+// True on beach sand (not on roads, the boardwalk or ramps): where tyres leave tracks.
+// The visible ground height on a beach: the ground mesh is a 4 m grid, so interpolate its corners like the GPU does
+// (the true curve can dip below the drawn surface), and never below where the cars drive.
+export function sandY(x, z) {
+  const gx = (x + 700) / 4, gz = (z + 700) / 4, ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
+  const X0 = ix * 4 - 700, Z0 = iz * 4 - 700;
+  const a = terrainY(X0, Z0), b = terrainY(X0 + 4, Z0), c = terrainY(X0, Z0 + 4), d = terrainY(X0 + 4, Z0 + 4);
+  return Math.max(heightAt(x, z), (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz);
+}
+export function onSand(x, z) { const y = terrainY(x, z); return y > RIVER.water + 0.05 && sandAt(x, z, y) > 0.6 && !isRoad(x, z); }
+
 export function isRoad(x, z) {
   if (rampAt(x, z) || onRunway(x, z)) return true; // full grip and speed on the jumps
   if (x > PIER.x0 && pierAt(x, z) !== null) return true; // the pier's boardwalk
