@@ -368,7 +368,9 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
     vec3 n2 = texture2D(normalMap, rot * ru * 0.41 + vec2(uTime * 0.004, -uTime * 0.003)).xyz * 2.0 - 1.0;
     vec3 n3 = texture2D(normalMap, rot * rot * ru * 0.09 - vec2(uTime * 0.0015, 0.0)).xyz * 2.0 - 1.0;
     vec3 n0 = texture2D(normalMap, rot * ru * 3.1 + vec2(-uTime * 0.012, uTime * 0.009)).xyz * 2.0 - 1.0; // fine chop
-    vec3 mapN = vec3((n0.xy * 0.45 + n1.xy * 0.45 + n2.xy * 0.35 + n3.xy * 0.2) * mix(1.0, 0.4, smoothstep(30.0, 260.0, length(vViewPosition))), 1.0);
+    float vd = length(vViewPosition); // fine ripples fade out with distance before their repeating tiles can show
+    vec2 rip = n0.xy * 0.45 * (1.0 - smoothstep(15.0, 90.0, vd)) + n1.xy * 0.45 * (1.0 - 0.75 * smoothstep(60.0, 300.0, vd)) + n2.xy * 0.35 + n3.xy * (0.2 + 0.25 * smoothstep(100.0, 400.0, vd));
+    vec3 mapN = vec3(rip * mix(1.0, 0.45, smoothstep(30.0, 260.0, vd)), 1.0);
     mapN.xy *= mix(1.0, 0.35, wFoam);`));
   };
   mat.needsUpdate = true;
@@ -2061,6 +2063,30 @@ export function buildWorld(scene, renderer) {
   if (PROPS.whale) { const [px, pz] = PARKS[0]; big('whale', 2.6, px, 2.95, pz, 0.8); }
   // a pirate ship sailing round the island, buoys bobbing offshore, giant rubber ducks, and treasure on the beach
   const ship = big('ship', 30, 0, RIVER.water - 2.2, 0);
+  // Sailboats out on the open sea, beyond the islands, slowly circling
+  const sails = [];
+  {
+    const hullM = mat('#f4f4f2', { roughness: 0.5 }), sailM = mat('#fbfaf5', { side: THREE.DoubleSide, roughness: 0.9 }), mastM = mat('#9a9a9a', { roughness: 0.4 });
+    const stripeCols = ['#1e88e5', '#e53935', '#00897b', '#fdd835', '#5e35b1', '#f4511e'];
+    for (let i = 0; i < 6; i++) {
+      const g = new THREE.Group(), L = 7 + (i % 3) * 2.5;
+      const shape = new THREE.Shape(); // hull seen from above: pointed bow, square stern
+      shape.moveTo(-L * 0.16, -L / 2); shape.lineTo(L * 0.16, -L / 2); shape.quadraticCurveTo(L * 0.2, L * 0.1, 0, L / 2); shape.quadraticCurveTo(-L * 0.2, L * 0.1, -L * 0.16, -L / 2);
+      const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 1.1, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.2, bevelSegments: 2 }), hullM);
+      hull.rotation.x = Math.PI / 2; hull.position.y = 1.2; g.add(hull);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(L * 0.33, 0.18, L * 0.8), mat(stripeCols[i])); stripe.position.y = 0.55; g.add(stripe);
+      const mastH = L * 1.45, mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, mastH, 6), mastM);
+      mast.position.set(0, 1.2 + mastH / 2, L * 0.08); g.add(mast);
+      const main = new THREE.BufferGeometry(); // mainsail: mast to boom
+      main.setAttribute('position', new THREE.Float32BufferAttribute([0, 1.9, L * 0.06, 0, 1.2 + mastH * 0.97, L * 0.07, 0, 1.9, -L * 0.38], 3)); main.computeVertexNormals();
+      const jib = new THREE.BufferGeometry(); // jib: masthead to bow
+      jib.setAttribute('position', new THREE.Float32BufferAttribute([0, 1.2 + mastH * 0.8, L * 0.12, 0, 1.6, L * 0.47, 0, 1.6, L * 0.14], 3)); jib.computeVertexNormals();
+      for (const sg of [main, jib]) { const m = new THREE.Mesh(sg, sailM); m.rotation.y = 0.25; g.add(m); }
+      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      scene.add(g);
+      sails.push({ g, R: 570 + (i % 3) * 90 + i * 12, a0: i * 1.05 + 0.4, w: (i % 2 ? 1 : -1) * (0.006 + i * 0.0007) });
+    }
+  }
   const buoys = [];
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.3, b = big('buoy', 2.4, Math.cos(a) * 248, RIVER.water - 0.3, Math.sin(a) * 248); if (b) buoys.push(b); }
   const ducks = [];
@@ -2074,6 +2100,7 @@ export function buildWorld(scene, renderer) {
   const fun = (dt, now, car, onTreasure) => {
     const t = now / 1000;
     if (ship) { const a = t * 0.012, R = 300; ship.position.set(Math.cos(a) * R, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, Math.sin(a) * R); ship.rotation.set(Math.sin(t * 0.5) * 0.03, -a - Math.PI / 2, Math.sin(t * 0.6) * 0.04); }
+    for (const b of sails) { const a = b.a0 + t * b.w; b.g.position.set(Math.cos(a) * b.R, RIVER.water - 0.55 + Math.sin(t * 0.8 + b.a0) * 0.15, Math.sin(a) * b.R); b.g.rotation.set(Math.sin(t * 0.6 + b.a0) * 0.04, Math.atan2(-Math.sin(a) * Math.sign(b.w), Math.cos(a) * Math.sign(b.w)), 0.12 * Math.sign(b.w) + Math.sin(t * 0.7) * 0.03); }
     buoys.forEach((b, i) => { b.position.y = RIVER.water - 0.3 + Math.sin(t * 1.3 + i) * 0.2; b.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.12; });
     for (const d of ducks) { const [x, z, ry] = d.path(t); d.o.position.set(x, d.y + Math.sin(t * 1.7) * 0.1, z); d.o.rotation.y = ry; d.o.rotation.z = Math.sin(t * 1.1) * 0.06; }
     if (chest) {
