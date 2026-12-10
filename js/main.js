@@ -42,7 +42,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 9 · build 83'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 9 · build 84'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -54,7 +54,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.82;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#bfe3ff');
-scene.fog = new THREE.Fog('#d9e6ef', 150, 650);
+scene.fog = new THREE.Fog('#d9e6ef', 220, 950); // clear tropical air: only a light haze far off
 // Sky dome: deep blue overhead fading to a pale horizon, plus a sun
 {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1100, 32, 16), new THREE.ShaderMaterial({
