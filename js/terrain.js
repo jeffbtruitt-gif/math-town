@@ -9,9 +9,9 @@ export const WORLD_HALF = 165;
 // Downtown grid: north-south roads at x = GX, east-west roads at z = GZ.
 export const GX = [-90, -30, 30, 90, 150];
 export const GZ = [-150, -90, -30, 30, 90, 150];
-// The school campus: four blocks (x -90..30, z 30..150 between road centerlines) joined into one big lot.
-// The road x = -30 and the road z = 90 don't run through it.
-export const CAMPUS = { x0: -90, x1: 30, z0: 30, z1: 150, cx: -30, cz: 90 };
+// The school campus: four blocks (x -30..90, z 30..150 between road centerlines) joined into one big lot.
+// The road x = 30 and the road z = 90 don't run through it.
+export const CAMPUS = { x0: -30, x1: 90, z0: 30, z1: 150, cx: 30, cz: 90 };
 export const inCampus = (x, z, m = 0) => x > CAMPUS.x0 + 7 - m && x < CAMPUS.x1 - 7 + m && z > CAMPUS.z0 + 7 - m && z < CAMPUS.z1 - 7 + m;
 export const campusBlock = (cx, cz) => cx > CAMPUS.x0 && cx < CAMPUS.x1 && cz > CAMPUS.z0 && cz < CAMPUS.z1;
 export const BX = [-60, 0, 60, 120];

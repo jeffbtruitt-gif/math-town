@@ -22,8 +22,8 @@ import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
 
 export const STATIONS = [
-  { id: 'bank', name: 'Math Bank', type: 'math', eqShare: 0.7, block: [0, 0], color: '#2e7d32', icon: '🏦' },
-  { id: 'kiosk1', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [-60, 0], color: '#1565c0', icon: '❓' },
+  { id: 'bank', name: 'Math Bank', type: 'math', eqShare: 0.7, block: [-60, 60], color: '#2e7d32', icon: '🏦' },
+  { id: 'kiosk1', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [-60, 120], color: '#1565c0', icon: '❓' },
   { id: 'kiosk2', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [120, 120], color: '#1565c0', icon: '❓' },
   { id: 'dealer', name: 'Car Dealership', type: 'dealer', block: [60, 0], color: '#c62828', icon: '🚗' },
   { id: 'home', name: 'Home', type: 'home', block: [HOME_LOT.x, HOME_LOT.z], color: '#f9a825', icon: '🏠' },
@@ -47,7 +47,7 @@ export const DOCKS = [
   { id: 'frac', name: 'Fraction Isle', land: { x: 297, z: -298, h: Math.PI * 0.75 }, water: { x: 272, z: -273, h: -Math.PI * 0.25 }, jetty: true },
 ];
 
-const PARKS = [[60, 60], [60, 120]]; // (the middle park moved over when the school campus took its block)
+const PARKS = [[0, 0], [-60, 0]]; // the fountain park, then the playground (they moved when the school campus took their blocks)
 const DIRT = [[120, -120]]; // hill-climb lot
 const RESIDENTIAL = []; // homes now live up in the Heights (see heights.js)
 const has = (list, cx, cz) => list.some(([a, b]) => a === cx && b === cz);
@@ -1852,7 +1852,7 @@ export function buildWorld(scene, renderer) {
       }
       const fl = ['#ff6b8b', '#ffd23f', '#b388ff', '#ff8a3d', '#ffffff'];
       const beds = [[-12, -12], [12, -12], [-12, 12], [12, 12]];
-      const play = cz === 120;
+      const play = cx === PARKS[1][0] && cz === PARKS[1][1];
       if (play) {
         // playground: slide, swings and a sandbox where the NE flower bed would be
         const px = cx + 12, pz = cz - 12;
@@ -1988,7 +1988,16 @@ export function buildWorld(scene, renderer) {
       const school = SCHOOL_MODEL.scene.clone(true);
       depth = SCHOOL_MODEL.size.z;
       school.position.set(C.cx, 0.16, front - depth / 2); scene.add(school);
-      colliders.push({ minX: C.cx - SCHOOL_MODEL.size.x / 2, maxX: C.cx + SCHOOL_MODEL.size.x / 2, minZ: front - depth, maxZ: front - 10 }); // the buildings, track and fields
+      // only the buildings, grandstand and scoreboards are solid: the football field, track and ball field are
+      // open to drive on. (Footprints traced from the model's heights, in metres at its 100 m width, from its middle.)
+      const kx = SCHOOL_MODEL.size.x / 100, kz = SCHOOL_MODEL.size.z / 72.7, mz = front - depth / 2;
+      for (const [x0, x1, z0, z1] of [
+        [-11, 13.5, -36.4, 7.6],   // the main building running back between the fields
+        [-49, 49, 7.6, 25.7],      // the long front wing
+        [-17, 17, 25.7, 33.7],     // the entrance
+        [-49.5, -40, -24.5, -2.3], // the football grandstand
+        [42, 49, -34.5, -30], [-48, -42, -34.5, -29], [-29, -24, 1.6, 4.6], // scoreboards and the backstop
+      ]) colliders.push({ minX: C.cx + x0 * kx, maxX: C.cx + x1 * kx, minZ: mz + z0 * kz, maxZ: mz + z1 * kz });
     } else {
       const b = makeStationBuilding(scene, B, { ...st, block: [C.cx, front - 4] });
       colliders.push({ minX: C.cx - b.w / 2, maxX: C.cx + b.w / 2, minZ: front - 10 - b.d / 2, maxZ: front - 10 + b.d / 2 });
@@ -2611,7 +2620,7 @@ export function buildPickups(scene, count = 30) {
     const span = 8 + r.H * 7, n = r.mega ? 8 : 5;
     for (let k = 0; k < n; k++) { const d = 3 + k * (span / n); sky(lx + r.s * d, lz + r.c * d, g0 + r.H + 0.6 + r.H * 0.95 * Math.sin(Math.PI * (d + 2) / (span + 4))); }
   }
-  const hops = [[0, -150], [60, -90], [120, -30], [-60, 30], [60, 90], [60, 150], [120, 90], [-60, -90]];
+  const hops = [[0, -150], [60, -90], [120, -30], [-60, 30], [-60, 90], [60, 150], [120, 90], [-60, -90]];
   hops.forEach(([x, z], i) => {
     const alongX = i % 2 === 0; // over an east-west street or a north-south one
     for (let k = -1; k <= 1; k++) { const cx = alongX ? x + k * 4 : GX[Math.floor(i / 2) % GX.length], cz = alongX ? z : BZ[i % BZ.length] + k * 4; sky(cx, cz, heightAt(cx, cz) + 2.2); }
