@@ -1954,6 +1954,20 @@ export function buildWorld(scene, renderer) {
     if (renderer) tropicalWater(renderer, tgeo, water.material, mounds); // after the rocks are placed: they make surf too
     for (const [x, z, y] of picked.pebbles) prop('pebbles', x, y - 0.05, z, brng() * 6.28, 0.6 + brng() * 0.5);
     for (const [x, z, y] of picked.shell) prop('shell', x, y - 0.01, z, brng() * 6.28, 2.6 + brng() * 1.4);
+    // starfish on the wet sand and in the shallows
+    const star = (() => {
+      const sh = new THREE.Shape();
+      for (let k = 0; k <= 10; k++) { const ang = k / 10 * Math.PI * 2, rr = k % 2 ? 0.07 : 0.2; const px = Math.cos(ang) * rr, pz = Math.sin(ang) * rr; if (k) sh.lineTo(px, pz); else sh.moveTo(px, pz); }
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
+      g.rotateX(-Math.PI / 2); return g;
+    })();
+    const starCols = ['#e8642c', '#d9472b', '#f0a03a', '#b8326a'];
+    for (let i = 0, n = 0; i < 20000 && n < 90; i++) {
+      const x = (brng() - 0.5) * 1380, z = (brng() - 0.5) * 1380, y = terrainY(x, z);
+      if (y < W - 0.5 || y > W + 0.3 || !clear(x, z)) continue;
+      const col = starCols[n % 4], sc = 0.8 + brng() * 0.7;
+      B.add(star, 'star' + col, () => mat(col, { roughness: 0.7 }), { x, y: y + 0.01, z, ry: brng() * 6.28, sx: sc, sy: sc, sz: sc }); n++;
+    }
     for (const [x, z, y] of picked.drift) prop('drift', x, y - 0.05, z, brng() * 6.28, 0.7 + brng() * 0.4);
     // grass tufts over the islands' lawns
     for (const I of ISLES) for (let k = 0; k < 900; k++) {
@@ -2054,6 +2068,19 @@ export function buildWorld(scene, renderer) {
   }
   grassSpots.push(...heights.grassSpots, ...forestGrass);
   const grassTime = buildGrass(scene, grassSpots);
+  // fallen coconuts in the sand under some of the palms
+  {
+    const crng = seeded(6060), coco = new THREE.SphereGeometry(0.19, 8, 6); coco.scale(1, 0.85, 1.15);
+    for (const it of foliage.items) {
+      if (it.kind !== 'palm' || crng() > 0.4) continue;
+      const n = 1 + Math.floor(crng() * 2);
+      for (let k = 0; k < n; k++) {
+        const a = crng() * 6.28, r = 0.8 + crng() * 2.2, x = it.x + Math.cos(a) * r, z = it.z + Math.sin(a) * r;
+        if (isRoad(x, z)) continue;
+        B.add(coco, 'coconut', () => mat('#6b4a2b', { roughness: 0.9 }), { x, y: Math.max(terrainY(x, z), RIVER.water + 0.1) + 0.14, z, ry: crng() * 6.28, rz: crng() * 0.8 });
+      }
+    }
+  }
   smalls.push(...foliage.smalls());
   const foliageReady = foliage.build();
 
