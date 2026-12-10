@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DOCKS } from './world.js';
 import { Wake } from './boat.js';
-import { buildWorld, WATER_TIME, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
+import { buildWorld, WATER_TIME, WATER_DETAIL, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
@@ -42,7 +42,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 9 · build 88'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 10 · build 89'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -143,6 +143,7 @@ const GRADE = {
 };
 function applyQuality() {
   const Q = QUALITY[quality];
+  WATER_DETAIL.value = quality === 'low' ? 0 : 1;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.ratio) * resScale);
   if (typeof sun !== 'undefined') {
     sun.castShadow = Q.shadows;

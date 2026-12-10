@@ -238,11 +238,11 @@ diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.57, 0.52), wetSand);
 diffuseColor.rgb *= 1.0 + tideLine * 0.08;
 { // shadows of the clouds drifting over the land
   vec2 cq = vGW.xz * 0.0055 + vec2(uTime * 0.0042, uTime * 0.0027);
-  diffuseColor.rgb *= mix(1.0, 0.74, smoothstep(0.56, 0.74, gNoise(cq) * 0.62 + gNoise(cq * 2.4 + 5.0) * 0.38));
+  if (uDetail > 0.5) diffuseColor.rgb *= mix(1.0, 0.74, smoothstep(0.56, 0.74, gNoise(cq) * 0.62 + gNoise(cq * 2.4 + 5.0) * 0.38));
 }
 { // sunlight focused by the waves: bright wobbling lines on the sea floor in the shallows
   float under = ${RIVER.water.toFixed(2)} - vGW.y;
-  if (under > 0.02 && under < 7.0) {
+  if (uDetail > 0.5 && under > 0.02 && under < 7.0) {
     vec2 cp = vGW.xz * 0.55, ci = cp; float cc = 1.0, ct = uTime * 0.55;
     for (int n = 0; n < 3; n++) {
       float tt = ct * (1.0 - 3.5 / float(n + 1));
@@ -281,6 +281,7 @@ function texMat(name, repeatX, repeatY = repeatX, extra = {}) {
 // the waves meet the beach.
 const WATER_SPAN = 1400, DEPTH_MAX = 9;
 export const WATER_TIME = { value: 0 };
+export const WATER_DETAIL = { value: 1 }; // 0 on Low quality: skip the swell, reef patches, fine chop, cloud shadows and caustics
 function tropicalWater(renderer, groundGeo, mat, mounds = []) { // mounds: [x, z, r] rocks standing in the surf
   const RES = 1024;
   const rt = new THREE.WebGLRenderTarget(RES, RES, { depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -327,10 +328,11 @@ function tropicalWater(renderer, groundGeo, mat, mounds = []) { // mounds: [x, z
     sh.uniforms.depthMap = { value: rt.texture };
     sh.uniforms.nearMap = { value: rt2.texture };
     sh.uniforms.uTime = WATER_TIME;
+    sh.uniforms.uDetail = WATER_DETAIL;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D depthMap; uniform sampler2D nearMap; uniform float uTime; varying vec2 vWXZ; float wFoam; vec2 wSwell;
+uniform sampler2D depthMap; uniform sampler2D nearMap; uniform float uTime; uniform float uDetail; varying vec2 vWXZ; float wFoam; vec2 wSwell;
 float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
@@ -342,6 +344,7 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   // swell: low waves rolling in toward the beach, steepening in the shallows (tilts the surface; see the normals)
   vec2 ge = vec2(${(2 / 1024).toFixed(5)}, 0.0);
   vec2 grad = vec2(texture2D(depthMap, duv + ge.xy).r - texture2D(depthMap, duv - ge.xy).r, texture2D(depthMap, duv + ge.yx).r - texture2D(depthMap, duv - ge.yx).r);
+  if (uDetail < 0.5) grad = vec2(0.0);
   float gl = length(grad);
   float swellPh = d * 2.2 + uTime * 1.25;
   wSwell = gl > 1e-5 ? -(grad / gl) * cos(swellPh) * 0.32 * smoothstep(0.08, 0.5, d) * (1.0 - smoothstep(1.6, 3.2, d)) * inside : vec2(0.0);
@@ -353,13 +356,14 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   c = mix(c, deep, smoothstep(2.2, 6.0, d));
   c = mix(c, mix(deep, ocean, smoothstep(0.5, 1.0, open)), smoothstep(0.0, 0.6, open));
   // dark patches of coral and sea grass on the lagoon floor, seen through the water
-  float reef = smoothstep(0.58, 0.78, wNoise(vWXZ * 0.045 + 3.1) * 0.7 + wNoise(vWXZ * 0.21) * 0.3) * smoothstep(0.7, 1.4, d) * (1.0 - open) * inside;
+  float reef = uDetail < 0.5 ? 0.0 : smoothstep(0.58, 0.78, wNoise(vWXZ * 0.045 + 3.1) * 0.7 + wNoise(vWXZ * 0.21) * 0.3) * smoothstep(0.7, 1.4, d) * (1.0 - open) * inside;
   c *= mix(vec3(1.0), vec3(0.42, 0.66, 0.62), reef * 0.75);
   vec2 cq = vWXZ * 0.0055 + vec2(uTime * 0.0042, uTime * 0.0027); // the same cloud shadows as on the land
-  c *= mix(1.0, 0.72, smoothstep(0.56, 0.74, wNoise(cq) * 0.62 + wNoise(cq * 2.4 + 5.0) * 0.38));
+  if (uDetail > 0.5) c *= mix(1.0, 0.72, smoothstep(0.56, 0.74, wNoise(cq) * 0.62 + wNoise(cq * 2.4 + 5.0) * 0.38));
   diffuseColor.rgb = c * diffuse * mix(0.9, 1.12, clamp(var - 0.6, 0.0, 1.0));
   diffuseColor.a = opacity * mix(0.3, 0.88, smoothstep(0.0, 2.6, d)); // you can see the sand through the shallows
   diffuseColor.a = mix(diffuseColor.a, opacity, open);
+  if (uDetail < 0.5) diffuseColor.a = max(diffuseColor.a, 0.62); // Low draws straight to the screen, where see-through water over sand blends too green
   // surf: a foam line right at the shore that swells and pulls back, plus thin lines of waves rolling in
   float n = wNoise(vWXZ * 0.55 + vec2(uTime * 0.3, uTime * 0.2)) * 0.6 + wNoise(vWXZ * 1.7 - uTime * 0.4) * 0.4;
   float edge = 1.0 - smoothstep(0.0, 0.07 + 0.09 * (0.5 + 0.5 * sin(uTime * 1.1 + vWXZ.x * 0.05 + vWXZ.y * 0.04)), d);
@@ -377,7 +381,7 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
     vec3 n1 = texture2D(normalMap, ru).xyz * 2.0 - 1.0;
     vec3 n2 = texture2D(normalMap, rot * ru * 0.41 + vec2(uTime * 0.004, -uTime * 0.003)).xyz * 2.0 - 1.0;
     vec3 n3 = texture2D(normalMap, rot * rot * ru * 0.09 - vec2(uTime * 0.0015, 0.0)).xyz * 2.0 - 1.0;
-    vec3 n0 = texture2D(normalMap, rot * ru * 3.1 + vec2(-uTime * 0.012, uTime * 0.009)).xyz * 2.0 - 1.0; // fine chop
+    vec3 n0 = uDetail > 0.5 ? texture2D(normalMap, rot * ru * 3.1 + vec2(-uTime * 0.012, uTime * 0.009)).xyz * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0); // fine chop
     float vd = length(vViewPosition); // fine ripples fade out with distance before their repeating tiles can show
     vec2 rip = n0.xy * 0.45 * (1.0 - smoothstep(15.0, 90.0, vd)) + n1.xy * 0.45 * (1.0 - 0.75 * smoothstep(60.0, 300.0, vd)) + n2.xy * 0.35 + n3.xy * (0.2 + 0.25 * smoothstep(100.0, 400.0, vd));
     vec3 mapN = vec3(rip * mix(1.0, 0.45, smoothstep(30.0, 260.0, vd)), 1.0);
@@ -1433,10 +1437,11 @@ export function buildWorld(scene, renderer) {
   groundMat.onBeforeCompile = (sh) => {
     sh.uniforms.sandMap = { value: sandTex };
     sh.uniforms.uTime = WATER_TIME;
+    sh.uniforms.uDetail = WATER_DETAIL;
     sh.uniforms.forestMap = { value: forestTex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sand;\nattribute float forest;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = sand;\nvForest = forest;\nvWorldXZ = (modelMatrix * vec4(position,1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform sampler2D sandMap;\nuniform sampler2D forestMap;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uDetail;\nuniform sampler2D sandMap;\nuniform sampler2D forestMap;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, wetSand);')
       .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\nsandC = mix(sandC, vec3(dot(sandC, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.92, 0.78), 0.35) * 1.34;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\n' + WET_SAND + '\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));');
     addGrassVariation(sh); // goes in right after the grass texture is read, before sand and forest floor are mixed over it
