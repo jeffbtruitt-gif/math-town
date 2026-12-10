@@ -1903,6 +1903,12 @@ export function buildWorld(scene, renderer) {
       B.add(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), 'umbPole', () => mat('#f2f2f2', { roughness: 0.4 }), { x, y: y + 1.3, z });
       B.add(new THREE.ConeGeometry(1.8, 0.55, 16, 1, true), 'umb' + col, () => new THREE.MeshStandardMaterial({ map: stripeTex(col), side: THREE.DoubleSide, roughness: 0.75 }), { x, y: y + 2.55, z });
     }
+    for (const sd of [-1, 1]) { // tiki torches either side, landward: bamboo pole, a cup, and a flame that glows at night
+      const tx = x + Math.cos(sea) * sd * 2.4 - Math.sin(sea) * 1.6, tz = z - Math.sin(sea) * sd * 2.4 - Math.cos(sea) * 1.6;
+      B.add(new THREE.CylinderGeometry(0.05, 0.06, 1.9, 6), 'bamboo', () => mat('#b89a5c', { roughness: 0.7 }), { x: tx, y: y + 0.95, z: tz });
+      B.add(new THREE.CylinderGeometry(0.13, 0.08, 0.22, 8), 'tikiCup', () => mat('#5a3d22'), { x: tx, y: y + 1.98, z: tz });
+      B.add(new THREE.ConeGeometry(0.1, 0.38, 7), 'tikiFlame', () => mat('#ffb347', { emissive: '#ff6a00', emissiveIntensity: 0.35, roughness: 1 }), { x: tx, y: y + 2.27, z: tz });
+    }
     for (const sd of [-1, 1]) { // two wooden sun loungers with a towel on each
       const lx = x + Math.cos(sea) * sd * 0.9 + Math.sin(sea) * 0.6, lz = z - Math.sin(sea) * sd * 0.9 + Math.cos(sea) * 0.6;
       B.box(0.7, 0.08, 1.4, 'wood', M.wood, { x: lx, y: y + 0.32, z: lz, ry: sea });
