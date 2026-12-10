@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND, surfaceLift } from './world.js';
+import { deepSea, wading } from './terrain.js';
 import { rampAt, RIVER as RV } from './terrain.js';
 import { buildBoatMesh, boatUpdate } from './boat.js';
 import { inLake } from './terrain.js';
@@ -344,6 +345,8 @@ export class Car {
     const terrain = onRoad ? 1 : 0.45 + T.offroad * 0.055;
     let maxF = T.maxSpeed * terrain * perf;
     let accel = T.accel * (onRoad ? 1 : 0.6 + T.offroad * 0.04) * Math.max(0.35, perf);
+    this.wading = !this.air && !this.boat && wading(this.x, this.z);
+    if (this.wading) { maxF *= 0.72; accel *= 0.8; } // splashing through the shallows slows you a little
 
     if (this.air) {
       // in the air: no grip and no engine, you keep flying the way you launched.
@@ -412,8 +415,8 @@ export class Car {
     const ox = this.x, oz = this.z;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
-    // The ocean: you can drive on the sand, but not into the water
-    if (!this.air && Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0) {
+    // The ocean: you can drive on the sand and out into the shallows, but not into deep water
+    if (!this.air && deepSea(this.x, this.z)) {
       this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3;
     }
     // the side of a jump ramp is a wall when you're on the ground
@@ -599,8 +602,8 @@ export class Car {
       if (rp) { const v = rp.gx * this.vx + rp.gz * this.vz; if (v > 0 || this.rampVy <= 0) this.rampVy = v; } else this.rampVy = 0;
       this.lastRamp = rp ? rp.ramp : null;
     }
-    if (!this.air && dt && !(Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0)) this.lastLand = { x: this.x, z: this.z, h: this.heading };
-    this.inSea = !this.air && Math.max(Math.abs(this.x), Math.abs(this.z)) > ISLAND.town && terrainY(this.x, this.z) < -0.4 && heightAt(this.x, this.z) === 0;
+    if (!this.air && dt && !deepSea(this.x, this.z)) this.lastLand = { x: this.x, z: this.z, h: this.heading };
+    this.inSea = !this.air && deepSea(this.x, this.z);
     let roll = 0;
     if (this.air) {
       const hs = Math.hypot(this.vx, this.vz) || 1;

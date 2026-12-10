@@ -153,7 +153,7 @@ export class Wake {
   }
   update(dt, car) {
     const LIFE = 3.6;
-    if (car.boat && Math.abs(car.forwardSpeed || 0) > 3) {
+    if ((car.boat || car.wading) && Math.abs(car.forwardSpeed || 0) > 3) { // (a car wading through the shallows leaves a wake too)
       const sp = Math.abs(car.forwardSpeed), fx = Math.sin(car.heading), fz = Math.cos(car.heading);
       // spread this frame's foam along the whole stretch travelled since last frame, so a slow frame leaves no gaps
       const lx = this.lx ?? car.x, lz = this.lz ?? car.z, moved = Math.hypot(car.x - lx, car.z - lz);

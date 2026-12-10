@@ -2330,10 +2330,10 @@ export function buildWorld(scene, renderer) {
   }
 
   // World edge walls (invisible) so cars stay in town
-  const E = ISLAND.beachEnd + 6, EW = E / ISLAND.west;
+  const E = ISLAND.beachEnd + 40, EW = E / ISLAND.west; // (out past the shallows: the car's own depth check stops it first)
   // edge: true = the water's edge. It stops the car with a splash but never does crash damage.
   colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -E - 5, maxZ: E + 5, edge: true });
-  colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: PIER.z - PIER.half, edge: true }, { minX: E, maxX: E + 5, minZ: PIER.z + PIER.half, maxZ: E + 5, edge: true }); // a gap for the pier
+  colliders.push({ minX: E, maxX: E + 5, minZ: -E - 5, maxZ: PIER.plat.z0, edge: true }, { minX: E, maxX: E + 5, minZ: PIER.plat.z1, maxZ: E + 5, edge: true }); // a gap for the pier
   colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -E - 5, maxZ: -E, edge: true });
   colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5, edge: true }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5, edge: true }); // the forest mountain stays open
 
