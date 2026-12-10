@@ -58,21 +58,37 @@ function makeVariant(kind, seed) {
   const r = seeded(seed);
   const wood = [], leaves = [];
   if (kind === 'palm') {
-    const segs = 7, segH = 1.35 + r() * 0.25, lean = 0.6 + r() * 0.8, dir = r() * Math.PI * 2;
-    let prev = new THREE.Vector3(0, 0, 0);
+    // coconut palm: a trunk that flares at the base and curves as it leans, a full crown of long drooping fronds
+    // with a few young ones standing up in the middle, and a bunch of coconuts under them
+    const segs = 11, segH = 0.88 + r() * 0.16, lean = 0.7 + r() * 0.9, dir = r() * Math.PI * 2;
+    const rad = (t) => 0.2 + 0.1 * (1 - t) + 0.16 * Math.exp(-t * 14); // swollen foot, slim neck
+    let prev = new THREE.Vector3(0, -0.2, 0);
     for (let i = 1; i <= segs; i++) {
-      const t = i / segs, off = lean * t * t * 2.5;
+      const t = i / segs, off = lean * t * t * 2.6;
       const next = new THREE.Vector3(Math.cos(dir) * off, i * segH, Math.sin(dir) * off);
-      wood.push(limb(prev, next, 0.3 - (t - 1 / segs) * 0.1, 0.3 - t * 0.1, 8));
+      wood.push(limb(prev, next, rad((i - 1) / segs), rad(t), 10));
       prev = next;
     }
-    for (let i = 0; i < 13; i++) {
-      const g = frond(4.2 + r() * 1.4, 0.3 + r() * 0.5);
-      g.rotateY((i / 13) * Math.PI * 2 + r() * 0.2);
-      g.translate(prev.x, prev.y + 0.05, prev.z);
+    const outer = 14;
+    for (let i = 0; i < outer; i++) {
+      const g = frond(5.0 + r() * 1.6, 0.65 + r() * 0.45);
+      g.rotateX(-(r() * 0.25));
+      g.rotateY((i / outer) * Math.PI * 2 + r() * 0.25);
+      g.translate(prev.x, prev.y + 0.1, prev.z);
       leaves.push(g);
     }
-    for (let i = 0; i < 4; i++) { const c = new THREE.SphereGeometry(0.22, 6, 5); c.translate(prev.x + Math.cos(i * 1.6) * 0.3, prev.y - 0.3, prev.z + Math.sin(i * 1.6) * 0.3); wood.push(c); }
+    for (let i = 0; i < 6; i++) {
+      const g = frond(3.2 + r() * 1.0, 0.12 + r() * 0.2);
+      g.rotateX(-0.3 - r() * 0.2); // stand up a little more
+      g.rotateY((i / 6) * Math.PI * 2 + 0.4 + r() * 0.3);
+      g.translate(prev.x, prev.y + 0.25, prev.z);
+      leaves.push(g);
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.4, rr = 0.28 + (i % 2) * 0.1;
+      const c = new THREE.SphereGeometry(0.19, 7, 6); c.scale(1, 1.15, 1);
+      c.translate(prev.x + Math.cos(a) * rr, prev.y - 0.25 - (i % 3) * 0.14, prev.z + Math.sin(a) * rr); wood.push(c);
+    }
   } else if (kind === 'pine') {
     // conifer: straight tapering trunk, whorls of drooping branches covered in fir-twig cards
     const H = 13 + r() * 6, maxR = 3.3 + r() * 0.9, base = 1.8 + r() * 1.2;
@@ -156,6 +172,25 @@ function makeVariant(kind, seed) {
   const box = new THREE.Box3().setFromBufferAttribute(leafGeo.attributes.position);
   if (woodGeo) box.union(new THREE.Box3().setFromBufferAttribute(woodGeo.attributes.position));
   return { woodGeo, leafGeo, box };
+}
+
+// Palm trunk: pale grey-brown with the rings left by old fronds.
+function palmBarkTexture() {
+  const W = 128, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), r = seeded(77);
+  g.fillStyle = '#9a8b74'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 900; i++) { // grain: short vertical streaks
+    const v = 120 + Math.floor(r() * 70); g.fillStyle = `rgba(${v},${v - 12},${v - 30},0.35)`;
+    g.fillRect(r() * W, r() * H, 1 + r() * 2, 6 + r() * 20);
+  }
+  const rings = 14;
+  for (let k = 0; k < rings; k++) {
+    const y = (k + 0.5) * H / rings + (r() - 0.5) * 6;
+    g.fillStyle = 'rgba(60,48,36,0.55)'; g.fillRect(0, y, W, 3 + r() * 3);   // the dark scar
+    g.fillStyle = 'rgba(205,192,168,0.45)'; g.fillRect(0, y - 4, W, 3);     // a pale lip above it
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
 }
 
 // ---------- wind ----------
@@ -258,6 +293,7 @@ export class Foliage {
     const mats = { broad: [leafMat(tex.leavesA, 0.035), leafMat(tex.leavesB, 0.035)], flower: [leafMat(tex.flower, 0.035)], palm: [leafMat(tex.frond, 0.05)], bush: [leafMat(tex.leavesB, 0.02)], pine: [leafMat(firTwigs, 0.012)] };
     mats.pine[0].color.set('#9db58a');
     const pineBarkMat = new THREE.MeshStandardMaterial({ map: pineBark, normalMap: pineBarkN, roughness: 0.95 });
+    const palmBarkMat = new THREE.MeshStandardMaterial({ map: palmBarkTexture(), normalMap: tex.barkN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92 });
     this.groups = [];
     for (const kind of ['broad', 'flower', 'palm', 'bush', 'pine']) {
       for (let v = 0; v < 3; v++) {
@@ -265,7 +301,7 @@ export class Foliage {
         if (!list.length) continue;
         const V = makeVariant(kind, 1000 + v * 77 + kind.length * 13);
         const lm = mats[kind][v % mats[kind].length];
-        const bm = kind === 'pine' ? pineBarkMat : barkMat;
+        const bm = kind === 'pine' ? pineBarkMat : kind === 'palm' ? palmBarkMat : barkMat;
         const woodInst = V.woodGeo ? new THREE.InstancedMesh(V.woodGeo, bm, list.length) : null;
         const leafInst = new THREE.InstancedMesh(V.leafGeo, lm, list.length);
         for (const m of [woodInst, leafInst]) if (m) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.name = `foliage:${kind}`; this.scene.add(m); }

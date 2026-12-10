@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DOCKS } from './world.js';
 import { Wake } from './boat.js';
-import { buildWorld, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
+import { buildWorld, WATER_TIME, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
@@ -42,7 +42,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 9 · build 73'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 9 · build 74'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -984,7 +984,7 @@ function frame(now) {
       }
     });
     safe('knockables', () => world.knock.update(dt));
-    safe('water', () => { const m = world.water.material; m.map.offset.x += dt * 0.02; if (m.normalMap) { m.normalMap.offset.x += dt * 0.011; m.normalMap.offset.y += dt * 0.007; } });
+    safe('water', () => { WATER_TIME.value = now / 1000; const m = world.water.material; m.map.offset.x += dt * 0.02; if (m.normalMap) { m.normalMap.offset.x += dt * 0.011; m.normalMap.offset.y += dt * 0.007; } });
     safe('river boats', () => world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; }));
     safe('beacons', () => { for (const b of world.beacons) b.label.position.y = (b.baseY ?? 18) + Math.sin(now / 600) * 0.4; });
     safe('camera', () => { if (game.freezeCam) { const f = game.freezeCam; if (f.lx !== undefined) { camera.position.set(f.x, f.h, f.z); camera.lookAt(f.lx, f.ly, f.lz); } else { camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); } }

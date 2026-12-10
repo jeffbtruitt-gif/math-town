@@ -231,10 +231,15 @@ float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453)
 float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y); }
 varying vec3 vGW;`;
+// Sand at the water's edge is darker and shinier (wet), with a lighter tide line just above it.
+const WET_SAND = `float wetSand = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.water + 1.0).toFixed(2)}, ${(RIVER.water + 0.15).toFixed(2)}, vGW.y);
+float tideLine = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.water + 0.9).toFixed(2)}, ${(RIVER.water + 1.15).toFixed(2)}, vGW.y) * smoothstep(${(RIVER.water + 1.6).toFixed(2)}, ${(RIVER.water + 1.2).toFixed(2)}, vGW.y);
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.57, 0.52), wetSand);
+diffuseColor.rgb *= 1.0 + tideLine * 0.08;`;
 const GRASS_COLOUR = `
 {
   float gBig = gNoise(vGW.xz * 0.045), gSmall = gNoise(vGW.xz * 0.23), gDry = gNoise(vGW.xz * 0.018 + 7.3);
-  diffuseColor.rgb *= vec3(0.5, 0.58, 0.4) * mix(0.55, 1.3, gBig * 0.6 + gSmall * 0.4); // a deeper, less neon green with darker and lighter patches
+  diffuseColor.rgb *= vec3(0.45, 0.555, 0.36) * mix(0.55, 1.3, gBig * 0.6 + gSmall * 0.4); // a deeper, less neon green with darker and lighter patches
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.08, 0.62), smoothstep(0.55, 0.9, gDry) * 0.7);
 }`;
 function addGrassVariation(sh) {
@@ -249,6 +254,72 @@ function texMat(name, repeatX, repeatY = repeatX, extra = {}) {
   const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0, ...extra });
   if (name === 'grass') { m.onBeforeCompile = addGrassVariation; m.customProgramCacheKey = () => 'grassVar'; }
   return m;
+}
+
+// ---------- Tropical water: colour by depth, see-through shallows, surf at the shore ----------
+// The sea floor's height is drawn once from above into a small picture (a 'depth map'). The water then reads how deep it
+// is at each spot: pale clear aqua over the sand, turquoise further out, deep blue in open water, and white foam where
+// the waves meet the beach.
+const WATER_SPAN = 1400, DEPTH_MAX = 9;
+export const WATER_TIME = { value: 0 };
+function tropicalWater(renderer, groundGeo, mat) {
+  const RES = 1024;
+  const rt = new THREE.WebGLRenderTarget(RES, RES, { depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const s = new THREE.Scene(); s.background = new THREE.Color(1, 1, 1); // outside the ground = open ocean
+  s.add(new THREE.Mesh(groundGeo, new THREE.ShaderMaterial({
+    vertexShader: 'varying float vY; void main() { vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying float vY; void main() { float d = clamp((${RIVER.water.toFixed(2)} - vY) / ${DEPTH_MAX.toFixed(1)}, 0.0, 1.0); gl_FragColor = vec4(d, d, d, 1.0); }`,
+  })));
+  const H = WATER_SPAN / 2, cam = new THREE.OrthographicCamera(-H, H, H, -H, 1, 600);
+  cam.position.set(0, 300, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); // screen right = +x, screen bottom = +z
+  const prevT = renderer.getRenderTarget(), prevTM = renderer.toneMapping, prevCS = renderer.outputColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.setRenderTarget(rt); renderer.render(s, cam); renderer.setRenderTarget(prevT);
+  renderer.toneMapping = prevTM;
+  s.children[0].material.dispose();
+  mat.customProgramCacheKey = () => 'tropicalWater';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.depthMap = { value: rt.texture };
+    sh.uniforms.uTime = WATER_TIME;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform sampler2D depthMap; uniform float uTime; varying vec2 vWXZ; float wFoam;
+float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{
+  vec2 duv = vec2((vWXZ.x + ${H.toFixed(1)}) / ${WATER_SPAN.toFixed(1)}, (${H.toFixed(1)} - vWXZ.y) / ${WATER_SPAN.toFixed(1)});
+  float inside = step(0.0, duv.x) * step(duv.x, 1.0) * step(0.0, duv.y) * step(duv.y, 1.0);
+  float d = mix(1.0, texture2D(depthMap, duv).r, inside) * ${DEPTH_MAX.toFixed(1)}; // metres of water here
+  float var = dot(diffuseColor.rgb, vec3(0.33)) / max(dot(diffuse, vec3(0.33)), 0.001); // the old ripple-colour noise, as a brightness wobble
+  vec3 shallow = vec3(0.62, 0.95, 0.90), turq = vec3(0.10, 0.74, 0.80), deep = vec3(0.02, 0.30, 0.55), ocean = vec3(0.01, 0.17, 0.40);
+  vec3 c = mix(shallow, turq, smoothstep(0.15, 1.8, d));
+  c = mix(c, deep, smoothstep(1.8, 6.0, d));
+  c = mix(c, ocean, smoothstep(6.0, 9.0, d));
+  diffuseColor.rgb = c * diffuse * mix(0.9, 1.12, clamp(var - 0.6, 0.0, 1.0));
+  diffuseColor.a = opacity * mix(0.32, 1.0, smoothstep(0.0, 2.6, d)); // you can see the sand through the shallows
+  // surf: a foam line right at the shore that swells and pulls back, plus thin lines of waves rolling in
+  float n = wNoise(vWXZ * 0.55 + vec2(uTime * 0.3, uTime * 0.2)) * 0.6 + wNoise(vWXZ * 1.7 - uTime * 0.4) * 0.4;
+  float edge = 1.0 - smoothstep(0.0, 0.18 + 0.12 * sin(uTime * 1.1 + vWXZ.x * 0.05 + vWXZ.y * 0.04), d);
+  float rollers = smoothstep(0.82, 0.98, sin(d * 4.2 - uTime * 1.6 + n * 1.5)) * (1.0 - smoothstep(0.3, 1.6, d)) * inside;
+  wFoam = clamp(edge * smoothstep(0.25, 0.55, n + 0.2) + rollers * smoothstep(0.35, 0.7, n) * 0.85, 0.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.99, 1.0) * diffuse, wFoam);
+  diffuseColor.a = max(diffuseColor.a, wFoam * 0.95);
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, wFoam);')
+      // three layers of ripples at different sizes and directions, so the repeating tile pattern disappears; calmer far away
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', `
+    vec2 ru = vNormalMapUv; mat2 rot = mat2(0.799, -0.602, 0.602, 0.799);
+    vec3 n1 = texture2D(normalMap, ru).xyz * 2.0 - 1.0;
+    vec3 n2 = texture2D(normalMap, rot * ru * 0.41 + vec2(uTime * 0.004, -uTime * 0.003)).xyz * 2.0 - 1.0;
+    vec3 n3 = texture2D(normalMap, rot * rot * ru * 0.09 - vec2(uTime * 0.0015, 0.0)).xyz * 2.0 - 1.0;
+    vec3 mapN = vec3((n1.xy * 0.45 + n2.xy * 0.55 + n3.xy * 0.8) * mix(1.0, 0.4, smoothstep(30.0, 260.0, length(vViewPosition))), 1.0);
+    mapN.xy *= mix(1.0, 0.35, wFoam);`));
+  };
+  mat.needsUpdate = true;
+  return rt;
 }
 
 // ---------- Batcher: merges thousands of small static pieces into a few meshes ----------
@@ -1275,7 +1346,8 @@ export function buildWorld(scene, renderer) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sand;\nattribute float forest;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = sand;\nvForest = forest;\nvWorldXZ = (modelMatrix * vec4(position,1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D sandMap;\nuniform sampler2D forestMap;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, wetSand);')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\nsandC = mix(sandC, vec3(dot(sandC, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.93, 0.8), 0.55) * 1.36;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\n' + WET_SAND + '\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));');
     addGrassVariation(sh); // goes in right after the grass texture is read, before sand and forest floor are mixed over it
   };
   const ground = new THREE.Mesh(tgeo, groundMat);
@@ -1288,6 +1360,7 @@ export function buildWorld(scene, renderer) {
   const ripples = rippleNormals(); ripples.repeat.set(150, 150);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: waterTex, normalMap: ripples, normalScale: new THREE.Vector2(0.55, 0.55), color: '#ffffff', transparent: true, opacity: 0.93, roughness: 0.05, metalness: 0.15, envMapIntensity: 1.25 }));
   water.rotation.x = -Math.PI / 2; water.position.set(0, RIVER.water, 0); scene.add(water);
+  if (renderer) tropicalWater(renderer, tgeo, water.material);
   // River banks block cars except on bridges
   const xs = [RIVER.west - 14, ...GX, ISLAND.town + 30];
   for (let i = 0; i < xs.length - 1; i++) {
