@@ -11,6 +11,7 @@ import { Traffic } from './traffic.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -40,7 +41,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 9 · build 70'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 9 · build 71'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -109,6 +110,7 @@ const sun = new THREE.DirectionalLight('#ffdcae', 3.0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
+sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.035; // no stripy 'shadow acne' on slopes and roofs
 scene.add(sun, sun.target);
 const mood = new Mood({ scene, renderer, sun, hemi, sunDir }); // golden hour in the pine forest
 
@@ -118,23 +120,47 @@ let quality = localStorage.getItem('mathtown.quality') || (isTouch ? 'low' : 'me
 let composer = null;
 let resScale = 1; // dynamic resolution (see adaptResolution)
 const QUALITY = {
-  low:    { ratio: 1, shadows: false, ao: false, bloom: false, trees: 70, detail: 70 },
-  medium: { ratio: 1.5, shadows: true, ao: false, bloom: true, trees: 120, detail: 110 },
-  high:   { ratio: 2, shadows: true, ao: true, bloom: true, trees: 170, detail: 160 },
+  low:    { ratio: 1, shadows: false, ao: false, bloom: false, trees: 70, detail: 70, shadowMap: 1024 },
+  medium: { ratio: 1.5, shadows: true, ao: false, bloom: true, trees: 120, detail: 110, shadowMap: 2048 },
+  high:   { ratio: 2, shadows: true, ao: true, bloom: true, trees: 170, detail: 160, shadowMap: 4096 },
+};
+// Finishing touch on Medium and High: a little more colour and contrast, and a soft darkening at the edges
+// of the screen that draws the eye to the car. One cheap full-screen pass.
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, saturation: { value: 1.06 }, contrast: { value: 1.05 }, vignette: { value: 0.22 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float saturation, contrast, vignette; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb = mix(vec3(l), c.rgb, saturation);
+      c.rgb = (c.rgb - 0.5) * contrast + 0.5;
+      float d = distance(vUv, vec2(0.5));
+      c.rgb *= 1.0 - vignette * smoothstep(0.38, 0.85, d);
+      gl_FragColor = vec4(clamp(c.rgb, 0.0, 1.0), c.a);
+    }`,
 };
 function applyQuality() {
   const Q = QUALITY[quality];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.ratio) * resScale);
-  if (typeof sun !== 'undefined') sun.castShadow = Q.shadows;
+  if (typeof sun !== 'undefined') {
+    sun.castShadow = Q.shadows;
+    if (sun.shadow.mapSize.x !== Q.shadowMap) { sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  }
   if (typeof world !== 'undefined' && world) { world.foliage.nearDist = Q.trees; world.foliage.dirty = true; if (world.updateDowntown.dt) world.updateDowntown.dt.range = Q.detail; world.updateDowntown.parked.range = Math.max(80, Q.detail); world.updateDowntown.street.range = Math.max(55, Q.detail * 0.7); }
   composer = null;
   if (Q.ao || Q.bloom) {
     const w = window.innerWidth, h = window.innerHeight;
-    composer = new EffectComposer(renderer);
+    // Draw into a 4x multisampled target: without it, the effects chain switches off the edge smoothing
+    // and every edge looks jagged.
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.HalfFloatType });
+    composer = new EffectComposer(renderer, target);
     composer.addPass(new RenderPass(scene, camera));
     if (Q.ao) { const ao = new GTAOPass(scene, camera, w, h); ao.blendIntensity = 0.85; composer.addPass(ao); }
     if (Q.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.45, 0.92));
     composer.addPass(new OutputPass());
+    composer.addPass(new ShaderPass(GRADE)); // a gentle colour grade and vignette, last of all
   }
   resize();
 }
@@ -188,6 +214,17 @@ world.geysers.onBurst = () => { sfx('splash'); UI.toast('💦 Whoosh! You popped
 loadPlants(scene, world.plantSpots); // loads in the background
 const traffic = new Traffic(scene);
 applyQuality();
+// Sharper textures on roads, grass and walls seen at a low angle: use the best filtering the graphics card has.
+safe('texture filtering', () => {
+  const maxA = renderer.capabilities.getMaxAnisotropy(), seen = new Set();
+  scene.traverse((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) {
+      const t = m[k]; if (!t || !t.isTexture || seen.has(t)) continue;
+      seen.add(t); if (t.anisotropy < maxA) { t.anisotropy = maxA; if (t.image) t.needsUpdate = true; } // (still-loading textures pick it up when they arrive)
+    }
+  });
+});
 function hideCartoonClouds() { for (const c of world.clouds) c.visible = false; }
 worldReady = true;
 if (skyPhotoLoaded) hideCartoonClouds();
@@ -660,6 +697,15 @@ function updateSmoke(dt, now) {
 // ---------- Camera ----------
 const camPos = new THREE.Vector3(0, 20, -30);
 const camLook = new THREE.Vector3();
+const WORLD_UP = new THREE.Vector3(0, 1, 0), shadowFwd = new THREE.Vector3(), shadowRight = new THREE.Vector3(), shadowUp = new THREE.Vector3(), shadowP = new THREE.Vector3();
+let blobShadow = null;
+{
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  blobShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  blobShadow.renderOrder = 1; scene.add(blobShadow);
+}
 function updateCamera(dt, snap) {
   const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
   const big = car.key === 'monster' ? 1.35 : 1;
@@ -672,8 +718,20 @@ function updateCamera(dt, snap) {
   camera.position.copy(camPos);
   camLook.set(car.x + fx * 6, 1.5 * big + cy, car.z + fz * 6);
   camera.lookAt(camLook);
-  sun.position.set(car.x + sunDir.x * 120, sunDir.y * 120, car.z + sunDir.z * 120);
-  sun.target.position.set(car.x, 0, car.z);
+  // The shadow area follows the car. Moving it in whole shadow-pixel steps stops shadow edges
+  // from shimmering and crawling while you drive.
+  const texel = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+  shadowFwd.copy(sunDir).negate(); shadowRight.crossVectors(WORLD_UP, shadowFwd).normalize(); shadowUp.crossVectors(shadowFwd, shadowRight);
+  shadowP.set(car.x, 0, car.z);
+  const a = shadowP.dot(shadowRight), bU = shadowP.dot(shadowUp);
+  shadowP.addScaledVector(shadowRight, Math.round(a / texel) * texel - a).addScaledVector(shadowUp, Math.round(bU / texel) * texel - bU);
+  sun.position.set(shadowP.x + sunDir.x * 120, shadowP.y + sunDir.y * 120, shadowP.z + sunDir.z * 120);
+  sun.target.position.copy(shadowP);
+  // on Low (no real shadows) a soft dark patch under the car keeps it from looking like it floats
+  if (blobShadow) {
+    blobShadow.visible = !QUALITY[quality].shadows && !car.boat;
+    if (blobShadow.visible) { const f = car.footprint ? car.footprint() : { hw: 1, hl: 2.3 }; blobShadow.scale.set(f.hw * 2.6, 1, f.hl * 2.4); blobShadow.position.set(car.x, heightAt(car.x, car.z) + 0.06, car.z); blobShadow.rotation.y = car.heading; }
+  }
 }
 
 // ---------- Stuck? ----------
@@ -729,7 +787,9 @@ function adaptResolution(rawDt) {
 // Still slow after shrinking the picture? Step the graphics down (High → Medium → Low) so the car answers
 // the keys right away. It only ever steps down by itself; the Menu can turn it back up.
 let slowWindows = 0;
+const noAuto = new URLSearchParams(location.search).has('noauto'); // (for testing: keep the chosen graphics level)
 function autoQuality(fps) {
+  if (noAuto) return;
   slowWindows = fps < 24 ? slowWindows + 1 : 0;
   if (slowWindows < 2) return;
   slowWindows = 0;
@@ -921,7 +981,7 @@ function frame(now) {
       }
     });
     safe('knockables', () => world.knock.update(dt));
-    safe('water', () => { world.water.material.map.offset.x += dt * 0.02; });
+    safe('water', () => { const m = world.water.material; m.map.offset.x += dt * 0.02; if (m.normalMap) { m.normalMap.offset.x += dt * 0.011; m.normalMap.offset.y += dt * 0.007; } });
     safe('river boats', () => world.boats.forEach((b, i) => { b.position.y = RIVER.water + Math.sin(now / 700 + i) * 0.12; b.rotation.z = Math.sin(now / 900 + i) * 0.05; }));
     safe('beacons', () => { for (const b of world.beacons) b.label.position.y = (b.baseY ?? 18) + Math.sin(now / 600) * 0.4; });
     safe('camera', () => { if (game.freezeCam) { const f = game.freezeCam; if (f.lx !== undefined) { camera.position.set(f.x, f.h, f.z); camera.lookAt(f.lx, f.ly, f.lz); } else { camera.position.set(f.x + f.h * 0.5, f.h * 0.6, f.z + f.h); camera.lookAt(f.x, 2, f.z); } }

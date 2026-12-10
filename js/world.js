@@ -205,10 +205,50 @@ function tex(name) {
   if (name === 'lot') TEX[name] = noiseTex('#8c9199', ['#7d828a', '#9aa0a8'], { count: 900, seed: 11 });
   return TEX[name];
 }
+// A seamless water-ripple normal map, made from a few overlapping wave patterns (all whole numbers of waves
+// across the tile, so the edges match up).
+function rippleNormals(N = 256) {
+  const h = new Float32Array(N * N), T = Math.PI * 2;
+  const waves = [[3, 1, 1.0, 0.3], [1, 4, 0.8, 1.7], [5, -2, 0.5, 2.9], [-2, 6, 0.4, 0.8], [7, 3, 0.25, 4.1], [-6, 5, 0.22, 5.3], [9, -7, 0.12, 0.4], [11, 4, 0.1, 2.2]];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0; for (const [a, b, amp, ph] of waves) v += amp * Math.sin(T * (a * x + b * y) / N + ph);
+    h[y * N + x] = v;
+  }
+  const c = document.createElement('canvas'); c.width = c.height = N; const ctx = c.getContext('2d'), img = ctx.createImageData(N, N);
+  const at = (x, y) => h[((y + N) % N) * N + ((x + N) % N)];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = (at(x + 1, y) - at(x - 1, y)) * 2.2, dy = (at(x, y + 1) - at(x, y - 1)) * 2.2, l = Math.hypot(dx, dy, 1), i = (y * N + x) * 4;
+    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (-dy / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+
+// Grass that isn't one flat colour: big soft darker and lighter patches, smaller clumps, and a few
+// sun-dried yellowish areas, worked out from the position on the ground (no extra pictures to load).
+const GRASS_NOISE = `
+float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+varying vec3 vGW;`;
+const GRASS_COLOUR = `
+{
+  float gBig = gNoise(vGW.xz * 0.045), gSmall = gNoise(vGW.xz * 0.23), gDry = gNoise(vGW.xz * 0.018 + 7.3);
+  diffuseColor.rgb *= vec3(0.5, 0.58, 0.4) * mix(0.55, 1.3, gBig * 0.6 + gSmall * 0.4); // a deeper, less neon green with darker and lighter patches
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.08, 0.62), smoothstep(0.55, 0.9, gDry) * 0.7);
+}`;
+function addGrassVariation(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GRASS_NOISE)
+    .replace('#include <map_fragment>', '#include <map_fragment>\n' + GRASS_COLOUR);
+}
 function texMat(name, repeatX, repeatY = repeatX, extra = {}) {
   const base = tex(name);
   const t = base.clone(); t.repeat.set(repeatX, repeatY); // clones share the image, so they update when it loads
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0, ...extra });
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0, ...extra });
+  if (name === 'grass') { m.onBeforeCompile = addGrassVariation; m.customProgramCacheKey = () => 'grassVar'; }
+  return m;
 }
 
 // ---------- Batcher: merges thousands of small static pieces into a few meshes ----------
@@ -1228,6 +1268,7 @@ export function buildWorld(scene, renderer) {
   const sandTex = tex('sandPhoto');
   const forestTex = new THREE.TextureLoader().load('textures/pbr/forest_ground_04_diff_1k.jpg');
   forestTex.colorSpace = THREE.SRGBColorSpace; forestTex.wrapS = forestTex.wrapT = THREE.RepeatWrapping; forestTex.anisotropy = 8;
+  groundMat.customProgramCacheKey = () => 'ground';
   groundMat.onBeforeCompile = (sh) => {
     sh.uniforms.sandMap = { value: sandTex };
     sh.uniforms.forestMap = { value: forestTex };
@@ -1235,6 +1276,7 @@ export function buildWorld(scene, renderer) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = sand;\nvForest = forest;\nvWorldXZ = (modelMatrix * vec4(position,1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D sandMap;\nuniform sampler2D forestMap;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
       .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));');
+    addGrassVariation(sh); // goes in right after the grass texture is read, before sand and forest floor are mixed over it
   };
   const ground = new THREE.Mesh(tgeo, groundMat);
   ground.receiveShadow = true;
@@ -1242,7 +1284,9 @@ export function buildWorld(scene, renderer) {
   // One big sea: the river and the ocean are the same water
   const waterTex = noiseTex('#2aa8c4', ['#46c3d8', '#1f8fb0', '#7fdcea', '#1a7fa3'], { count: 900, seed: 21 });
   waterTex.repeat.set(220, 220);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: waterTex, color: '#ffffff', transparent: true, opacity: 0.93, roughness: 0.06, metalness: 0.3 }));
+  // Ripples: a seamless bumpy 'normal map' that slowly drifts, so the sky and sun glint off moving water
+  const ripples = rippleNormals(); ripples.repeat.set(150, 150);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: waterTex, normalMap: ripples, normalScale: new THREE.Vector2(0.55, 0.55), color: '#ffffff', transparent: true, opacity: 0.93, roughness: 0.05, metalness: 0.15, envMapIntensity: 1.25 }));
   water.rotation.x = -Math.PI / 2; water.position.set(0, RIVER.water, 0); scene.add(water);
   // River banks block cars except on bridges
   const xs = [RIVER.west - 14, ...GX, ISLAND.town + 30];
@@ -1720,6 +1764,7 @@ export function buildWorld(scene, renderer) {
     {
       const water = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r + 1, 64).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({
         color: '#2f4f52', roughness: 0.06, metalness: 0.15, transparent: true, opacity: 0.9, envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: 0.05,
+        normalMap: (() => { const t = rippleNormals(); t.repeat.set(5, 5); return t; })(), normalScale: new THREE.Vector2(0.35, 0.35), // gentle ripples
       }));
       water.position.set(LAKE.x, LAKE.water, LAKE.z); water.name = 'lake'; scene.add(water);
       // pier on the clearing side, reaching out over the water
