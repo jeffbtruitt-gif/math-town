@@ -1,4 +1,4 @@
-// QUICK FIX: little repair garages just off the road around the edge of town. Pull into one with a
+// QUICK FIX: little drive-through repair garages just off the road around the edge of town. Drive through one with a
 // damaged car and it's fixed on the spot, no waiting. It costs a bit more than the Repair shop (you pay for the speed),
 // and the price depends on how damaged the car is and how fancy the car is.
 import * as THREE from 'three';
@@ -40,16 +40,18 @@ export class QuickFix {
       const g = new THREE.Group(); g.position.set(s.x, y, s.z); g.rotation.y = Math.atan2(s.fx, s.fz); scene.add(g); // local +z = the open front, toward the road
       const add = (geo, m, px, py, pz) => { const me = new THREE.Mesh(geo, m); me.position.set(px, py, pz); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; };
       // floor, back wall and side walls, a red roof, and a big sign over the opening
-      const pad = add(new THREE.BoxGeometry(W, 0.1, L + 3), floor, 0, 0.05, 1.5); pad.castShadow = false;
-      add(new THREE.BoxGeometry(W, H, 0.4), wallM, 0, H / 2, -L / 2);
-      for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.4, H, L), wallM, sx * W / 2, H / 2, 0); add(new THREE.BoxGeometry(0.5, H, 0.5), red, sx * W / 2, H / 2, L / 2); }
+      // drive-through: open at both ends, with a paved lane in and out
+      const pad = add(new THREE.BoxGeometry(W, 0.1, L + 14), floor, 0, 0.05, -3.5); pad.castShadow = false;
+      for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.4, H, L), wallM, sx * W / 2, H / 2, 0); for (const ez of [-1, 1]) add(new THREE.BoxGeometry(0.5, H, 0.5), red, sx * W / 2, H / 2, ez * L / 2); }
       add(new THREE.BoxGeometry(W + 0.8, 0.5, L + 0.8), red, 0, H + 0.25, 0.2);
       add(new THREE.BoxGeometry(W + 0.9, 0.15, L + 0.9), steel, 0, H + 0.55, 0.2);
-      const sg = add(new THREE.PlaneGeometry(7, 1.75), sign, 0, H + 1.5, L / 2 + 0.2); sg.castShadow = false;
-      add(new THREE.BoxGeometry(0.3, 1.2, 0.3), steel, -2.6, H + 0.9, L / 2); add(new THREE.BoxGeometry(0.3, 1.2, 0.3), steel, 2.6, H + 0.9, L / 2);
-      // tool rack and tyres on the back wall
-      add(new THREE.BoxGeometry(4, 1.6, 0.1), new THREE.MeshStandardMaterial({ color: '#90a4ae' }), 2.2, 2.4, -L / 2 + 0.26);
-      for (let k = 0; k < 3; k++) { const t = add(new THREE.TorusGeometry(0.45, 0.2, 8, 16), new THREE.MeshStandardMaterial({ color: '#212121', roughness: 0.9 }), -3.5, 0.45 + k * 0.42, -L / 2 + 1); t.rotation.x = Math.PI / 2; }
+      for (const ez of [-1, 1]) { // a sign over each opening
+        const sg = add(new THREE.PlaneGeometry(7, 1.75), sign, 0, H + 1.5, ez * (L / 2 + 0.2)); sg.castShadow = false; if (ez < 0) sg.rotation.y = Math.PI;
+        add(new THREE.BoxGeometry(0.3, 1.2, 0.3), steel, -2.6, H + 0.9, ez * L / 2); add(new THREE.BoxGeometry(0.3, 1.2, 0.3), steel, 2.6, H + 0.9, ez * L / 2);
+      }
+      // tool rack and tyres hung on the side walls, up out of the way
+      add(new THREE.BoxGeometry(0.1, 1.6, 4), new THREE.MeshStandardMaterial({ color: '#90a4ae' }), W / 2 - 0.26, 3.0, 0);
+      for (let k = 0; k < 3; k++) { const t = add(new THREE.TorusGeometry(0.45, 0.2, 8, 16), new THREE.MeshStandardMaterial({ color: '#212121', roughness: 0.9 }), -W / 2 + 0.5, 3.2, -2 + k * 1.2); t.rotation.y = Math.PI / 2; }
       // light bar that glows green while fixing
       const barM = new THREE.MeshStandardMaterial({ color: '#455a64', emissive: '#00e676', emissiveIntensity: 0 });
       add(new THREE.BoxGeometry(W - 1, 0.18, 0.4), barM, 0, H - 0.2, 0);
@@ -64,8 +66,7 @@ export class QuickFix {
       // solid walls (the garage is turned in steps of 90 degrees, so its walls stay lined up with x and z)
       const toWorld = (lx, lz) => { const ry = g.rotation.y, c = Math.cos(ry), sn = Math.sin(ry); return [s.x + lx * c + lz * sn, s.z - lx * sn + lz * c]; };
       const wallBox = (lx0, lz0, lx1, lz1) => { const [ax, az] = toWorld(lx0, lz0), [bx, bz] = toWorld(lx1, lz1); colliders.push({ minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minZ: Math.min(az, bz), maxZ: Math.max(az, bz) }); };
-      wallBox(-W / 2, -L / 2 - 0.2, W / 2, -L / 2 + 0.2);
-      wallBox(-W / 2 - 0.25, -L / 2, -W / 2 + 0.25, L / 2 + 0.25); wallBox(W / 2 - 0.25, -L / 2, W / 2 + 0.25, L / 2 + 0.25);
+      wallBox(-W / 2 - 0.25, -L / 2 - 0.25, -W / 2 + 0.25, L / 2 + 0.25); wallBox(W / 2 - 0.25, -L / 2 - 0.25, W / 2 + 0.25, L / 2 + 0.25);
       return { ...s, y, g, barM, arms, inside: false, glow: 0, toLocal: (x, z) => { const ry = g.rotation.y, c = Math.cos(ry), sn = Math.sin(ry), dx = x - s.x, dz = z - s.z; return [dx * c - dz * sn, dx * sn + dz * c]; } };
     });
     // sparkle burst for when a car gets fixed
@@ -86,7 +87,7 @@ export class QuickFix {
     let hit = null;
     for (const s of this.spots) {
       const [lx, lz] = s.toLocal(car.x, car.z);
-      const inside = Math.abs(lx) < 4.3 && lz > -4.3 && lz < 3.5 && !car.boat && !car.air; // pulled into the bay
+      const inside = Math.abs(lx) < 4.3 && lz > -3.5 && lz < 3.5 && !car.boat && !car.air; // pulled into the bay
       if (inside && !s.inside) hit = s;
       s.inside = inside;
       s.glow = Math.max(0, s.glow - dt);

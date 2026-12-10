@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WASH } from './carwash.js';
 import { LOOP } from './stunts.js';
+import { QUICK_FIX } from './quickfix.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildCarMesh } from './car.js';
 import { Foliage } from './foliage.js';
@@ -1375,7 +1376,7 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
-  foliage.skip = (x, z) => inRampLane(x, z) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14);
+  foliage.skip = (x, z) => inRampLane(x, z) || QUICK_FIX.some((q) => { const f = (x - q.x) * q.fx + (z - q.z) * q.fz, sd = Math.abs((x - q.x) * q.fz - (z - q.z) * q.fx); return sd < 8 && f > -20 && f < 4; }) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14);
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
   STREET = new NearInstances(100);
@@ -1963,7 +1964,7 @@ export function buildWorld(scene, renderer) {
   // ---- Along every beach: rocks the surf breaks on, pebble patches, shells and driftwood ----
   {
     const brng = seeded(7171), W = RIVER.water, picked = { coast: [], pebbles: [], shell: [], drift: [] };
-    const want = { coast: [90, 16], pebbles: [80, 12], shell: [300, 4], drift: [45, 22] }; // how many, how far apart
+    const want = { coast: [0, 16], pebbles: [0, 12], shell: [300, 4], drift: [45, 22] }; // how many, how far apart
     const clear = (x, z) => !isRoad(x, z) && !(x > 184 && Math.abs(z - PIER.z) < PIER.half + 8) && !(x < ISLAND.town && Math.abs(z - RIVER.z) < 26)
       && !DOCKS.some((d) => Math.hypot(x - d.land.x, z - d.land.z) < 22 || Math.hypot(x - d.water.x, z - d.water.z) < 22);
     const far = (list, x, z, gap) => list.every(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 > gap * gap);
@@ -2292,8 +2293,7 @@ function buildIsles(scene, B, colliders, beacons, foliage, rng) {
     for (let i = 0; i < 10; i++) {
       const a = rng() * Math.PI * 2, r = I.r - 8 + rng() * 10, x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r;
       if (inRampLane(x, z)) continue;
-      const size = 0.8 + rng() * 1.4, ry = rng() * 6, gy = Math.max(-0.5, terrainY(x, z));
-      if (!prop('coast', x, gy - 0.15, z, ry, 0.35 + size * 0.3)) B.add(new THREE.DodecahedronGeometry(size, 0), 'rock', M.stone || mat('#8d8d8d'), { x, y: gy + 0.3, z, ry });
+      rng(); rng(); // (no rocks on the islands' beaches any more; keep the random sequence the same)
     }
     const sign = labelSprite(`🏝️ ${I.name}`, '#fff8e1', '#4e342e', 1.0); sign.position.set(I.x, 34, I.z); scene.add(sign);
   }
