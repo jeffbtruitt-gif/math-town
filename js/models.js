@@ -50,6 +50,7 @@ async function loadOne(key) {
       for (const m of meshes) {
         const name = ((m.name || '') + ' ' + (m.parent ? m.parent.name || '' : '')).toLowerCase();
         if (hide.some((h) => name.includes(h))) { drop.push(m); continue; }
+        if ((entry.hideMaterial || []).includes(m.material && m.material.name)) { drop.push(m); continue; } // e.g. a display stand under the car
         const b = boxes.get(m), sz = b.getSize(new THREE.Vector3());
         const flat = sz.y < Math.max(sz.x, sz.z) * 0.01;
         if (!flat || meshes.length < 2) continue;
@@ -59,7 +60,6 @@ async function loadOne(key) {
         if (sz.x > rs.x * 1.3 && sz.z > rs.z * 1.3) drop.push(m); // a ground/shadow plane
       }
       for (const m of drop) m.removeFromParent();
-      if (entry.merge) mergeModel(root);
       // Normalize: length along +z, sitting on the ground, centered.
       const wrap = new THREE.Group();
       wrap.add(root);
@@ -77,6 +77,8 @@ async function loadOne(key) {
       box = new THREE.Box3().setFromObject(root);
       const c = box.getCenter(new THREE.Vector3());
       root.position.x -= c.x; root.position.z -= c.z; root.position.y -= box.min.y;
+      // Optional colour fixes for parts that came out wrong, e.g. { "mat20__Instance": "#1d1d1f" }
+      if (entry.materialColors) root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && entry.materialColors[o.material.name]) o.material.color.set(entry.materialColors[o.material.name]); });
       // Which materials take the paint color
       const pattern = new RegExp(entry.paintMaterial || 'paint|body|carpaint|car_paint|exterior', 'i');
       const paintable = [];
@@ -86,6 +88,9 @@ async function loadOne(key) {
         mats.forEach((m) => { if (m && pattern.test(m.name || '')) paintable.push(m.name); });
       });
       root.position.y += entry.lift || 0;
+      // Separate the four wheels from the body so they can spin and steer, and the body can lean on its springs.
+      const freed = entry.tire ? extractWheels(wrap, root, new RegExp(entry.tire, 'i'), entry.tireMax || 0, LENGTH[key] || entry.length) : 0;
+      if (entry.merge) mergeModel(root); // join parts after the wheels are out (so a tyre that shares the body's material is still found)
       MODELS[key] = { npc: !!entry.npc, scene: wrap, wheels: entry.wheels || null, paintable: new Set(paintable), spin: entry.spin ? new RegExp(entry.spin, 'i') : null, steer: entry.steer ? new RegExp(entry.steer, 'i') : null };
       if (entry.credit && !entry.lazy) CREDITS.push({ car: key, ...entry.credit });
     } catch (e) {
@@ -95,6 +100,101 @@ async function loadOne(key) {
   }
 }
 
+
+// ---------- Wheels ----------
+// Many models have their four tyres (and rims) baked into one mesh, or into the body. We find the wheels
+// from the tyre material: its triangles split into four corners give each wheel's centre, radius and width.
+// Then every triangle of the model that lies inside one of those wheel cylinders (tyre, rim, brake disc,
+// hub) is cut out into that wheel. Each wheel hangs from two pivots: 'steer' (turns left/right, front only)
+// and 'spin' (rolls). Everything else stays in the body.
+function extractWheels(wrap, root, tireRe, tireMax, carLen) {
+  wrap.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  const meshes = []; root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material)) meshes.push(o); });
+  // 1. where are the tyres?
+  const quad = [0, 1, 2, 3].map(() => new THREE.Box3());
+  for (const m of meshes) {
+    if (!tireRe.test(m.material.name || '')) continue;
+    const box = new THREE.Box3().setFromObject(m);
+    if (tireMax && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) > tireMax * carLen) continue; // a big part in the same material is body, not a wheel
+    if (box.min.y > carLen * 0.06) continue; // must reach the ground
+    const pos = m.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 6000));
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      quad[(v.x > 0 ? 1 : 0) + (v.z > 0 ? 2 : 0)].expandByPoint(v);
+    }
+  }
+  const wheels = quad.map((b, q) => {
+    if (b.isEmpty()) return null;
+    const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
+    const r = Math.max(sz.y, sz.z) / 2;
+    if (r < carLen * 0.04 || sz.z > carLen * 0.4) return null; // not a sensible wheel
+    return { q, c, r, w: sz.x, front: c.z > 0 };
+  });
+  if (wheels.some((w) => !w)) { console.warn('Wheels not found; this car keeps fixed wheels', quad.map((b) => b.isEmpty() ? 'empty' : b.getSize(new THREE.Vector3()).toArray().map((n) => +n.toFixed(2)).join('x'))); return 0; }
+  // 2. cut each mesh: triangles inside a wheel cylinder go to that wheel
+  const inWheel = (p) => {
+    for (const w of wheels) {
+      if (Math.abs(p.x - w.c.x) > w.w / 2 + carLen * 0.006) continue;
+      if (Math.hypot(p.y - w.c.y, p.z - w.c.z) <= w.r * 1.03) return w.q;
+    }
+    return -1;
+  };
+  const parts = wheels.map(() => new Map()); // per wheel: material -> { pos, nrm, uv }
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const nm = new THREE.Matrix3();
+  for (const m of meshes) {
+    let g = m.geometry; if (!g.attributes.position) continue;
+    // quick skip: mesh doesn't touch any wheel
+    const mb = new THREE.Box3().setFromObject(m);
+    if (!wheels.some((w) => mb.intersectsBox(new THREE.Box3(new THREE.Vector3(w.c.x - w.w / 2, w.c.y - w.r, w.c.z - w.r), new THREE.Vector3(w.c.x + w.w / 2, w.c.y + w.r, w.c.z + w.r))))) continue;
+    if (g.index) g = g.toNonIndexed();
+    const pos = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv;
+    nm.getNormalMatrix(m.matrixWorld);
+    const keep = [];
+    let cut = 0;
+    for (let t = 0; t < pos.count; t += 3) {
+      a.fromBufferAttribute(pos, t).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(pos, t + 1).applyMatrix4(m.matrixWorld); c.fromBufferAttribute(pos, t + 2).applyMatrix4(m.matrixWorld);
+      const qa = inWheel(a);
+      if (qa >= 0 && inWheel(b) === qa && inWheel(c) === qa) {
+        const w = wheels[qa];
+        let part = parts[qa].get(m.material); if (!part) { part = { pos: [], nrm: [], uv: [] }; parts[qa].set(m.material, part); }
+        for (const [k, p] of [[t, a], [t + 1, b], [t + 2, c]]) {
+          part.pos.push(p.x - w.c.x, p.y - w.c.y, p.z - w.c.z);
+          if (nrm) { const n = new THREE.Vector3().fromBufferAttribute(nrm, k).applyMatrix3(nm).normalize(); part.nrm.push(n.x, n.y, n.z); }
+          if (uv) part.uv.push(uv.getX(k), uv.getY(k));
+        }
+        cut++;
+      } else keep.push(t);
+    }
+    if (!cut) continue;
+    // rebuild the body mesh without the wheel triangles (in its own space)
+    const ng = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(g.attributes)) {
+      const n = attr.itemSize, src = attr.array, out = new (src.constructor)(keep.length * 3 * n);
+      keep.forEach((t, i) => { for (let k = 0; k < 3 * n; k++) out[i * 3 * n + k] = src[t * n + k]; });
+      ng.setAttribute(name, new THREE.BufferAttribute(out, n, attr.normalized));
+    }
+    m.geometry = ng;
+  }
+  // 3. wheel pivots, children of wrap (next to the body)
+  let total = 0;
+  for (const w of wheels) {
+    const steer = new THREE.Group(); steer.name = 'wheelSteer' + w.q; steer.position.copy(w.c);
+    const spin = new THREE.Group(); spin.name = 'wheelSpin' + w.q; steer.add(spin);
+    steer.userData = { front: w.front, r: w.r };
+    for (const [mat, p] of parts[w.q]) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3));
+      if (p.nrm.length) geo.setAttribute('normal', new THREE.Float32BufferAttribute(p.nrm, 3)); else geo.computeVertexNormals();
+      if (p.uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(p.uv, 2));
+      const me = new THREE.Mesh(geo, mat); me.castShadow = true; me.name = mat.name || '';
+      spin.add(me); total += p.pos.length / 9;
+    }
+    wrap.add(steer);
+  }
+  return total;
+}
 
 // Join all meshes that share a material (and the same vertex layout) into one mesh each,
 // so a model made of hundreds of parts draws quickly.

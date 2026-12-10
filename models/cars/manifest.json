@@ -21,8 +21,6 @@
   },
   "pickup": {
     "file": "pickup.glb",
-    "spin": "wheel_.._rotation",
-    "steer": "wheel_F._steer",
     "credit": {
       "title": "Chevrolet Silverado 2500HD Pickup",
       "author": "amogusstrikesback2",
@@ -31,7 +29,8 @@
     },
     "hide": [
       "lights_"
-    ]
+    ],
+    "tire": "^Material\\.005$"
   },
   "diablo": {
     "file": "diablo.glb",
@@ -43,7 +42,8 @@
       "url": "https://sketchfab.com/3d-models/lamborghini-diablo-sv-fe8ae38d041d4d2ab75d7368d2ff43d4",
       "license": "CC BY-NC 4.0"
     },
-    "lazy": true
+    "lazy": true,
+    "tire": "^TIRE$"
   },
   "supercar": {
     "file": "supercar.glb",
@@ -55,7 +55,8 @@
       "url": "https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf",
       "license": "CC BY-SA 4.0"
     },
-    "lazy": true
+    "lazy": true,
+    "tire": "^rubber$"
   },
   "yukon": {
     "file": "yukon.glb",
@@ -67,7 +68,8 @@
       "author": "01 (brayaj691)",
       "url": "https://sketchfab.com/3d-models/gmc-yukon-9a1c79b582aa493c80cc09e17275b4c6",
       "license": "CC BY 4.0"
-    }
+    },
+    "tire": "Tire"
   },
   "velar": {
     "file": "velar.glb",
@@ -80,7 +82,8 @@
       "url": "https://sketchfab.com/3d-models/land-rover-range-rover-velar-494c03e056674423a8ca2e2af0c01eef",
       "license": "CC BY 4.0"
     },
-    "flip": true
+    "flip": true,
+    "tire": "wheel0021"
   },
   "stradale": {
     "file": "stradale.glb",
@@ -92,33 +95,43 @@
       "author": "Ipatov Kirill (nesya100)",
       "url": "https://sketchfab.com/3d-models/alfa-romeo-stradale-1967-fbb6adc7a6e84c3db6969e1debcd364b",
       "license": "CC BY-NC 4.0"
-    }
+    },
+    "tire": "^forMayaAOphong2$",
+    "hide": [],
+    "hideMaterial": [
+      "VRayMtl1"
+    ]
   },
   "monster": {
     "file": "monster.glb",
     "merge": true,
     "lazy": true,
-    "paintMaterial": "^mat20__Instance$",
+    "paintMaterial": "^MaterialStandart__Instance$",
     "credit": {
       "title": "Unnecessarily ridiculous truck",
       "author": "austinchasejez23",
       "url": "https://sketchfab.com/3d-models/unnecessarily-ridiculous-truck-47a81e647e58465caa0aeed62851e33f",
       "license": "CC BY-NC 4.0"
     },
-    "flip": true
+    "flip": true,
+    "tire": "^mat20__Instance$",
+    "tireMax": 0.25,
+    "materialColors": {
+      "mat20__Instance": "#202124"
+    }
   },
   "humvee": {
     "file": "humvee.glb",
     "lazy": true,
     "paintMaterial": "^$",
-    "spin": "^(wheel|tire)\\d?$",
     "credit": {
       "title": "M1151 HMMWV LRAS3",
       "author": "42manako",
       "url": "https://sketchfab.com/3d-models/m1151-hmmwv-lras3-1af4881bea4745329d8bc285b4b3ac46",
       "license": "CC BY-NC 4.0"
     },
-    "flip": true
+    "flip": true,
+    "tire": "wheel"
   },
   "vision": {
     "file": "vision.glb",
@@ -133,7 +146,8 @@
     },
     "hide": [
       "maybachv6_frame"
-    ]
+    ],
+    "tire": "^maybachv6_tire$"
   },
   "muscle": {
     "file": "muscle.glb",
@@ -146,6 +160,7 @@
       "url": "https://sketchfab.com/3d-models/2021-lamborghini-countach-lpi-800-4-d76b94884432422b966d1a7f8815afb5",
       "license": "CC BY-NC 4.0 (reduced to 88k triangles and 1024px textures to load faster)"
     },
-    "flip": true
+    "flip": true,
+    "tire": "^Material\\.025$"
   }
 }

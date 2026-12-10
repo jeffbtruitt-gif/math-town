@@ -203,7 +203,8 @@ export function buildCarMesh(key, paint, { builtin = false } = {}) {
   flame.position.set(0, lift + bottom + 0.3, rear - 0.95);
   flame.visible = false;
   g.add(flame);
-  return { group: g, wheels, frontWheels, flame, tailM };
+  const springs = addSuspension(g, wheels, 0.4);
+  return { group: g, body: springs, wheels, frontWheels, flame, tailM };
 }
 
 // Merge a group's direct mesh children that share a material into one mesh each (fewer draw calls).
@@ -228,9 +229,26 @@ function mergeByMaterial(group, keepSeparate = [], filter = () => true) {
   }
 }
 
+// Suspension: put everything except the wheels (and the under-glow) on a "body" pivot about wheel-centre
+// height, so the body can lean back, dip forward and roll in turns while the wheels stay on the road.
+function addSuspension(g, keepOut, pivotY) {
+  const body = new THREE.Group(); body.name = 'body'; body.position.y = pivotY;
+  const inner = new THREE.Group(); inner.position.y = -pivotY; body.add(inner);
+  for (const c of [...g.children]) if (!keepOut.includes(c)) inner.add(c);
+  g.add(body);
+  return body;
+}
+
 function buildFromModel(key, paint) {
   const g = new THREE.Group();
-  g.add(cloneModel(key, paint));
+  const model = cloneModel(key, paint);
+  g.add(model);
+  // wheels cut out of the model when it loaded: move them up next to the body
+  const freeWheels = [];
+  for (let q = 0; q < 4; q++) {
+    const steer = model.getObjectByName('wheelSteer' + q); if (!steer) continue;
+    g.add(steer); freeWheels.push({ steer, spin: steer.children[0], front: steer.userData.front, r: steer.userData.r });
+  }
   const box = new THREE.Box3().setFromObject(g);
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.6, 10), lam('#4fc3ff', { emissive: '#1e88e5', transparent: true, opacity: 0.85 }));
   flame.rotation.x = -Math.PI / 2;
@@ -249,7 +267,10 @@ function buildFromModel(key, paint) {
       if (z > 0) frontWheels.push(w);
     }
   }
-  return { group: g, wheels, frontWheels, modelSpin: mw.spin, modelSteer: mw.steer, flame, tailM: lam('#000000') };
+  const keepOut = [...wheels, ...freeWheels.map((w) => w.steer)];
+  const pivotY = freeWheels.length ? freeWheels[0].steer.position.y : W ? W.r : 0.4;
+  const body = addSuspension(g, keepOut, pivotY);
+  return { group: g, body, wheels, frontWheels, freeWheels, modelSpin: mw.spin, modelSteer: mw.steer, flame, tailM: lam('#000000') };
 }
 
 // Turn a car's stats and upgrades into physics numbers.
@@ -601,6 +622,24 @@ export class Car {
     if (flipA) { // turn around the middle of the car, not its wheels
       const c = 0.8, dy = c - c * Math.cos(flipA), dz = -c * Math.sin(flipA);
       g.position.x += fx * dz; g.position.z += fz * dz; g.position.y += dy;
+    }
+    // --- suspension: lean back when speeding up, dip forward when braking, roll outward in turns ---
+    if (this.mesh.body && dt > 0) {
+      const S = this.susp || (this.susp = { p: 0, pv: 0, r: 0, rv: 0, aL: 0, lastV: vF, lastH: this.heading });
+      const accel = (vF - S.lastV) / dt; let dh = this.heading - S.lastH; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      S.lastV = vF; S.lastH = this.heading;
+      S.aL += (Math.max(-40, Math.min(40, accel)) - S.aL) * Math.min(1, dt * 8);  // smooth the push of the engine / brakes
+      const lat = this.air ? 0 : vF * (dh / dt);                                     // sideways push in a turn
+      const tp = this.air ? 0 : Math.max(-0.055, Math.min(0.055, -S.aL * 0.0034));   // nose up when speeding up, down when braking (about 3 degrees)
+      const tr = Math.max(-0.06, Math.min(0.06, lat * 0.0033));                      // body rolls to the outside of the turn
+      const K = 95, C = 9.5; // spring stiffness and damping: a little bounce, then it settles
+      S.pv += (K * (tp - S.p) - C * S.pv) * dt; S.p += S.pv * dt;
+      S.rv += (K * (tr - S.r) - C * S.rv) * dt; S.r += S.rv * dt;
+      this.mesh.body.rotation.set(S.p, 0, S.r);
+    }
+    for (const w of this.mesh.freeWheels || []) {
+      w.spin.rotation.x += (vF / Math.max(0.2, w.r)) * dt;                          // roll at the speed the car is going
+      if (w.front) w.steer.rotation.y += ((this.steer || 0) * 0.42 - w.steer.rotation.y) * Math.min(1, dt * 12);
     }
     for (const w of this.mesh.wheels) w.children[0].rotation.x += vF * dt * 1.6;
     for (const w of this.mesh.modelSpin || []) w.node.rotation[w.axis] += w.sign * vF * dt * 1.6;
