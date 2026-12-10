@@ -61,7 +61,9 @@ export class EngineSound {
     this.o2.frequency.setTargetAtTime(f * 1.5, t, 0.05);
     this.sub.frequency.setTargetAtTime(f / 2, t, 0.05);
     this.filter.frequency.setTargetAtTime(350 + rpm * (900 + e * 220 + tb * 250) + (throttle ? 250 : 0), t, 0.08);
-    const vol = (0.035 + e * 0.007 + tb * 0.008) * (throttle ? 1 : 0.65) * (0.6 + rpm * 0.6);
+    // no idle drone: the engine is only heard on the gas or while rolling (fades out as the car stops)
+    const moving = Math.min(1, Math.max(0, (r - 0.015) / 0.08));
+    const vol = (0.035 + e * 0.007 + tb * 0.008) * (throttle ? 1 : 0.65 * moving) * (0.6 + rpm * 0.6);
     this.master.gain.setTargetAtTime(vol, t, 0.08);
     // Turbo spools up while you hold the gas
     if (tb > 0) {

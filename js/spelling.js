@@ -79,11 +79,36 @@ export function openSpellingSchool(game, station) {
   const card = openModal(`<div id="sp" class="spell"></div>`, { wide: true, onClose: () => { if (window.speechSynthesis) speechSynthesis.cancel(); document.removeEventListener('keydown', onKey, true); game.persist(); } });
   const box = $('#sp', card);
   const isEs = () => (list?.lang || 'en').startsWith('es');
+  const muted = () => !!(game.isMuted && game.isMuted());
+  // Sound matters here (the words are read aloud), so the pop-up has its own sound switch, and a banner when it's off.
   const header = () => `
     <div class="ms-head" style="--sc:${station.color}">
       <div><span class="ms-icon">${station.icon}</span> <b>${esc(station.name)}</b></div>
-      <div class="ms-meta">${data ? `${esc(data.label || 'This week')}` : ''} · Wallet ${coins(save.coins)}</div>
-    </div>`;
+      <div class="ms-meta">${data ? `${esc(data.label || 'This week')}` : ''} · Wallet ${coins(save.coins)}
+        <button class="sp-sound ${muted() ? 'off' : ''}" id="spSound" title="${muted() ? 'Turn sound on' : 'Turn sound off'}">${muted() ? '🔇 Sound off' : '🔊 Sound on'}</button></div>
+    </div>
+    ${muted() ? `<div class="sp-muted">🔇 Sound is off, so you won't hear the words. <button class="btn" id="spUnmute">🔊 Turn sound on</button></div>` : ''}`;
+  const toggleSound = (on) => {
+    game.setMuted && game.setMuted(!on);
+    const t = box.querySelector('.ms-head'), banner = box.querySelector('.sp-muted');
+    if (banner) banner.remove();
+    const b = $('#spSound', box);
+    if (b) { b.classList.toggle('off', !on); b.textContent = on ? '🔊 Sound on' : '🔇 Sound off'; b.title = on ? 'Turn sound off' : 'Turn sound on'; }
+    if (!on && t) t.insertAdjacentHTML('afterend', `<div class="sp-muted">🔇 Sound is off, so you won't hear the words. <button class="btn" id="spUnmute">🔊 Turn sound on</button></div>`);
+    if (on && queue[idx] && $('#hear', box)) say(queue[idx], list.lang || 'en-US', slow, $('#hear', box));
+  };
+  box.addEventListener('click', (e) => {
+    if (e.target.closest('#spUnmute')) toggleSound(true);
+    else if (e.target.closest('#spSound')) toggleSound(muted());
+  });
+  const speak = (word, lang, sl, btn) => {
+    if (muted()) { // don't read it out while the game is muted; point at the switch instead
+      const banner = box.querySelector('.sp-muted');
+      if (banner) { banner.classList.remove('flash'); void banner.offsetWidth; banner.classList.add('flash'); }
+      return;
+    }
+    say(word, lang, sl, btn);
+  };
 
   box.innerHTML = `${header()}<div class="ms-body"><p class="sp-wait">📚 Getting this week's spelling words…</p></div>`;
   loadSpellingWords().then((d) => {
@@ -140,10 +165,10 @@ export function openSpellingSchool(game, station) {
     dots.forEach((d, i) => { d.className = i < idx ? (results[i] ? 'c' : 'w') : i === idx ? 'cur' : ''; });
     renderTyped();
     const hear = $('#hear', box);
-    hear.onclick = () => say(queue[idx], list.lang || 'en-US', slow, hear);
-    $('#slow', box).onclick = (e) => { slow = !slow; e.currentTarget.classList.toggle('on', slow); say(queue[idx], list.lang || 'en-US', slow, hear); };
+    hear.onclick = () => speak(queue[idx], list.lang || 'en-US', slow, hear);
+    $('#slow', box).onclick = (e) => { slow = !slow; e.currentTarget.classList.toggle('on', slow); speak(queue[idx], list.lang || 'en-US', slow, hear); };
     box.querySelectorAll('.key').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 130); press(b.dataset.k); }));
-    setTimeout(() => say(queue[idx], list.lang || 'en-US', slow, hear), 350); // reads the word out by itself
+    setTimeout(() => speak(queue[idx], list.lang || 'en-US', slow, hear), 350); // reads the word out by itself
   }
   const results = []; // per position in the queue: true = right first go
 
@@ -195,7 +220,7 @@ export function openSpellingSchool(game, station) {
     row.innerHTML = `<button class="btn big" id="nextW">${idx + 1 < queue.length ? 'Next word ➜' : 'See my score ➜'}</button>${ok ? '' : `<button class="btn ghost" id="again">🔊 Hear it again</button>`}`;
     fb.appendChild(row);
     $('#nextW', row).onclick = () => { idx++; if (idx < queue.length) showWord(); else finish(); };
-    const ag = $('#again', row); if (ag) ag.onclick = () => say(word, list.lang || 'en-US', true);
+    const ag = $('#again', row); if (ag) ag.onclick = () => speak(word, list.lang || 'en-US', true);
     setTimeout(() => $('#nextW', row)?.focus(), 30);
   }
 

@@ -44,7 +44,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 10 · build 100'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 10 · build 102'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -282,6 +282,8 @@ const game = {
     UI.toast(`🚗 Now driving the ${CARS[k].name}`);
   },
   sfx(name) { sfx(name); },
+  isMuted() { return muted; },
+  setMuted(m) { toggleMute(!!m); },
 };
 
 function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }

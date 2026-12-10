@@ -299,3 +299,8 @@ body.touch .hint-keys { display: none; }
 .chip.c { background: #d9f5e3; color: #14532d; }
 .chip.w { background: #fde2e0; color: #7f1d1d; }
 @media (max-width: 640px) { .key { min-width: 28px; height: 46px; font-size: 18px; } .krow { gap: 4px; } .key.wide { min-width: 84px; } .tl { width: 32px; height: 42px; font-size: 22px; } .sp-lists { grid-template-columns: 1fr; } }
+.sp-sound { margin-left: 10px; border: 0; border-radius: 999px; padding: 6px 12px; font: 800 14px system-ui; background: rgba(255,255,255,0.92); color: #1f2937; cursor: pointer; }
+.sp-sound.off { background: #ffd54f; color: #3b2a00; }
+.sp-muted { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; background: #fff4cc; color: #5b4300; font-weight: 800; font-size: 17px; padding: 12px 16px; }
+.sp-muted.flash { animation: spFlash 0.6s 2; }
+@keyframes spFlash { 50% { background: #ffd54f; } }

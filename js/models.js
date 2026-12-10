@@ -331,7 +331,9 @@ export let SCHOOL_MODEL = null;
 export async function loadSchoolModel(url = 'models/buildings/school.glb', width = 40, yStretch = 2) {
   try {
     const root = (await new GLTFLoader().loadAsync(url)).scene;
-    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    // its one material is marked see-through (for the fences in its texture), which made the whole school draw
+    // half-transparent: draw it solid and just cut out the clear pixels; walls are single faces, so both sides
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; for (const m of [].concat(o.material)) { m.transparent = false; m.depthWrite = true; m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.needsUpdate = true; } } });
     root.updateMatrixWorld(true);
     let box = new THREE.Box3().setFromObject(root);
     const size = box.getSize(new THREE.Vector3()), s = width / Math.max(size.x, size.z);
