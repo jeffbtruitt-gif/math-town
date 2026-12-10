@@ -1415,6 +1415,31 @@ export function buildWorld(scene, renderer) {
   const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: waterTex, normalMap: ripples, normalScale: new THREE.Vector2(0.55, 0.55), color: '#ffffff', transparent: true, opacity: 0.93, roughness: 0.05, metalness: 0.15, envMapIntensity: 1.25 }));
   water.rotation.x = -Math.PI / 2; water.position.set(0, RIVER.water, 0); scene.add(water);
   if (renderer) tropicalWater(renderer, tgeo, water.material);
+  // Other islands far out on the horizon: hazy blue-green peaks, like the view from any tropical beach
+  {
+    const hz = seeded(5150), haze = new THREE.Color('#9fb6c8');
+    const isleMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
+    const spots = [[-0.35, 1000, 120, 70], [0.25, 1060, 80, 46], [1.05, 980, 150, 88], [2.3, 1040, 110, 60], [3.0, 1000, 70, 38], [4.0, 1080, 130, 75], [5.2, 1020, 90, 52]];
+    for (const [ang, dist, rad, h] of spots) {
+      const geo = new THREE.SphereGeometry(1, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+      const pos = geo.attributes.position, col = []; // a dome pulled into a ridge of peaks
+      const p1 = hz() * 6, p2 = hz() * 6, stretch = 1.4 + hz() * 1.2;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = Math.atan2(z, x);
+        const ridge = 0.55 + 0.25 * Math.sin(a * 3 + p1) + 0.15 * Math.sin(a * 7 + p2) + 0.06 * Math.sin(a * 17 + p1 * 2);
+        const bumps = 1 + 0.12 * Math.sin(x * 11 + p1) * Math.sin(z * 9 + p2) + 0.06 * Math.sin(x * 23 + z * 19);
+        const yy = Math.pow(y, 1.6) * ridge * (y > 0.05 ? bumps : 1);
+        pos.setXYZ(i, x * rad * stretch, yy * h - 2, z * rad);
+        const c = new THREE.Color().setHSL(0.30 + hz() * 0.04, 0.45, 0.09 + yy * 0.05).lerp(haze, 0.5);
+        col.push(c.r, c.g, c.b);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, isleMat);
+      m.position.set(Math.cos(ang) * dist, RIVER.water, Math.sin(ang) * dist); m.rotation.y = -ang + hz() * 0.6;
+      m.name = 'farIsland'; scene.add(m);
+    }
+  }
   // River banks block cars except on bridges
   const xs = [RIVER.west - 14, ...GX, ISLAND.town + 30];
   for (let i = 0; i < xs.length - 1; i++) {
