@@ -24,9 +24,12 @@ export function loadSpellingWords(force = false) {
   if (wordsPromise && !force) return wordsPromise;
   wordsPromise = Promise.all(SOURCES.map((u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
     .then((all) => {
-      const good = all.filter((d) => d && Array.isArray(d.lists) && d.lists.some((l) => Array.isArray(l.words) && l.words.length));
+      // the newest week wins, even if it has no words (then the game says so rather than reusing an old week)
+      const good = all.filter((d) => d && Array.isArray(d.lists));
       good.sort((a, b) => String(b.weekOf || '').localeCompare(String(a.weekOf || '')));
-      return good[0] || null;
+      const d = good[0];
+      if (d) d.lists = d.lists.filter((l) => Array.isArray(l.words) && l.words.length);
+      return d && d.lists.length ? d : null;
     });
   return wordsPromise;
 }
