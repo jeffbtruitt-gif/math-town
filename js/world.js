@@ -326,7 +326,7 @@ function tropicalWater(renderer, groundGeo, mat) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D depthMap; uniform sampler2D nearMap; uniform float uTime; varying vec2 vWXZ; float wFoam;
+uniform sampler2D depthMap; uniform sampler2D nearMap; uniform float uTime; varying vec2 vWXZ; float wFoam; vec2 wSwell;
 float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
@@ -335,6 +335,12 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   vec2 duv = vec2((vWXZ.x + ${H.toFixed(1)}) / ${WATER_SPAN.toFixed(1)}, (${H.toFixed(1)} - vWXZ.y) / ${WATER_SPAN.toFixed(1)});
   float inside = step(0.0, duv.x) * step(duv.x, 1.0) * step(0.0, duv.y) * step(duv.y, 1.0);
   float d = mix(1.0, texture2D(depthMap, duv).r, inside) * ${DEPTH_MAX.toFixed(1)}; // metres of water here
+  // swell: low waves rolling in toward the beach, steepening in the shallows (tilts the surface; see the normals)
+  vec2 ge = vec2(${(2 / 1024).toFixed(5)}, 0.0);
+  vec2 grad = vec2(texture2D(depthMap, duv + ge.xy).r - texture2D(depthMap, duv - ge.xy).r, texture2D(depthMap, duv + ge.yx).r - texture2D(depthMap, duv - ge.yx).r);
+  float gl = length(grad);
+  float swellPh = d * 2.2 + uTime * 1.25;
+  wSwell = gl > 1e-5 ? -(grad / gl) * cos(swellPh) * 0.32 * smoothstep(0.08, 0.5, d) * (1.0 - smoothstep(1.6, 3.2, d)) * inside : vec2(0.0);
   float var = dot(diffuseColor.rgb, vec3(0.33)) / max(dot(diffuse, vec3(0.33)), 0.001); // the old ripple-colour noise, as a brightness wobble
   float nearLand = inside * texture2D(nearMap, duv).r;
   float open = (1.0 - smoothstep(0.03, 0.45, nearLand)) * smoothstep(1.6, 2.6, d); // open sea, away from every beach
@@ -353,7 +359,7 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   // surf: a foam line right at the shore that swells and pulls back, plus thin lines of waves rolling in
   float n = wNoise(vWXZ * 0.55 + vec2(uTime * 0.3, uTime * 0.2)) * 0.6 + wNoise(vWXZ * 1.7 - uTime * 0.4) * 0.4;
   float edge = 1.0 - smoothstep(0.0, 0.07 + 0.09 * (0.5 + 0.5 * sin(uTime * 1.1 + vWXZ.x * 0.05 + vWXZ.y * 0.04)), d);
-  float rollers = smoothstep(0.82, 0.98, sin(d * 4.2 - uTime * 1.6 + n * 1.5)) * (1.0 - smoothstep(0.3, 1.6, d)) * inside;
+  float rollers = smoothstep(0.86, 0.99, sin(swellPh + 1.2 + n * 0.8)) * (1.0 - smoothstep(0.3, 1.6, d)) * inside;
   wFoam = clamp(edge * smoothstep(0.3, 0.7, n + 0.1) + rollers * smoothstep(0.35, 0.7, n) * 0.85, 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.99, 1.0) * diffuse, wFoam);
   diffuseColor.a = max(diffuseColor.a, wFoam * 0.95);
@@ -371,7 +377,8 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
     float vd = length(vViewPosition); // fine ripples fade out with distance before their repeating tiles can show
     vec2 rip = n0.xy * 0.45 * (1.0 - smoothstep(15.0, 90.0, vd)) + n1.xy * 0.45 * (1.0 - 0.75 * smoothstep(60.0, 300.0, vd)) + n2.xy * 0.35 + n3.xy * (0.2 + 0.25 * smoothstep(100.0, 400.0, vd));
     vec3 mapN = vec3(rip * mix(1.0, 0.45, smoothstep(30.0, 260.0, vd)), 1.0);
-    mapN.xy *= mix(1.0, 0.35, wFoam);`));
+    mapN.xy *= mix(1.0, 0.35, wFoam);
+    mapN.xy += wSwell;`));
   };
   mat.needsUpdate = true;
   return rt;
