@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DOCKS } from './world.js';
 import { Wake } from './boat.js';
 import { buildWorld, WATER_TIME, WATER_DETAIL, onSand, sandY, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
-import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R } from './terrain.js';
+import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R, CAMPUS } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
 import { CARS, PAYOUT, REPAIR, LOANER, ARMOR_DAMAGE } from './data.js';
@@ -44,7 +44,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 10 · build 102'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 10 · build 103'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -198,7 +198,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 
 $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Building the town…</p></div>';
 $('#start').classList.add('open');
-await Promise.all([loadCarModels(), loadHouseModels(), loadSchoolModel(), loadFacadeKit(), loadStreetProps()]);
+await Promise.all([loadCarModels(), loadHouseModels(), loadSchoolModel('models/buildings/school.glb', 100, 1.8), loadFacadeKit(), loadStreetProps()]);
 loadSpellingWords(); // fetch this week's words in the background
 const world = buildWorld(scene, renderer);
 const race = new Race(scene);
@@ -500,6 +500,10 @@ for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
   const span = WORLD_HALF + ROAD_HALF;
   for (const l of GX) { const [ax] = toMM(l, 0); c.fillRect(ax - ROAD_HALF * MS, toMM(0, span)[1], ROAD_HALF * 2 * MS, span * 2 * MS); }
   for (const l of GZ) { const [x0, az] = toMM(span, l); const [x1] = toMM(GRID_WEST, l); c.fillRect(x0, az - ROAD_HALF * MS, x1 - x0, ROAD_HALF * 2 * MS); }
+  { // the school campus covers the roads that used to cross it
+    const [ax, az] = toMM(CAMPUS.x0 + ROAD_HALF, CAMPUS.z0 + ROAD_HALF), [bx, bz] = toMM(CAMPUS.x1 - ROAD_HALF, CAMPUS.z1 - ROAD_HALF);
+    c.fillStyle = '#7fbf6a'; c.fillRect(Math.min(ax, bx), Math.min(az, bz), Math.abs(bx - ax), Math.abs(bz - az)); c.fillStyle = '#4a4f57';
+  }
   c.strokeStyle = '#4a4f57'; c.lineWidth = HROAD_HALF * 2 * MS; c.lineJoin = c.lineCap = 'round';
   for (const r of HROADS) {
     c.beginPath(); r.samples.forEach((p, i) => { const [x, y] = toMM(p.x, p.z); if (i) c.lineTo(x, y); else c.moveTo(x, y); });

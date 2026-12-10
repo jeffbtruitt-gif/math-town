@@ -6,7 +6,7 @@ import { ROAD_HALF, SIDEWALK, heightAt } from './terrain.js';
 
 // gates: [x, z, heading the road runs]; 0 = north-south road, PI/2 = east-west road
 export const GATES = [
-  [90, 0, 0], [90, 70, 0], [40, 90, Math.PI / 2], [-30, 55, 0], [-30, -20, 0], [-30, -120, 0], [0, -150, Math.PI / 2], [90, -120, 0], [90, -14, 0],
+  [90, 0, 0], [90, 70, 0], [40, 90, Math.PI / 2], [0, 30, Math.PI / 2], [-30, -20, 0], [-30, -120, 0], [0, -150, Math.PI / 2], [90, -120, 0], [90, -14, 0],
 ];
 const R = 9; // how close counts as through the gate
 

@@ -220,7 +220,7 @@ export class Animals {
       }
     }
     // bunnies in the two town parks (away from the fountain in the middle)
-    for (const [cx, cz] of [[0, 60], [60, 120]]) {
+    for (const [cx, cz] of [[60, 60], [60, 120]]) {
       for (let i = 0; i < 6; i++) {
         const b = buildBunny(i % 2 === 1);
         const ang = rnd(0, 6.28), r = rnd(9, 18);
@@ -246,7 +246,7 @@ export class Animals {
       this.add({ kind: 'fox', ...f, x: hx, z: hz, h: rnd(0, 6.28), home: { x: hx, z: hz, r: 35 }, state: 'walk', t: rnd(1, 4), speed: 0, phase: rnd(0, 6), fox: true });
     }
     // squirrels and butterflies in the parks
-    for (const [cx, cz] of [[0, 60], [60, 120]]) {
+    for (const [cx, cz] of [[60, 60], [60, 120]]) {
       for (let i = 0; i < 4; i++) {
         const q = buildSquirrel(), ang = rnd(0, 6.28), r = rnd(10, 20);
         this.add({ kind: 'squirrel', ...q, x: cx + Math.cos(ang) * r, z: cz + Math.sin(ang) * r, h: rnd(0, 6.28), home: { x: cx, z: cz, r: 21 }, state: 'sit', t: rnd(0.3, 2), hop: 0, squirrel: true });

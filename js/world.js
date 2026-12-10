@@ -15,6 +15,7 @@ import { Geysers } from './geyser.js';
 import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
+import { CAMPUS, inCampus, campusBlock } from './terrain.js';
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
   smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand } from './terrain.js';
 import { buildHeights } from './heights.js';
@@ -22,13 +23,13 @@ export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, h
 
 export const STATIONS = [
   { id: 'bank', name: 'Math Bank', type: 'math', eqShare: 0.7, block: [0, 0], color: '#2e7d32', icon: '🏦' },
-  { id: 'kiosk1', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [-60, 60], color: '#1565c0', icon: '❓' },
+  { id: 'kiosk1', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [-60, 0], color: '#1565c0', icon: '❓' },
   { id: 'kiosk2', name: 'Quiz Kiosk', type: 'math', eqShare: 0.25, block: [120, 120], color: '#1565c0', icon: '❓' },
   { id: 'dealer', name: 'Car Dealership', type: 'dealer', block: [60, 0], color: '#c62828', icon: '🚗' },
   { id: 'home', name: 'Home', type: 'home', block: [HOME_LOT.x, HOME_LOT.z], color: '#f9a825', icon: '🏠' },
   { id: 'garageE', name: 'East Garage', type: 'garage', price: 600, block: [120, 60], color: '#6d4c41', icon: '🅿️' },
   { id: 'garageS', name: 'South Garage', type: 'garage', price: 900, block: [-60, -120], color: '#6d4c41', icon: '🅿️' },
-  { id: 'school', name: 'Spelling School', type: 'spell', block: [-60, 0], color: '#3949ab', icon: '🏫' },
+  { id: 'school', name: 'Spelling School', type: 'spell', block: [-30, 90], color: '#3949ab', icon: '🏫' }, // the campus (CAMPUS)
 ];
 // Island banks: reached by boat, and they pay double
 STATIONS.push(
@@ -36,6 +37,8 @@ STATIONS.push(
   { id: 'isle_frac', name: 'Fraction Isle Bank', type: 'math', eqShare: 0.7, block: [330, -338], color: '#6a1b9a', icon: '🏝️', isle: 'frac', payMult: 2 },
 );
 for (const s of STATIONS) s.pad = { x: s.block[0], z: s.block[1] + 17, r: 7 };
+// the school's ring sits at the front of its big campus, its drive running out to the road along the campus's south side
+for (const s of STATIONS) if (s.type === 'spell') { s.pad = { x: CAMPUS.cx, z: CAMPUS.z1 - 22, r: 7 }; s.driveTo = CAMPUS.z1 - ROAD_HALF; }
 // Boat docks: drive onto the ring on land and press E; the boat waits at the end of the jetty
 export const DOCKS = [
   { id: 'pier', name: 'Math Pier', land: { x: 278, z: 136, h: -Math.PI / 2 }, water: { x: 302, z: 136, h: Math.PI / 2 }, jetty: false },
@@ -44,7 +47,7 @@ export const DOCKS = [
   { id: 'frac', name: 'Fraction Isle', land: { x: 297, z: -298, h: Math.PI * 0.75 }, water: { x: 272, z: -273, h: -Math.PI * 0.25 }, jetty: true },
 ];
 
-const PARKS = [[0, 60], [60, 120]];
+const PARKS = [[60, 60], [60, 120]]; // (the middle park moved over when the school campus took its block)
 const DIRT = [[120, -120]]; // hill-climb lot
 const RESIDENTIAL = []; // homes now live up in the Heights (see heights.js)
 const has = (list, cx, cz) => list.some(([a, b]) => a === cx && b === cz);
@@ -83,11 +86,12 @@ export function isRoad(x, z) {
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
   if (z > WORLD_HALF + ROAD_HALF + SIDEWALK - 2) return highRoadDist(x, z) < 6.5 || (Math.abs(x - 30) <= ROAD_HALF && z < 176);
   if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
+  if (inCampus(x, z)) return STATIONS.some((s) => s.type === 'spell' && Math.abs(x - s.pad.x) <= 9 && z >= s.pad.z - 8 && z <= s.driveTo); // only the school's drive
   for (const l of GX) if (Math.abs(x - l) <= edge) return true;
   for (const l of GZ) if (Math.abs(z - l) <= edge) return true;
   for (const s of STATIONS) {
     if (s.type === 'home') continue;
-    if (Math.abs(x - s.pad.x) <= 9 && z >= s.pad.z - 8 && z <= s.block[1] + 30) return true;
+    if (Math.abs(x - s.pad.x) <= 9 && z >= s.pad.z - 8 && z <= (s.driveTo ?? s.block[1] + 30)) return true;
   }
   return false;
 }
@@ -98,6 +102,7 @@ export function surfaceLift(x, z) {
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
   if (x < GRID_WEST - SIDEWALK || Math.abs(x) > lim || Math.abs(z) > lim) return 0.03;
   if (z > BRIDGE.z0 && z < BRIDGE.z1) return 0.03;
+  if (inCampus(x, z)) return 0.14;
   let dr = Infinity;
   for (const l of GX) dr = Math.min(dr, Math.abs(x - l));
   for (const l of GZ) dr = Math.min(dr, Math.abs(z - l));
@@ -1549,7 +1554,7 @@ export function buildWorld(scene, renderer) {
     const rx = new THREE.Mesh(new THREE.PlaneGeometry(xLen, ROAD_HALF * 2), roadMatX);
     rx.rotation.x = -Math.PI / 2; rx.position.set((xRoad0 + xRoad1) / 2, 0.02, l); rx.receiveShadow = true; scene.add(rx);
     for (let p = GRID_WEST + 6; p < WORLD_HALF; p += 8) {
-      if (GX.some((q) => Math.abs(p + 2 - q) < ROAD_HALF + 6)) continue;
+      if (GX.some((q) => Math.abs(p + 2 - q) < ROAD_HALF + 6) || inCampus(p + 2, l, 4)) continue;
       B.box(4, 0.02, 0.4, 'dash', M.dash, { x: p + 2, y: 0.035, z: l });
     }
   }
@@ -1566,6 +1571,7 @@ export function buildWorld(scene, renderer) {
     for (let p = -WORLD_HALF; p < WORLD_HALF; p += 8) {
       if (GZ.some((q) => Math.abs(p + 2 - q) < ROAD_HALF + 6)) continue;
       if (p + 2 > BRIDGE.z0 - 2 && p + 2 < BRIDGE.z1 + 2) continue;
+      if (inCampus(l, p + 2, 4)) continue;
       B.box(0.4, 0.02, 4, 'dash', M.dash, { x: l, y: 0.036, z: p + 2 });
     }
   }
@@ -1573,11 +1579,13 @@ export function buildWorld(scene, renderer) {
   // lane edges and manholes: east-west roads between the north-south ones, and the other way round
   for (const l of GZ) for (let i = 0; i < GX.length - 1; i++) {
     const a = GX[i] + ROAD_HALF + 4.5, b = GX[i + 1] - ROAD_HALF - 4.5, mid = (a + b) / 2, len = b - a;
+    if (inCampus(mid, l)) continue; // no road through the school campus
     for (const sd of [1, -1]) B.box(len, 0.02, 0.25, 'edge', M.edge, { x: mid, y: 0.034, z: l + sd * (ROAD_HALF - 0.5) });
     prop('manhole', mid + (prng() - 0.5) * 12, -0.03, l + (prng() < 0.5 ? -1 : 1) * 3.4, prng() * 6.28);
   }
   for (const l of GX) for (let i = 0; i < GZ.length - 1; i++) {
     const a = GZ[i] + ROAD_HALF + 4.5, b = GZ[i + 1] - ROAD_HALF - 4.5, mid = (a + b) / 2, len = b - a;
+    if (inCampus(l, mid)) continue;
     for (const sd of [1, -1]) {
       if (GZ[i] !== -90) B.box(0.25, 0.02, len, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: mid });
       else for (const [s0, s1] of [[a, BRIDGE.z0], [BRIDGE.z1, b]]) B.box(0.25, 0.02, s1 - s0, 'edge', M.edge, { x: l + sd * (ROAD_HALF - 0.5), y: 0.034, z: (s0 + s1) / 2 });
@@ -1589,7 +1597,9 @@ export function buildWorld(scene, renderer) {
   for (const ix of GX) for (const iz of GZ) {
     for (let k = -5; k <= 5; k += 2) {
       for (const s of [1, -1]) {
+        if (inCampus(ix, iz + s * (ROAD_HALF + 2.4))) continue;
         B.box(0.9, 0.02, 3, 'white', M.white, { x: ix + k * 1.15, y: 0.04, z: iz + s * (ROAD_HALF + 2.4) });
+        if (inCampus(ix + s * (ROAD_HALF + 2.4), iz)) continue;
         if (s > 0 || westArm(ix, iz)) B.box(3, 0.02, 0.9, 'white', M.white, { x: ix + s * (ROAD_HALF + 2.4), y: 0.041, z: iz + k * 1.15 });
       }
     }
@@ -1601,12 +1611,13 @@ export function buildWorld(scene, renderer) {
     for (const sd of [1, -1]) {
       // approaching along z (north-south road): right-hand lane is at x = ix - sd*3.5 when heading -sd
       const zl = iz + sd * (ROAD_HALF + 4.6);
-      if (!(zl > BRIDGE.z0 - 1 && zl < BRIDGE.z1 + 1)) {
+      if (!(zl > BRIDGE.z0 - 1 && zl < BRIDGE.z1 + 1) && !inCampus(ix, zl)) {
         B.box(6.2, 0.02, 0.5, 'white', M.white, { x: ix - sd * 3.3, y: 0.042, z: zl });
         B.add(new THREE.PlaneGeometry(4.4, 2.2), 'stop', stopMat, { x: ix - sd * 3.4, y: 0.043, z: zl + sd * 2.2, rx: -Math.PI / 2, rz: sd > 0 ? Math.PI : 0 });
       }
       if (sd < 0 && !westArm(ix, iz)) continue;
       const xl = ix + sd * (ROAD_HALF + 4.6);
+      if (inCampus(xl, iz)) continue;
       B.box(0.5, 0.02, 6.2, 'white', M.white, { x: xl, y: 0.042, z: iz + sd * 3.3 });
       B.add(new THREE.PlaneGeometry(4.4, 2.2), 'stop', stopMat, { x: xl + sd * 2.2, y: 0.044, z: iz + sd * 3.4, rx: -Math.PI / 2, rz: sd > 0 ? Math.PI / 2 : -Math.PI / 2 });
     }
@@ -1615,6 +1626,7 @@ export function buildWorld(scene, renderer) {
   // Traffic lights: two poles per intersection, each with a signal for each direction.
   // The six light materials are shared, so changing them switches every signal in town at once.
   for (const ix of GX) for (const iz of GZ) {
+    if (inCampus(ix, iz)) continue; // (the crossroads the campus replaced)
     for (const s of [1, -1]) smalls.push(knock.add('signal', ix + s * (ROAD_HALF + 2.6), 0, iz + s * (ROAD_HALF + 2.6), s > 0 ? 0 : Math.PI, 0.3));
   }
   const signals = {
@@ -1639,7 +1651,7 @@ export function buildWorld(scene, renderer) {
   const pool = npcKeys();
   const parked = new NearInstances(95);
   for (const k of pool) parked.addModel(k, buildCarMesh(k).group);
-  const nearDriveway = (x, z) => STATIONS.some((st) => Math.abs(x - st.pad.x) < 14 && Math.abs(z - (st.block[1] + 30)) < 8);
+  const nearDriveway = (x, z) => STATIONS.some((st) => Math.abs(x - st.pad.x) < 14 && Math.abs(z - (st.driveTo ? st.driveTo + ROAD_HALF : st.block[1] + 30)) < 8);
   const parkSegs = [];
   for (const l of GZ) for (let i = 0; i < GX.length - 1; i++) parkSegs.push([l, GX[i], GX[i + 1], 'x']);
   for (const l of GX) for (let i = 0; i < GZ.length - 1; i++) parkSegs.push([l, GZ[i], GZ[i + 1], 'z']);
@@ -1652,7 +1664,7 @@ export function buildWorld(scene, renderer) {
           const x = along === 'x' ? p : off, z = along === 'x' ? off : p;
           if (z > BRIDGE.z0 - 4 && z < BRIDGE.z1 + 4 && along === 'z') continue;
           if (Math.abs(z - RIVER.z) < RIVER.bank + 4) continue;
-          if (nearDriveway(x, z) || Math.abs(x) > WORLD_HALF || Math.abs(z) > WORLD_HALF) continue;
+          if (nearDriveway(x, z) || Math.abs(x) > WORLD_HALF || Math.abs(z) > WORLD_HALF || inCampus(x, z, 3)) continue;
           const ry = along === 'x' ? (sd > 0 ? -Math.PI / 2 : Math.PI / 2) : (sd > 0 ? Math.PI : 0);
           if (pool.length) parked.place(pool[Math.floor(rng() * pool.length)], x, 0, z, ry);
           else {
@@ -1707,6 +1719,7 @@ export function buildWorld(scene, renderer) {
   let shopI = 0;
   const riverside = (cz) => cz === RIVER.z;
   for (const cx of BX) for (const cz of BZ) {
+    if (campusBlock(cx, cz)) continue; // the school campus is built on its own below
     // Sidewalks + curb (riverside blocks only get the sidewalks along the east-west roads)
     if (!riverside(cz)) {
       B.box(inner * 2 + SIDEWALK * 2, 0.12, inner * 2 + SIDEWALK * 2, 'sidewalk', M.sidewalk, { x: cx, y: 0.06, z: cz });
@@ -1961,11 +1974,49 @@ export function buildWorld(scene, renderer) {
     }
   }
 
+  // ---- The school campus: four blocks joined into one lot, the school model filling it ----
+  {
+    const C = CAMPUS, st = STATIONS.find((s) => s.type === 'spell');
+    const W = C.x1 - C.x0 - ROAD_HALF * 2, D = C.z1 - C.z0 - ROAD_HALF * 2, cin = W / 2 - SIDEWALK; // 106 m to the road edges; 50 m to the lawn edge
+    B.box(W, 0.12, D, 'sidewalk', M.sidewalk, { x: C.cx, y: 0.06, z: C.cz });
+    B.box(cin * 2 + 0.4, 0.2, cin * 2 + 0.4, 'curb', M.curb, { x: C.cx, y: 0.02, z: C.cz });
+    const gm = new THREE.Mesh(new THREE.PlaneGeometry(cin * 2, cin * 2), texMat('grass', 12, 12, { color: '#ffffff' }));
+    gm.rotation.x = -Math.PI / 2; gm.position.set(C.cx, 0.13, C.cz); gm.receiveShadow = true; scene.add(gm);
+    const front = st.pad.z - 10; // where the school's own front lawn ends and the drive begins
+    let depth = 70;
+    if (SCHOOL_MODEL) {
+      const school = SCHOOL_MODEL.scene.clone(true);
+      depth = SCHOOL_MODEL.size.z;
+      school.position.set(C.cx, 0.16, front - depth / 2); scene.add(school);
+      colliders.push({ minX: C.cx - SCHOOL_MODEL.size.x / 2, maxX: C.cx + SCHOOL_MODEL.size.x / 2, minZ: front - depth, maxZ: front - 10 }); // the buildings, track and fields
+    } else {
+      const b = makeStationBuilding(scene, B, { ...st, block: [C.cx, front - 4] });
+      colliders.push({ minX: C.cx - b.w / 2, maxX: C.cx + b.w / 2, minZ: front - 10 - b.d / 2, maxZ: front - 10 + b.d / 2 });
+    }
+    // the drive from the road up to the ring
+    const lotLen = C.z1 - ROAD_HALF - front;
+    const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, lotLen), texMat('lot', 2, lotLen / 9));
+    lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.17, front + lotLen / 2); lot.receiveShadow = true; scene.add(lot);
+    st.portal = makePortal(st.color, st.pad.r, st.pad.x, 0, st.pad.z); scene.add(st.portal);
+    const label = labelSprite(`${st.icon} ${st.name}`, '#ffffff', '#1b1b1b', 1.4);
+    label.position.set(C.cx, (SCHOOL_MODEL ? SCHOOL_MODEL.size.y : 10) + 10, front - 20); scene.add(label);
+    beacons.push({ st, label });
+    // street lamps round the campus (not across the drive), trees along the front lawns
+    for (let t = -cin + 8; t <= cin - 8; t += 23) {
+      for (const [sx, sz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const px = C.cx + sx * (cin + 1.6) + (sz ? t : 0), pz = C.cz + sz * (cin + 1.6) + (sx ? t : 0);
+        if (sz === 1 && Math.abs(px - st.pad.x) < 14) continue;
+        addLamp(px, 0, pz, sx, sz);
+      }
+    }
+    for (const x of [C.cx - 44, C.cx - 32, C.cx - 20, C.cx + 20, C.cx + 32, C.cx + 44]) addTree(x, C.z1 - ROAD_HALF - SIDEWALK - 4);
+  }
+
   // Grass tufts on every lawn (not on roads, lots, paths or inside buildings)
   const grassSpots = [];
   const blocked = (x, z) => colliders.some((b) => !b.soft && x > b.minX - 0.6 && x < b.maxX + 0.6 && z > b.minZ - 0.6 && z < b.maxZ + 0.6);
   for (const cx of BX) for (const cz of BZ) {
-    if (has(DIRT, cx, cz)) continue;
+    if (has(DIRT, cx, cz) || campusBlock(cx, cz)) continue;
     const st = stationAt(cx, cz);
     if (st && (st.type === 'home' || st.type === 'spell')) continue; // the house changes size, so its lawn stays plain (and the school campus has its own)
     const park = has(PARKS, cx, cz);
@@ -2533,7 +2584,7 @@ export function buildPickups(scene, count = 30) {
         const off = (rng() < 0.5 ? -1 : 1) * 3;
         if (rng() < 0.5) { x = Math.max(GRID_WEST + 4, along); z = GZ[Math.floor(rng() * GZ.length)] + off; } else { x = GX[Math.floor(rng() * GX.length)] + off; z = along; }
       }
-      if (!STATIONS.some((s) => Math.hypot(x - s.pad.x, z - s.pad.z) < 12)) return [x, z];
+      if (!STATIONS.some((s) => Math.hypot(x - s.pad.x, z - s.pad.z) < 12) && !inCampus(x, z, 2)) return [x, z];
     }
   };
   for (let i = 0; i < count; i++) {
@@ -2560,7 +2611,7 @@ export function buildPickups(scene, count = 30) {
     const span = 8 + r.H * 7, n = r.mega ? 8 : 5;
     for (let k = 0; k < n; k++) { const d = 3 + k * (span / n); sky(lx + r.s * d, lz + r.c * d, g0 + r.H + 0.6 + r.H * 0.95 * Math.sin(Math.PI * (d + 2) / (span + 4))); }
   }
-  const hops = [[0, -150], [60, -90], [120, -30], [-60, 30], [0, 90], [60, 150], [120, 90], [-60, -90]];
+  const hops = [[0, -150], [60, -90], [120, -30], [-60, 30], [60, 90], [60, 150], [120, 90], [-60, -90]];
   hops.forEach(([x, z], i) => {
     const alongX = i % 2 === 0; // over an east-west street or a north-south one
     for (let k = -1; k <= 1; k++) { const cx = alongX ? x + k * 4 : GX[Math.floor(i / 2) % GX.length], cz = alongX ? z : BZ[i % BZ.length] + k * 4; sky(cx, cz, heightAt(cx, cz) + 2.2); }
