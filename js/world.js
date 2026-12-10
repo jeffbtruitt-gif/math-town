@@ -338,6 +338,9 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   vec3 c = mix(shallow, turq, smoothstep(0.15, 1.8, d));
   c = mix(c, deep, smoothstep(2.2, 6.0, d));
   c = mix(c, mix(deep, ocean, smoothstep(0.5, 1.0, open)), smoothstep(0.0, 0.6, open));
+  // dark patches of coral and sea grass on the lagoon floor, seen through the water
+  float reef = smoothstep(0.58, 0.78, wNoise(vWXZ * 0.045 + 3.1) * 0.7 + wNoise(vWXZ * 0.21) * 0.3) * smoothstep(0.7, 1.4, d) * (1.0 - open) * inside;
+  c *= mix(vec3(1.0), vec3(0.42, 0.66, 0.62), reef * 0.75);
   diffuseColor.rgb = c * diffuse * mix(0.9, 1.12, clamp(var - 0.6, 0.0, 1.0));
   diffuseColor.a = opacity * mix(0.3, 0.88, smoothstep(0.0, 2.6, d)); // you can see the sand through the shallows
   diffuseColor.a = mix(diffuseColor.a, opacity, open);
