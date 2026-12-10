@@ -209,7 +209,7 @@ export class Downtown {
       g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(6).fill(out).flat(), 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
-      inside[rng() < 0.22 ? 1 : 0].push(g);
+      inside[rng() < 0.38 ? 1 : 0].push(g); // more rooms with their lights on (they glow at night)
     }
     inside.forEach((list, i) => this.inside[i].push(...list));
     const g = new THREE.BufferGeometry();

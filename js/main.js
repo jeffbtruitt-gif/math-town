@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DOCKS } from './world.js';
 import { Wake } from './boat.js';
-import { buildWorld, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE } from './world.js';
+import { buildWorld, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
@@ -28,6 +28,7 @@ import { CarWash } from './carwash.js';
 import { Stunts } from './stunts.js';
 import { Snow } from './holiday.js';
 import { Animals } from './animals.js';
+import { NearGrass } from './neargrass.js';
 import { Fishing, FISH_SPOTS } from './fishing.js';
 import { QuickFix, QUICK_FIX, quickFixCost } from './quickfix.js';
 import { Finds, FINDS, FIND_REWARD, FIND_BONUS } from './finds.js';
@@ -41,7 +42,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 9 · build 71'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 9 · build 72'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -120,9 +121,9 @@ let quality = localStorage.getItem('mathtown.quality') || (isTouch ? 'low' : 'me
 let composer = null;
 let resScale = 1; // dynamic resolution (see adaptResolution)
 const QUALITY = {
-  low:    { ratio: 1, shadows: false, ao: false, bloom: false, trees: 70, detail: 70, shadowMap: 1024 },
-  medium: { ratio: 1.5, shadows: true, ao: false, bloom: true, trees: 120, detail: 110, shadowMap: 2048 },
-  high:   { ratio: 2, shadows: true, ao: true, bloom: true, trees: 170, detail: 160, shadowMap: 4096 },
+  low:    { ratio: 1, shadows: false, ao: false, bloom: false, trees: 70, detail: 70, shadowMap: 1024, grass: 0 },
+  medium: { ratio: 1.5, shadows: true, ao: false, bloom: true, trees: 120, detail: 110, shadowMap: 2048, grass: 28 },
+  high:   { ratio: 2, shadows: true, ao: true, bloom: true, trees: 170, detail: 160, shadowMap: 4096, grass: 36 },
 };
 // Finishing touch on Medium and High: a little more colour and contrast, and a soft darkening at the edges
 // of the screen that draws the eye to the car. One cheap full-screen pass.
@@ -198,6 +199,7 @@ const stunts = new Stunts(scene, world.colliders);
 const snow = new Snow(scene);
 const finds = new Finds(scene, world.colliders, world.smalls);
 // extras: if one of these ever fails to build, the game still starts without it
+const nearGrass = safe('build close-up grass', () => new NearGrass(scene, world.grassSpots || [], { isRoad })) || { update() {} };
 const animals = safe('build animals', () => new Animals(scene)) || { update() {} };
 const fishing = safe('build fishing', () => new Fishing(scene)) || { update() {} };
 let nearFish = null;
@@ -221,7 +223,7 @@ safe('texture filtering', () => {
     const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const m of mats) for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) {
       const t = m[k]; if (!t || !t.isTexture || seen.has(t)) continue;
-      seen.add(t); if (t.anisotropy < maxA) { t.anisotropy = maxA; if (t.image) t.needsUpdate = true; } // (still-loading textures pick it up when they arrive)
+      seen.add(t); if (t.anisotropy < maxA) { t.anisotropy = maxA; const im = t.image; if (im && (im.width || im.data) && im.complete !== false) t.needsUpdate = true; } // (still-loading textures pick it up when they arrive)
     }
   });
 });
@@ -929,6 +931,7 @@ function frame(now) {
     safe('clouds', () => { for (const c of world.clouds) { c.position.x += dt * 2; if (c.position.x > 380) c.position.x = -380; } });
     safe('signals', () => { world.signals.set(now / 1000); });
     safe('grass', () => { world.grassTime.value = now / 1000; });
+    safe('close-up grass', () => nearGrass.update(dt, camera.position.x * 0.4 + car.x * 0.6, camera.position.z * 0.4 + car.z * 0.6, QUALITY[quality].grass > 0, QUALITY[quality].grass));
     safe('trees', () => world.foliage.update(dt, camera, now));
     safe('downtown', () => world.updateDowntown(camera, now / 1000));
     safe('hydrants', () => world.geysers.update(dt));

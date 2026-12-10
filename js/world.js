@@ -145,7 +145,7 @@ function stopTex() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128;
   const x = c.getContext('2d'); x.fillStyle = 'rgba(0,0,0,0)'; x.fillRect(0, 0, 256, 128);
   x.fillStyle = '#f2f2ee'; x.font = 'bold 110px Arial Narrow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.save(); x.scale(1, 1.4); x.fillText('STOP', 128, 46); x.restore();
+  x.save(); x.translate(256, 128); x.scale(-1, -1); x.scale(1, 1.4); x.fillText('STOP', 128, 46); x.restore(); // drawn turned half round: the road decal shows it that way round, so drivers read it the right way up
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function grassTile() {
@@ -500,7 +500,7 @@ function addWindows(B, rng, x, z, w, d, h, startY = 2.2) {
         const t = -f.len / 2 + (f.len / f.n) * (i + 0.5);
         const p = f.place(t, y);
         B.box(1.5, 1.7, 0.12, 'frame', M.frame, p);
-        const lit = rng() < 0.18;
+        const lit = rng() < 0.33; // about a third of the rooms have their lights on
         B.box(1.2, 1.4, 0.16, lit ? 'winLit' : 'win', lit ? M.winLit : M.win, p);
       }
     }
@@ -1303,7 +1303,7 @@ export function buildWorld(scene, renderer) {
   // Roads with dashed center lines and crosswalks
   const span = (WORLD_HALF + ROAD_HALF + SIDEWALK) * 2;
   const xRoad0 = GRID_WEST, xRoad1 = span / 2, xLen = xRoad1 - xRoad0; // east-west roads stop where the Heights begin
-  const roadMatX = texMat('roadX', xLen / 14, 1);
+  const roadMatX = texMat('roadX', xLen / 14, 1, { roughness: 0.78 }); // a little sheen: lamps and headlights glint off it
   roadMatX.normalMap = normalOnly('asphalt_02', xLen / 3, ROAD_HALF * 2 / 3); roadMatX.normalScale.set(0.7, 0.7);
   for (const l of GZ) {
     const rx = new THREE.Mesh(new THREE.PlaneGeometry(xLen, ROAD_HALF * 2), roadMatX);
@@ -1317,7 +1317,7 @@ export function buildWorld(scene, renderer) {
     const north0 = BRIDGE.z1, north1 = span / 2, south0 = -span / 2, south1 = BRIDGE.z0;
     for (const [z0, z1] of [[south0, south1], [north0, north1]]) {
       const len = z1 - z0;
-      const m = texMat('roadZ', 1, len / 14);
+      const m = texMat('roadZ', 1, len / 14, { roughness: 0.78 });
       m.normalMap = normalOnly('asphalt_02', ROAD_HALF * 2 / 3, len / 3); m.normalScale.set(0.7, 0.7);
       const rz = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF * 2, len), m);
       rz.rotation.x = -Math.PI / 2; rz.position.set(l, 0.021, (z0 + z1) / 2); rz.receiveShadow = true; scene.add(rz);
@@ -1886,7 +1886,7 @@ export function buildWorld(scene, renderer) {
   B.flush(scene);
   knock.finish();
   const fun2 = (dt, now, car, onTreasure) => { fun(dt, now, car, onTreasure); pier.update(dt, now / 1000); lighthouse.update(dt, now / 1000, scene); };
-  return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, foliage, foliageReady, updateDowntown, fun: fun2 };
+  return { knock, geysers, colliders, smalls, beacons, clouds, boats, water, signals, plantSpots, grassTime, grassSpots, foliage, foliageReady, updateDowntown, fun: fun2 };
 }
 
 // ---------- The islands: a bank, palms, rocks, two jump ramps each, and boat docks with jetties ----------

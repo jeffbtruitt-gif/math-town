@@ -59,8 +59,8 @@ export class DayNight {
     s.environmentIntensity = 1.0;
     if (this.water) { this.water.material.color.set('#2c3a55'); this.water.material.envMapIntensity = 0.25; }
     this.sunDir.set(-0.45, 0.62, 0.35).normalize();
-    this.sun.color.set('#9fb8ff'); this.sun.intensity = 0.5;
-    this.hemi.color.set('#4a5f94'); this.hemi.groundColor.set('#1c2416'); this.hemi.intensity = 0.3;
+    this.sun.color.set('#9fb8ff'); this.sun.intensity = 0.75; // moonlight
+    this.hemi.color.set('#4a5f94'); this.hemi.groundColor.set('#1c2416'); this.hemi.intensity = 0.5; // enough blue night light to see the roads
     s.fog.color.set('#0e1729'); s.fog.near = 90; s.fog.far = 560;
     this.renderer.toneMappingExposure = 1.05;
     this.glow(true);
@@ -69,10 +69,43 @@ export class DayNight {
       const h = new THREE.SpotLight('#fff4dc', 0, 70, 0.55, 0.6, 1.2); s.add(h, h.target); this.head = h;
     }
     this.lights.forEach((l) => { l.visible = true; l.intensity = 15; });
-    this.head.visible = true; this.head.intensity = 900;
+    this.head.visible = true; this.head.intensity = 650;
+    this.lampGlow(true);
+  }
+
+  // Every street lamp lights the ground: a soft warm pool under each one and a glowing halo round the bulb.
+  // All the pools are one instanced mesh and all the halos one set of points, so this costs very little
+  // (only the 8 lamps nearest the car have real lights).
+  lampGlow(on) {
+    const k = this.knock && this.knock.kinds && this.knock.kinds.get('lamp');
+    if (!k) return;
+    if (!this.pools) {
+      const tex = (inner, outer) => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, inner); g.addColorStop(0.35, outer); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+      const items = k.items;
+      this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: tex('rgba(255,214,150,0.85)', 'rgba(255,190,110,0.35)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }), items.length);
+      this.pools.frustumCulled = false; this.pools.renderOrder = 2;
+      const hp = new Float32Array(items.length * 3);
+      this.halos = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(hp, 3)),
+        new THREE.PointsMaterial({ map: tex('rgba(255,240,200,1)', 'rgba(255,200,120,0.45)'), size: 4.5, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.halos.frustumCulled = false;
+      this.scene.add(this.pools, this.halos);
+    }
+    this.pools.visible = this.halos.visible = on;
+    if (on) this.placeLampGlow();
+  }
+  placeLampGlow() {
+    const k = this.knock.kinds.get('lamp'), d = new THREE.Object3D(), hp = this.halos.geometry.attributes.position;
+    k.items.forEach((it, i) => {
+      const hx = it.x + Math.sin(it.ry) * 1.6, hz = it.z + Math.cos(it.ry) * 1.6;
+      d.position.set(hx, it.y + 0.07, hz); d.scale.setScalar(it.tilt ? 0 : 13); d.updateMatrix(); this.pools.setMatrixAt(i, d.matrix); // knocked-over lamps go dark
+      hp.setXYZ(i, hx, it.tilt ? -999 : it.y + 6.1, hz);
+    });
+    this.pools.instanceMatrix.needsUpdate = true; hp.needsUpdate = true;
   }
 
   leaveNight() {
+    this.lampGlow(false);
     this.mood.off = false; this.scene.userData.night = false;
     const D = this.mood.day, s = this.scene;
     if (D) {
@@ -109,6 +142,7 @@ export class DayNight {
     this.head.target.position.set(car.x + fx * 22, (car.y || 0) - 0.5, car.z + fz * 22);
     // move the real lights to the street lamps closest to the car (every few frames)
     this.acc += dt; if (this.acc < 0.3) return; this.acc = 0;
+    if (this.pools && this.pools.visible) this.placeLampGlow(); // (a lamp may have been knocked over or popped back up)
     const k = this.knock && this.knock.kinds && this.knock.kinds.get('lamp');
     if (!k) return;
     const near = k.items.filter((it) => !it.tilt).map((it) => [it, (it.x - car.x) ** 2 + (it.z - car.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, this.lights.length);
