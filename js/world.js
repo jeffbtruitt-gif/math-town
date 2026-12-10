@@ -9,7 +9,7 @@ import { Foliage } from './foliage.js';
 import { pbrMat, normalOnly } from './textures.js';
 import { Downtown, kitReady } from './buildings.js';
 import { NearInstances } from './props.js';
-import { npcKeys } from './models.js';
+import { npcKeys, SCHOOL_MODEL } from './models.js';
 import { PROPS } from './streetprops.js';
 import { Geysers } from './geyser.js';
 import { Knockables } from './knockables.js';
@@ -28,6 +28,7 @@ export const STATIONS = [
   { id: 'home', name: 'Home', type: 'home', block: [HOME_LOT.x, HOME_LOT.z], color: '#f9a825', icon: '🏠' },
   { id: 'garageE', name: 'East Garage', type: 'garage', price: 600, block: [120, 60], color: '#6d4c41', icon: '🅿️' },
   { id: 'garageS', name: 'South Garage', type: 'garage', price: 900, block: [-60, -120], color: '#6d4c41', icon: '🅿️' },
+  { id: 'school', name: 'Spelling School', type: 'spell', block: [-60, 0], color: '#3949ab', icon: '🏫' },
 ];
 // Island banks: reached by boat, and they pay double
 STATIONS.push(
@@ -1196,6 +1197,12 @@ function buildKiosk(g, w, d, h, st) {
 }
 
 function makeStationBuilding(scene, B, st) {
+  if (st.type === 'spell' && SCHOOL_MODEL) { // the school campus model fills the back of the block, facing the pad
+    const school = SCHOOL_MODEL.scene.clone(true);
+    school.position.set(st.block[0], 0.16, st.block[1] - 6);
+    scene.add(school);
+    return { w: Math.min(40, SCHOOL_MODEL.size.x), d: Math.min(28, SCHOOL_MODEL.size.z), extra: [] };
+  }
   const g = new THREE.Group();
   const small = st.type === 'math' && st.id !== 'bank';
   const w = small ? 10 : 22;
@@ -1253,6 +1260,11 @@ function makeStationBuilding(scene, B, st) {
     }
   } else if (st.type === 'garage') {
     buildGarage(g, w, d, st);
+  } else if (st.type === 'spell') { // (only if the school model didn't load) a plain red-brick schoolhouse
+    const brick = mat('#a4473a'), trim = mat('#f3efe6');
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), brick); body.position.y = h / 2; body.castShadow = true; g.add(body);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 1, 0.6, d + 1), trim); roof.position.y = h + 0.3; g.add(roof);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 0.3), mat('#3b2a20')); door.position.set(0, 1.5, d / 2 + 0.1); g.add(door);
   } else if (st.type === 'math') {
     buildKiosk(g, w, d, h, st);
     prop('chalkboard', cx + 3.5, 0.15, bz + d / 2 + 2.2, 0.3);
@@ -1787,8 +1799,9 @@ export function buildWorld(scene, renderer) {
     if (st) {
       grassPlane(cx, cz, st.type === 'home' ? '#f4fff0' : '#ffffff');
       // the lot runs from the building to the curb (it used to spill out over the road)
-      const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 30 - ROAD_HALF - 4), texMat('lot', 2, 2.3));
-      lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.14, cz + (4 + 30 - ROAD_HALF) / 2); lot.receiveShadow = true; scene.add(lot);
+      const lot0 = st.type === 'spell' ? 8 : 4; // the school's own front walk reaches further forward
+      const lot = new THREE.Mesh(new THREE.PlaneGeometry(18, 30 - ROAD_HALF - lot0), texMat('lot', 2, 2.3));
+      lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.14, cz + (lot0 + 30 - ROAD_HALF) / 2); lot.receiveShadow = true; scene.add(lot);
       st.portal = makePortal(st.color, st.pad.r, st.pad.x, 0, st.pad.z); scene.add(st.portal);
       if (st.type !== 'home') {
         const b = makeStationBuilding(scene, B, st);
@@ -1798,7 +1811,7 @@ export function buildWorld(scene, renderer) {
       const label = labelSprite(`${st.icon} ${st.name}`, '#ffffff', '#1b1b1b', 1.1);
       label.position.set(cx, st.type === 'home' ? 16 : st.id === 'bank' ? 26 : 18, cz - 4); scene.add(label);
       beacons.push({ st, label });
-      for (let i = 0; i < 4; i++) addTree(cx + (i < 2 ? -18 : 18), cz - 17 + (i % 2) * 13);
+      if (st.type !== 'spell') for (let i = 0; i < 4; i++) addTree(cx + (i < 2 ? -18 : 18), cz - 17 + (i % 2) * 13); // (the school campus fills its block)
       continue;
     }
 
@@ -1954,7 +1967,7 @@ export function buildWorld(scene, renderer) {
   for (const cx of BX) for (const cz of BZ) {
     if (has(DIRT, cx, cz)) continue;
     const st = stationAt(cx, cz);
-    if (st && st.type === 'home') continue; // the house changes size, so its lawn stays plain
+    if (st && (st.type === 'home' || st.type === 'spell')) continue; // the house changes size, so its lawn stays plain (and the school campus has its own)
     const park = has(PARKS, cx, cz);
     for (let i = 0; i < 520; i++) {
       const x = cx - inner + 0.6 + rng() * (inner * 2 - 1.2), z = cz - inner + 0.6 + rng() * (inner * 2 - 1.2);

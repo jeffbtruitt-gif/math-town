@@ -324,6 +324,28 @@ export async function loadHouseModels(base = 'models/houses/') {
     } catch (e) { console.warn(`Could not load house model ${key}:`, e.message); }
   }));
 }
+// ---------- The school (Spelling School): "American High School" by novusod, CC BY 4.0 ----------
+// The whole campus (building, track, ball field) squeezed onto one town block: 40 m wide, and twice as tall as
+// that scale would make it so the building doesn't look like a toy next to the cars.
+export let SCHOOL_MODEL = null;
+export async function loadSchoolModel(url = 'models/buildings/school.glb', width = 40, yStretch = 2) {
+  try {
+    const root = (await new GLTFLoader().loadAsync(url)).scene;
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    root.updateMatrixWorld(true);
+    let box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3()), s = width / Math.max(size.x, size.z);
+    root.scale.set(root.scale.x * s, root.scale.y * s * yStretch, root.scale.z * s); // (the root has no rotation)
+    root.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(root);
+    const c = box.getCenter(new THREE.Vector3());
+    root.position.x -= c.x; root.position.z -= c.z; // its ground stays at y = 0
+    const wrap = new THREE.Group(); wrap.add(root);
+    SCHOOL_MODEL = { scene: wrap, size: new THREE.Box3().setFromObject(wrap).getSize(new THREE.Vector3()) };
+    CREDITS.push({ car: 'school', title: 'American High School', author: 'novusod', url: 'https://sketchfab.com/3d-models/american-high-school-e1a81e3fef9249febf4f84aa73d18176', license: 'CC BY 4.0' });
+  } catch (e) { console.warn('Could not load the school model:', e.message); }
+}
+
 export function cloneHouse(key) { const M = HOUSE_MODELS[key]; return M ? { group: M.scene.clone(true), size: M.size } : null; }
 
 // ---------- Tropical undergrowth (Poly Haven, CC0), drawn with instancing ----------

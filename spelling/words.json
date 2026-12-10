@@ -1,0 +1,24 @@
+{
+  "weekOf": "2026-12-07",
+  "label": "Week of Dec 7 – 11, 2026",
+  "updated": "2026-12-10",
+  "source": "The Weekly Update newsletter",
+  "lists": [
+    {
+      "kid": "Cooper",
+      "grade": 3,
+      "lang": "en-US",
+      "title": "3-letter blends (scr, str, spr, spl, shr, thr, squ)",
+      "test": "Fri 12/11",
+      "words": ["squish", "thriller", "squid", "squirt", "strand", "scram", "splendid", "thrive", "three", "spring", "horse", "house"],
+      "bonus": ["throat", "splat", "squirm", "shrug", "throb"]
+    },
+    {
+      "kid": "Tucker",
+      "grade": 1,
+      "lang": "es-MX",
+      "title": "Palabras de uso frecuente",
+      "words": ["sus", "ver", "gusta"]
+    }
+  ]
+}

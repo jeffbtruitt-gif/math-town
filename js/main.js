@@ -32,7 +32,8 @@ import { NearGrass } from './neargrass.js';
 import { Fishing, FISH_SPOTS } from './fishing.js';
 import { QuickFix, QUICK_FIX, quickFixCost } from './quickfix.js';
 import { Finds, FINDS, FIND_REWARD, FIND_BONUS } from './finds.js';
-import { loadCarModels, loadHouseModels, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
+import { loadCarModels, loadHouseModels, loadSchoolModel, loadPlants, CREDITS, modelPending, ensureCarModel } from './models.js';
+import { openSpellingSchool, loadSpellingWords } from './spelling.js';
 import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
 import { Tracks } from './tracks.js';
@@ -43,7 +44,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 10 · build 98'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 10 · build 99'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -197,7 +198,8 @@ canvas.addEventListener('webglcontextlost', (e) => {
 
 $('#start').innerHTML = '<div class="start-card"><h1>Math <span>Town</span></h1><p class="tag">Building the town…</p></div>';
 $('#start').classList.add('open');
-await Promise.all([loadCarModels(), loadHouseModels(), loadFacadeKit(), loadStreetProps()]);
+await Promise.all([loadCarModels(), loadHouseModels(), loadSchoolModel(), loadFacadeKit(), loadStreetProps()]);
+loadSpellingWords(); // fetch this week's words in the background
 const world = buildWorld(scene, renderer);
 const race = new Race(scene);
 const fireworks = new Fireworks(scene);
@@ -571,6 +573,7 @@ function enterStation() {
   else if (st.type === 'dealer') UI.openDealer(game);
   else if (st.type === 'home') UI.openHome(game);
   else if (st.type === 'garage') UI.openGarage(game, st);
+  else if (st.type === 'spell') openSpellingSchool(game, st);
 }
 
 function openMenu() {

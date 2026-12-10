@@ -1,0 +1,232 @@
+// Spelling School: hear a word, type it, earn coins. Works like the family's Spanish-Spelling app:
+// a big 🔊 button reads the word aloud (it also plays by itself when the word comes up), the player types it with
+// the real keyboard or the on-screen one, wrong letters show up in red, and missed words come back at the end.
+//
+// The words come from this week's newsletter. The weekly newsletter job publishes spelling-words.json next to
+// its index.html; we read that, falling back to the copy in this repo (spelling/words.json). Only one week is
+// ever in the file, so only the current week's words are in the game.
+import { openModal, closeModal, toast } from './ui.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const coins = (n) => `<span class="coin-ico">●</span>${n.toLocaleString()}`;
+
+export const SPELL_PAY = { first: 10, repeat: 3, perfect: 20 }; // first right answer of the day / after that / perfect round
+
+const SOURCES = [
+  'https://jeffbtruitt-gif.github.io/Kids-School-Weekly-Newsletter/spelling-words.json',
+  'https://raw.githubusercontent.com/jeffbtruitt-gif/Kids-School-Weekly-Newsletter/main/spelling-words.json',
+  'spelling/words.json',
+];
+let wordsPromise = null;
+// Read every source and keep the newest week (the newsletter's copy normally wins).
+export function loadSpellingWords(force = false) {
+  if (wordsPromise && !force) return wordsPromise;
+  wordsPromise = Promise.all(SOURCES.map((u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+    .then((all) => {
+      const good = all.filter((d) => d && Array.isArray(d.lists) && d.lists.some((l) => Array.isArray(l.words) && l.words.length));
+      good.sort((a, b) => String(b.weekOf || '').localeCompare(String(a.weekOf || '')));
+      return good[0] || null;
+    });
+  return wordsPromise;
+}
+
+// Which list belongs to this player: by name first (Cooper / Tucker), then by math grade.
+function pickList(data, game) {
+  const name = String(game.profile?.name || '').trim().toLowerCase();
+  const byName = data.lists.find((l) => l.kid && name && (name === l.kid.toLowerCase() || name.startsWith(l.kid.toLowerCase())));
+  if (byName) return byName;
+  const grade = game.save?.math?.grade === 1 ? 1 : 3;
+  return data.lists.find((l) => Number(l.grade) === grade) || data.lists[0];
+}
+
+// ---------- speech ----------
+const voiceFor = (lang) => {
+  const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+  const base = lang.slice(0, 2).toLowerCase();
+  const prefs = base === 'es' ? ['es-419', 'es-MX', 'es-US', 'es-ES', 'es'] : ['en-US', 'en-GB', 'en'];
+  for (const p of prefs) { const v = vs.find((x) => x.lang && x.lang.toLowerCase().startsWith(p.toLowerCase())); if (v) return v; }
+  return null;
+};
+if (window.speechSynthesis) speechSynthesis.getVoices(); // starts the voice list loading
+function say(word, lang, slow, btn) {
+  if (!window.speechSynthesis) { toast('🔇 This browser can\'t read words aloud. Try Chrome or Safari.'); return; }
+  speechSynthesis.cancel();
+  setTimeout(() => {
+    const u = new SpeechSynthesisUtterance(word);
+    const v = voiceFor(lang);
+    u.lang = v ? v.lang : lang; if (v) u.voice = v;
+    u.rate = (lang.startsWith('es') ? 0.68 : 0.75) * (slow ? 0.7 : 1);
+    if (btn) { u.onstart = () => btn.classList.add('spk'); u.onend = u.onerror = () => btn.classList.remove('spk'); }
+    speechSynthesis.speak(u);
+  }, 60);
+}
+
+const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+
+export function openSpellingSchool(game, station) {
+  const save = game.save;
+  save.spelling = save.spelling || { paid: {}, day: '', correct: 0, perfect: 0 };
+  const S = save.spelling;
+  if (S.day !== todayKey()) { S.day = todayKey(); S.paid = {}; } // full pay again each new day
+  let data = null, list = null, queue = [], idx = 0, typed = '', good = [], bad = [], retried = new Set(), earned = 0, busy = false, slow = false;
+
+  const card = openModal(`<div id="sp" class="spell"></div>`, { wide: true, onClose: () => { if (window.speechSynthesis) speechSynthesis.cancel(); document.removeEventListener('keydown', onKey, true); game.persist(); } });
+  const box = $('#sp', card);
+  const isEs = () => (list?.lang || 'en').startsWith('es');
+  const header = () => `
+    <div class="ms-head" style="--sc:${station.color}">
+      <div><span class="ms-icon">${station.icon}</span> <b>${esc(station.name)}</b></div>
+      <div class="ms-meta">${data ? `${esc(data.label || 'This week')}` : ''} · Wallet ${coins(save.coins)}</div>
+    </div>`;
+
+  box.innerHTML = `${header()}<div class="ms-body"><p class="sp-wait">📚 Getting this week's spelling words…</p></div>`;
+  loadSpellingWords().then((d) => {
+    data = d;
+    if (!d) { box.innerHTML = `${header()}<div class="ms-body"><div class="bad">No spelling words yet. They come from the weekly school newsletter; check back after it comes out.</div></div>`; return; }
+    list = pickList(d, game);
+    showStart();
+  });
+
+  function showStart() {
+    const tabs = data.lists.length > 1 ? `<div class="sp-tabs">${data.lists.map((l, i) => `<button class="btn ${l === list ? '' : 'ghost'}" data-l="${i}">${esc(l.kid || l.title)}</button>`).join('')}</div>` : '';
+    const n = list.words.length;
+    box.innerHTML = `${header()}
+      <div class="ms-body sp-start">
+        ${tabs}
+        <div class="skill-tag">${esc(list.kid ? `${list.kid}'s words` : 'Spelling words')}${list.test ? ` · test ${esc(list.test)}` : ''}</div>
+        <h2>${esc(list.title || 'Spelling words')}</h2>
+        <p>${n} word${n === 1 ? '' : 's'}${isEs() ? ' en español' : ''}. Tap <b>🔊</b> to hear each word, then type it.</p>
+        <p class="sp-pay">Each word right earns ${coins(SPELL_PAY.first)} the first time today (${coins(SPELL_PAY.repeat)} after that), and a perfect round adds ${coins(SPELL_PAY.perfect)}.</p>
+        <div class="next-row"><button class="btn big" id="go">Start spelling ➜</button>${list.bonus && list.bonus.length ? `<button class="btn ghost" id="bonus">Bonus words (${list.bonus.length})</button>` : ''}</div>
+      </div>`;
+    box.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => { list = data.lists[+b.dataset.l]; showStart(); });
+    $('#go', box).onclick = () => start(list.words);
+    const bb = $('#bonus', box); if (bb) bb.onclick = () => start(list.bonus);
+    setTimeout(() => $('#go', box)?.focus(), 30);
+  }
+
+  function start(words) {
+    queue = shuffle(words.slice()); idx = 0; good = []; bad = []; retried = new Set(); earned = 0; results.length = 0;
+    document.removeEventListener('keydown', onKey, true);
+    document.addEventListener('keydown', onKey, true);
+    showWord();
+  }
+
+  const KEYS_EN = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  function showWord() {
+    typed = ''; busy = false;
+    const total = queue.length;
+    box.innerHTML = `${header()}
+      <div class="ms-body sp-quiz">
+        <div class="sp-dots">${queue.map(() => '<span></span>').join('')}</div>
+        <div class="sp-count">Word ${idx + 1} of ${total}</div>
+        <div class="sp-hear-row"><button class="sp-hear" id="hear" title="Hear the word">🔊</button><button class="btn ghost small" id="slow">🐢 Slower</button></div>
+        <div class="sp-typed" id="typed"></div>
+        <div class="sp-kbd" id="kbd">
+          ${(isEs() ? [...KEYS_EN.slice(0, 2), KEYS_EN[2] + 'ñ'] : KEYS_EN).map((r) => `<div class="krow">${[...r].map((k) => `<button class="key" data-k="${k}">${k}</button>`).join('')}</div>`).join('')}
+          ${isEs() ? `<div class="krow">${[...'áéíóúü'].map((k) => `<button class="key acc" data-k="${k}">${k}</button>`).join('')}</div>` : ''}
+          <div class="krow"><button class="key wide" data-k="DEL">⌫ Delete</button><button class="key wide" data-k=" ">space</button><button class="key wide ok" data-k="OK">Check ✓</button></div>
+        </div>
+        <div id="feedback"></div>
+      </div>`;
+    // the dots: green for words already right, red for misses, outlined for this one
+    const dots = box.querySelectorAll('.sp-dots span');
+    dots.forEach((d, i) => { d.className = i < idx ? (results[i] ? 'c' : 'w') : i === idx ? 'cur' : ''; });
+    renderTyped();
+    const hear = $('#hear', box);
+    hear.onclick = () => say(queue[idx], list.lang || 'en-US', slow, hear);
+    $('#slow', box).onclick = (e) => { slow = !slow; e.currentTarget.classList.toggle('on', slow); say(queue[idx], list.lang || 'en-US', slow, hear); };
+    box.querySelectorAll('.key').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 130); press(b.dataset.k); }));
+    setTimeout(() => say(queue[idx], list.lang || 'en-US', slow, hear), 350); // reads the word out by itself
+  }
+  const results = []; // per position in the queue: true = right first go
+
+  function renderTyped() {
+    const el = $('#typed', box); if (!el) return;
+    el.innerHTML = typed.length ? [...typed].map((c) => (c === ' ' ? '<span class="tl sp"></span>' : `<span class="tl">${esc(c)}</span>`)).join('') : '<span class="sp-ph">Type the word…</span>';
+  }
+  function press(k) {
+    if (busy) return;
+    if (k === 'DEL') typed = typed.slice(0, -1);
+    else if (k === 'OK') return check();
+    else if (typed.length < 40) typed += k;
+    renderTyped();
+  }
+  function onKey(e) {
+    if (!$('#typed', box)) return; // only while a word is up
+    if (e.key === 'Escape') return; // the modal closes itself
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Backspace') { e.preventDefault(); press('DEL'); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (busy) $('#nextW', box)?.click(); else press('OK'); }
+    else if (e.key === ' ') { e.preventDefault(); if (!busy) press(' '); }
+    else if (/^[\p{L}'-]$/u.test(e.key)) { e.preventDefault(); press(e.key.toLowerCase()); }
+  }
+
+  function check() {
+    if (!typed.trim() || busy) return;
+    busy = true;
+    const word = queue[idx], ok = norm(typed) === norm(word);
+    const tiles = box.querySelectorAll('#typed .tl');
+    const w = [...norm(word)];
+    tiles.forEach((t, i) => setTimeout(() => t.classList.add([...typed][i]?.toLowerCase() === w[i] ? 'c' : 'w'), i * 40));
+    const fb = $('#feedback', box);
+    results[idx] = ok;
+    if (ok) {
+      good.push(word);
+      const key = `${data.weekOf}|${list.kid}|${word}`;
+      const pay = S.paid[key] ? SPELL_PAY.repeat : SPELL_PAY.first;
+      S.paid[key] = true; S.correct = (S.correct || 0) + 1;
+      earned += pay; game.addCoins(pay); game.sfx('win');
+      fb.innerHTML = `<div class="good">✅ ${esc(pick(isEs() ? ['¡Excelente!', '¡Muy bien!', '¡Perfecto!'] : ['Great spelling!', 'You got it!', 'Perfect!', 'Awesome!']))} +${coins(pay)}</div>`;
+    } else {
+      bad.push(word); game.sfx('lose');
+      fb.innerHTML = `<div class="bad">Not quite. It's spelled <b class="sp-word">${esc(word)}</b>
+        <div class="sp-diff">You typed: ${diffHTML(typed, word)}</div></div>`;
+      if (!retried.has(word)) { retried.add(word); queue.push(word); } // one more try at the end
+    }
+    game.persist();
+    const row = document.createElement('div'); row.className = 'next-row';
+    row.innerHTML = `<button class="btn big" id="nextW">${idx + 1 < queue.length ? 'Next word ➜' : 'See my score ➜'}</button>${ok ? '' : `<button class="btn ghost" id="again">🔊 Hear it again</button>`}`;
+    fb.appendChild(row);
+    $('#nextW', row).onclick = () => { idx++; if (idx < queue.length) showWord(); else finish(); };
+    const ag = $('#again', row); if (ag) ag.onclick = () => say(word, list.lang || 'en-US', true);
+    setTimeout(() => $('#nextW', row)?.focus(), 30);
+  }
+
+  function finish() {
+    document.removeEventListener('keydown', onKey, true);
+    const firstTry = new Set(); const missed = new Set(bad);
+    for (const w of good) if (!missed.has(w)) firstTry.add(w);
+    const unique = new Set(queue).size, perfect = missed.size === 0;
+    if (perfect) { earned += SPELL_PAY.perfect; game.addCoins(SPELL_PAY.perfect); S.perfect = (S.perfect || 0) + 1; game.sfx('win'); toast(`🏆 Perfect spelling! +${SPELL_PAY.perfect} coins`, 'gold'); }
+    game.persist();
+    box.innerHTML = `${header()}
+      <div class="ms-body sp-done">
+        <h2>${perfect ? '🏆 Perfect round!' : '📝 Round done!'}</h2>
+        <p class="sp-score">${firstTry.size} of ${unique} right on the first try · earned ${coins(earned)}</p>
+        <div class="sp-lists">
+          <div><h4>✅ Got them</h4>${[...firstTry].map((w) => `<span class="chip c">${esc(w)}</span>`).join('') || '<i>—</i>'}</div>
+          <div><h4>🔁 Keep practicing</h4>${[...missed].map((w) => `<span class="chip w">${esc(w)}</span>`).join('') || '<i>None! 🎉</i>'}</div>
+        </div>
+        <div class="next-row">
+          ${missed.size ? `<button class="btn big" id="redo">Practice the missed words</button>` : ''}
+          <button class="btn ${missed.size ? 'ghost' : 'big'}" id="again">Play again</button>
+          <button class="btn ghost" id="leave">Back to driving</button>
+        </div>
+      </div>`;
+    const r = $('#redo', box); if (r) r.onclick = () => start([...missed]);
+    $('#again', box).onclick = showStart;
+    $('#leave', box).onclick = closeModal;
+  }
+}
+
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+function diffHTML(t, c) {
+  const a = [...norm(t)], b = [...norm(c)];
+  let h = '';
+  for (let i = 0; i < Math.max(a.length, b.length); i++) h += `<span class="${a[i] === b[i] ? 'ok' : 'no'}">${esc(a[i] || '_')}</span>`;
+  return h;
+}
