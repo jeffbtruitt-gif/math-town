@@ -142,20 +142,41 @@ export function buildBoatMesh() {
 }
 
 export class Wake {
+  // White water behind the boat: churned foam straight behind, and two arms of a V that spread out sideways and
+  // fade over a few seconds, like a real boat's wake.
   constructor(scene) {
-    const N = 360; this.N = N; this.p = new Float32Array(N * 3); this.life = new Float32Array(N); this.k = 0;
+    const N = 700; this.N = N; this.p = new Float32Array(N * 3); this.c = new Float32Array(N * 3); this.v = new Float32Array(N * 2); this.life = new Float32Array(N); this.k = 0;
     for (let i = 0; i < N; i++) this.p[i * 3 + 1] = -99;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.c, 3));
     const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
-    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.4, map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); this.pts.frustumCulled = false; scene.add(this.pts);
+    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.9, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.pts.frustumCulled = false; scene.add(this.pts);
   }
   update(dt, car) {
+    const LIFE = 3.6;
     if (car.boat && Math.abs(car.forwardSpeed || 0) > 3) {
-      const n = Math.ceil(dt * 90), fx = Math.sin(car.heading), fz = Math.cos(car.heading);
-      for (let j = 0; j < n; j++) { const i = this.k; this.k = (this.k + 1) % this.N; const sd = (Math.random() - 0.5) * 4; this.p.set([car.x - fx * 5 + fz * sd, RIVER.water + 0.15, car.z - fz * 5 - fx * sd], i * 3); this.life[i] = 1.4; }
+      const sp = Math.abs(car.forwardSpeed), fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+      // spread this frame's foam along the whole stretch travelled since last frame, so a slow frame leaves no gaps
+      const lx = this.lx ?? car.x, lz = this.lz ?? car.z, moved = Math.hypot(car.x - lx, car.z - lz);
+      const n = Math.min(120, Math.max(Math.ceil(dt * (60 + sp * 6)), Math.ceil((moved < 12 ? moved : 0) * 7)));
+      for (let j = 0; j < n; j++) {
+        const t = moved < 12 ? (j + Math.random()) / n : 1, bx = lx + (car.x - lx) * t, bz = lz + (car.z - lz) * t;
+        const i = this.k; this.k = (this.k + 1) % this.N;
+        const arm = Math.random() < 0.65 ? (Math.random() < 0.5 ? -1 : 1) : 0; // the two arms of the V, or the churn in the middle
+        const sd = arm ? arm * (1.1 + Math.random() * 0.4) : (Math.random() - 0.5) * 1.6;
+        this.p.set([bx - fx * 4.6 + fz * sd, RIVER.water + 0.12, bz - fz * 4.6 - fx * sd], i * 3);
+        const out = arm * (0.25 + sp * 0.11); this.v[i * 2] = fz * out; this.v[i * 2 + 1] = -fx * out; // spreads sideways
+        this.life[i] = (arm ? LIFE : LIFE * 0.6) - (1 - t) * dt; // the older ones along the stretch are a little older
+      }
+      this.lx = car.x; this.lz = car.z;
+    } else { this.lx = this.lz = undefined; }
+    for (let i = 0; i < this.N; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) { this.p[i * 3 + 1] = -99; continue; }
+      this.p[i * 3] += this.v[i * 2] * dt; this.p[i * 3 + 2] += this.v[i * 2 + 1] * dt;
+      const b = Math.min(1, this.life[i] / LIFE * 1.3) * 0.85; this.c[i * 3] = this.c[i * 3 + 1] = this.c[i * 3 + 2] = b;
     }
-    for (let i = 0; i < this.N; i++) { if (this.life[i] <= 0) continue; this.life[i] -= dt; if (this.life[i] <= 0) this.p[i * 3 + 1] = -99; }
-    this.pts.geometry.attributes.position.needsUpdate = true;
+    this.pts.geometry.attributes.position.needsUpdate = true; this.pts.geometry.attributes.color.needsUpdate = true;
   }
 }
 
