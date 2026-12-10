@@ -62,7 +62,9 @@ function seeded(seed) {
 function sandAt(x, z, y) {
   const d = islandD(x, z);
   if (y > 4) return 0;
-  if (d > ISLAND.beachEnd + 20) return isleSand(x, z);
+  // the main island's beach and the sea floor around it stay sand (they used to turn to grass past d = 232,
+  // which showed as a green strip at the waterline wherever the beach runs further out)
+  if (d > ISLAND.beachEnd + 20) return Math.max(isleSand(x, z), smooth(ISLAND.sea + 90, ISLAND.sea + 60, d));
   return Math.max(smooth(ISLAND.town + 4, ISLAND.town + 14, d), smooth(RIVER.bank + 6, RIVER.bank, Math.abs(z - RIVER.z)) * 0.8 * smooth(RIVER.west - 12, RIVER.west, x));
 }
 
