@@ -232,10 +232,25 @@ float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y); }
 varying vec3 vGW;`;
 // Sand at the water's edge is darker and shinier (wet), with a lighter tide line just above it.
-const WET_SAND = `float wetSand = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.water + 1.0).toFixed(2)}, ${(RIVER.water + 0.15).toFixed(2)}, vGW.y);
-float tideLine = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.water + 0.9).toFixed(2)}, ${(RIVER.water + 1.15).toFixed(2)}, vGW.y) * smoothstep(${(RIVER.water + 1.6).toFixed(2)}, ${(RIVER.water + 1.2).toFixed(2)}, vGW.y);
+const WET_SAND = `float wetSand = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.water + 0.4).toFixed(2)}, ${(RIVER.water + 0.06).toFixed(2)}, vGW.y);
+float tideLine = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.water + 0.38).toFixed(2)}, ${(RIVER.water + 0.46).toFixed(2)}, vGW.y) * smoothstep(${(RIVER.water + 0.62).toFixed(2)}, ${(RIVER.water + 0.5).toFixed(2)}, vGW.y);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.57, 0.52), wetSand);
-diffuseColor.rgb *= 1.0 + tideLine * 0.08;`;
+diffuseColor.rgb *= 1.0 + tideLine * 0.08;
+{ // sunlight focused by the waves: bright wobbling lines on the sea floor in the shallows
+  float under = ${RIVER.water.toFixed(2)} - vGW.y;
+  if (under > 0.02 && under < 7.0) {
+    vec2 cp = vGW.xz * 0.55, ci = cp; float cc = 1.0, ct = uTime * 0.55;
+    for (int n = 0; n < 3; n++) {
+      float tt = ct * (1.0 - 3.5 / float(n + 1));
+      ci = cp + vec2(cos(tt - ci.x) + sin(tt + ci.y), sin(tt - ci.y) + cos(tt + ci.x));
+      cc += 1.0 / length(vec2(cp.x / (sin(ci.x + tt) / 0.005), cp.y / (cos(ci.y + tt) / 0.005)));
+    }
+    cc /= 3.0; cc = 1.17 - pow(cc, 1.4); cc = pow(abs(cc), 7.0);
+    float cfade = smoothstep(0.02, 0.4, under) * (1.0 - smoothstep(2.5, 7.0, under));
+    diffuseColor.rgb *= 1.0 + clamp(cc, 0.0, 2.0) * 0.55 * cfade;
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.82, 0.92, 0.9), smoothstep(0.0, 3.0, under)); // light gets bluer and dimmer with depth
+  }
+}`;
 const GRASS_COLOUR = `
 {
   float gBig = gNoise(vGW.xz * 0.045), gSmall = gNoise(vGW.xz * 0.23), gDry = gNoise(vGW.xz * 0.018 + 7.3);
@@ -302,9 +317,9 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   diffuseColor.a = opacity * mix(0.32, 1.0, smoothstep(0.0, 2.6, d)); // you can see the sand through the shallows
   // surf: a foam line right at the shore that swells and pulls back, plus thin lines of waves rolling in
   float n = wNoise(vWXZ * 0.55 + vec2(uTime * 0.3, uTime * 0.2)) * 0.6 + wNoise(vWXZ * 1.7 - uTime * 0.4) * 0.4;
-  float edge = 1.0 - smoothstep(0.0, 0.18 + 0.12 * sin(uTime * 1.1 + vWXZ.x * 0.05 + vWXZ.y * 0.04), d);
+  float edge = 1.0 - smoothstep(0.0, 0.07 + 0.09 * (0.5 + 0.5 * sin(uTime * 1.1 + vWXZ.x * 0.05 + vWXZ.y * 0.04)), d);
   float rollers = smoothstep(0.82, 0.98, sin(d * 4.2 - uTime * 1.6 + n * 1.5)) * (1.0 - smoothstep(0.3, 1.6, d)) * inside;
-  wFoam = clamp(edge * smoothstep(0.25, 0.55, n + 0.2) + rollers * smoothstep(0.35, 0.7, n) * 0.85, 0.0, 1.0);
+  wFoam = clamp(edge * smoothstep(0.3, 0.7, n + 0.1) + rollers * smoothstep(0.35, 0.7, n) * 0.85, 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.99, 1.0) * diffuse, wFoam);
   diffuseColor.a = max(diffuseColor.a, wFoam * 0.95);
 }`)
@@ -1342,12 +1357,13 @@ export function buildWorld(scene, renderer) {
   groundMat.customProgramCacheKey = () => 'ground';
   groundMat.onBeforeCompile = (sh) => {
     sh.uniforms.sandMap = { value: sandTex };
+    sh.uniforms.uTime = WATER_TIME;
     sh.uniforms.forestMap = { value: forestTex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sand;\nattribute float forest;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = sand;\nvForest = forest;\nvWorldXZ = (modelMatrix * vec4(position,1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D sandMap;\nuniform sampler2D forestMap;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform sampler2D sandMap;\nuniform sampler2D forestMap;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, wetSand);')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\nsandC = mix(sandC, vec3(dot(sandC, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.93, 0.8), 0.55) * 1.36;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\n' + WET_SAND + '\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));');
+      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\nsandC = mix(sandC, vec3(dot(sandC, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.92, 0.78), 0.35) * 1.34;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\n' + WET_SAND + '\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));');
     addGrassVariation(sh); // goes in right after the grass texture is read, before sand and forest floor are mixed over it
   };
   const ground = new THREE.Mesh(tgeo, groundMat);
@@ -1798,6 +1814,32 @@ export function buildWorld(scene, renderer) {
     if (isRoad(x, z) || nearRiver(x, z, 2) || blocked(x, z)) continue;
     const y = Math.max(0, terrainY(x, z)); if (sandAt(x, z, y) > 0.5) continue;
     grassSpots.push([x, z, y + 0.02, 0.7 + rng() * 0.6]);
+  }
+  // ---- Along every beach: rocks the surf breaks on, pebble patches, shells and driftwood ----
+  {
+    const brng = seeded(7171), W = RIVER.water, picked = { coast: [], pebbles: [], shell: [], drift: [] };
+    const want = { coast: [90, 16], pebbles: [80, 12], shell: [300, 4], drift: [45, 22] }; // how many, how far apart
+    const clear = (x, z) => !isRoad(x, z) && !(x > 184 && Math.abs(z - PIER.z) < PIER.half + 8) && !(x < ISLAND.town && Math.abs(z - RIVER.z) < 26)
+      && !DOCKS.some((d) => Math.hypot(x - d.land.x, z - d.land.z) < 22 || Math.hypot(x - d.water.x, z - d.water.z) < 22);
+    const far = (list, x, z, gap) => list.every(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 > gap * gap);
+    for (let i = 0; i < 60000; i++) {
+      const x = (brng() - 0.5) * 1380, z = (brng() - 0.5) * 1380, y = terrainY(x, z);
+      if (y < W - 0.6 || y > W + 1.6) continue;
+      const kind = y < W + 0.25 ? (brng() < 0.45 ? 'coast' : 'pebbles') : y > W + 0.6 && brng() < 0.25 ? 'drift' : 'shell';
+      if (kind === 'pebbles' && y < W - 0.12) continue; // just at the edge, not under the water
+      if ((kind === 'shell' || kind === 'drift') && sandAt(x, z, y) < 0.5) continue;
+      const [n, gap] = want[kind];
+      if (picked[kind].length >= n || !clear(x, z) || !far(picked[kind], x, z, gap)) continue;
+      picked[kind].push([x, z, y]);
+    }
+    for (const [x, z, y] of picked.coast) {
+      const sc = 0.8 + brng() * 0.8;
+      prop('coast', x, y - 0.1 * sc, z, brng() * 6.28, sc);
+      if (y > W - 0.5) colliders.push({ minX: x - 1.5 * sc, maxX: x + 1.5 * sc, minZ: z - 1.5 * sc, maxZ: z + 1.5 * sc });
+    }
+    for (const [x, z, y] of picked.pebbles) prop('pebbles', x, y - 0.05, z, brng() * 6.28, 0.6 + brng() * 0.5);
+    for (const [x, z, y] of picked.shell) prop('shell', x, y - 0.01, z, brng() * 6.28, 2.6 + brng() * 1.4);
+    for (const [x, z, y] of picked.drift) prop('drift', x, y - 0.05, z, brng() * 6.28, 0.7 + brng() * 0.4);
   }
   // ---- The pine forest on the northern mountain (Poly Haven pine forest collection) ----
   const forestGrass = [];

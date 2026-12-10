@@ -27,6 +27,11 @@ const LIST = {
   branches: { id: 'dry_branches_medium_01' },
   pier: { id: 'modular_wooden_pier', drop: /poles|planks|section_05/ }, // the kit's spare pieces are laid out beside the pier
   dande: { id: 'dandelion_01', split: true },
+  // beach: rocks at the water's edge, pebble patches, conch shells, bleached driftwood (simplified for the web)
+  coast: { id: 'coast_rocks_05' },
+  pebbles: { id: 'sand_rocks_small_01' },
+  shell: { id: 'lambis_shell' },
+  drift: { id: 'dead_tree_trunk' },
   // fun extras
   tyre: { id: 'old_tyre' },
   duck: { id: 'rubber_duck_toy' },
