@@ -84,6 +84,14 @@ function makeVariant(kind, seed) {
       g.translate(prev.x, prev.y + 0.25, prev.z);
       leaves.push(g);
     }
+    // light every frond as part of a round crown (normals point out and up from its middle), so none turn dark
+    for (const g of leaves) {
+      const pos = g.attributes.position, nrm = g.attributes.normal;
+      for (let k = 0; k < pos.count; k++) {
+        const n = new THREE.Vector3(pos.getX(k) - prev.x, (pos.getY(k) - prev.y) * 0.6 + 1.6, pos.getZ(k) - prev.z).normalize();
+        nrm.setXYZ(k, n.x, n.y, n.z);
+      }
+    }
     for (let i = 0; i < 7; i++) {
       const a = i * 2.4, rr = 0.28 + (i % 2) * 0.1;
       const c = new THREE.SphereGeometry(0.19, 7, 6); c.scale(1, 1.15, 1);

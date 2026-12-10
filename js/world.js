@@ -236,6 +236,10 @@ const WET_SAND = `float wetSand = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.w
 float tideLine = clamp(vSand, 0.0, 1.0) * smoothstep(${(RIVER.water + 0.38).toFixed(2)}, ${(RIVER.water + 0.46).toFixed(2)}, vGW.y) * smoothstep(${(RIVER.water + 0.62).toFixed(2)}, ${(RIVER.water + 0.5).toFixed(2)}, vGW.y);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.57, 0.52), wetSand);
 diffuseColor.rgb *= 1.0 + tideLine * 0.08;
+{ // shadows of the clouds drifting over the land
+  vec2 cq = vGW.xz * 0.0055 + vec2(uTime * 0.0042, uTime * 0.0027);
+  diffuseColor.rgb *= mix(1.0, 0.74, smoothstep(0.56, 0.74, gNoise(cq) * 0.62 + gNoise(cq * 2.4 + 5.0) * 0.38));
+}
 { // sunlight focused by the waves: bright wobbling lines on the sea floor in the shallows
   float under = ${RIVER.water.toFixed(2)} - vGW.y;
   if (under > 0.02 && under < 7.0) {
@@ -341,6 +345,8 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   // dark patches of coral and sea grass on the lagoon floor, seen through the water
   float reef = smoothstep(0.58, 0.78, wNoise(vWXZ * 0.045 + 3.1) * 0.7 + wNoise(vWXZ * 0.21) * 0.3) * smoothstep(0.7, 1.4, d) * (1.0 - open) * inside;
   c *= mix(vec3(1.0), vec3(0.42, 0.66, 0.62), reef * 0.75);
+  vec2 cq = vWXZ * 0.0055 + vec2(uTime * 0.0042, uTime * 0.0027); // the same cloud shadows as on the land
+  c *= mix(1.0, 0.72, smoothstep(0.56, 0.74, wNoise(cq) * 0.62 + wNoise(cq * 2.4 + 5.0) * 0.38));
   diffuseColor.rgb = c * diffuse * mix(0.9, 1.12, clamp(var - 0.6, 0.0, 1.0));
   diffuseColor.a = opacity * mix(0.3, 0.88, smoothstep(0.0, 2.6, d)); // you can see the sand through the shallows
   diffuseColor.a = mix(diffuseColor.a, opacity, open);
@@ -1872,6 +1878,21 @@ export function buildWorld(scene, renderer) {
     for (const [x, z, y] of picked.pebbles) prop('pebbles', x, y - 0.05, z, brng() * 6.28, 0.6 + brng() * 0.5);
     for (const [x, z, y] of picked.shell) prop('shell', x, y - 0.01, z, brng() * 6.28, 2.6 + brng() * 1.4);
     for (const [x, z, y] of picked.drift) prop('drift', x, y - 0.05, z, brng() * 6.28, 0.7 + brng() * 0.4);
+    // grass tufts over the islands' lawns
+    for (const I of ISLES) for (let k = 0; k < 900; k++) {
+      const a = brng() * 6.283, r = Math.sqrt(brng()) * (I.r - 14), x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r, y = terrainY(x, z);
+      if (r < 26 || y < W + 0.6 || isRoad(x, z) || inRampLane(x, z) || !clear(x, z) || sandAt(x, z, y) > 0.5) continue; // not on the bank's plaza
+      grassSpots.push([x, z, y + 0.02, 0.6 + brng() * 0.6]);
+    }
+    // tufts of dune grass where the sand starts to turn to soil
+    for (let i = 0, made = 0; i < 40000 && made < 900; i++) {
+      const x = (brng() - 0.5) * 1380, z = (brng() - 0.5) * 1380, y = terrainY(x, z);
+      if (y < W + 0.5 || y > 4) continue;
+      const sd = sandAt(x, z, y);
+      if (sd < 0.35 || sd > 0.95 || isRoad(x, z) || !clear(x, z) || inRampLane(x, z)) continue;
+      const n = 3 + Math.floor(brng() * 5);
+      for (let k = 0; k < n; k++) { grassSpots.push([x + (brng() - 0.5) * 2.5, z + (brng() - 0.5) * 2.5, y + 0.02, 0.7 + brng() * 0.6]); made++; }
+    }
     // the green edge behind the sand: clumps of shrubs, the odd flowering tree and groups of palms, with gaps
     const veg = [];
     for (let i = 0; i < 70000 && veg.length < 340; i++) {
