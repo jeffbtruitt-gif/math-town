@@ -97,6 +97,27 @@ function wheel(r, w, rimColor = '#d7dbe0') {
 }
 
 // Returns a group facing +z, plus its wheels so they can spin and steer.
+// Boost / nitro: a jet-engine afterburner out of the back. Layered glowing cones (a white-hot core, a yellow
+// flame, an orange plume), a few shock diamonds and a soft glow, all additive so they burn bright.
+// No real light (turning lights on and off makes every material recompile); it flickers in syncMesh.
+let JET_MATS = null;
+function jetFlame() {
+  if (!JET_MATS) {
+    const add = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const gc = document.createElement('canvas'); gc.width = gc.height = 64; const x = gc.getContext('2d');
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,200,120,1)'); gr.addColorStop(0.35, 'rgba(255,120,30,0.55)'); gr.addColorStop(1, 'rgba(255,60,0,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    JET_MATS = { core: add('#eaf6ff', 0.95), mid: add('#ffd23f', 0.85), outer: add('#ff5a00', 0.6), diamond: add('#fff3c4', 0.9),
+      glow: new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }) };
+  }
+  const g = new THREE.Group(), M = JET_MATS;
+  const cone = (r, len, m) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, len, 14, 1, true), m); c.rotation.x = -Math.PI / 2; c.position.z = -len / 2; c.renderOrder = 5; return c; };
+  g.add(cone(0.42, 2.6, M.outer), cone(0.3, 1.8, M.mid), cone(0.16, 1.0, M.core));
+  for (const dz of [0.55, 1.05, 1.5]) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.11 - dz * 0.03, 8, 6), M.diamond); d.scale.z = 1.8; d.position.z = -dz; g.add(d); }
+  const glow = new THREE.Sprite(M.glow); glow.scale.setScalar(2.4); glow.position.z = -0.6; g.add(glow);
+  g.userData.jet = true;
+  return g;
+}
 export function buildCarMesh(key, paint, { builtin = false } = {}) {
   if (MODELS[key] && !builtin) return buildFromModel(key, paint);
   if (!SHAPES[key]) key = (CARS[key] && CARS[key].shape) || 'supercar'; // cars without a built-in shape borrow one (shown while their model loads)
@@ -199,9 +220,8 @@ export function buildCarMesh(key, paint, { builtin = false } = {}) {
   }
 
   // Nitro flame (hidden until boosting)
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.6, 10), lam('#4fc3ff', { emissive: '#1e88e5', transparent: true, opacity: 0.85 }));
-  flame.rotation.x = -Math.PI / 2;
-  flame.position.set(0, lift + bottom + 0.3, rear - 0.95);
+  const flame = jetFlame();
+  flame.position.set(0, lift + bottom + 0.3, rear - 0.1);
   flame.visible = false;
   g.add(flame);
   const springs = addSuspension(g, wheels, 0.4);
@@ -251,9 +271,8 @@ function buildFromModel(key, paint) {
     g.add(steer); freeWheels.push({ steer, spin: steer.children[0], front: steer.userData.front, r: steer.userData.r });
   }
   const box = new THREE.Box3().setFromObject(g);
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.6, 10), lam('#4fc3ff', { emissive: '#1e88e5', transparent: true, opacity: 0.85 }));
-  flame.rotation.x = -Math.PI / 2;
-  flame.position.set(0, box.min.y + (box.max.y - box.min.y) * 0.3, box.min.z - 0.9);
+  const flame = jetFlame();
+  flame.position.set(0, box.min.y + (box.max.y - box.min.y) * 0.3, box.min.z - 0.05);
   flame.visible = false;
   g.add(flame);
   const mw = modelWheels(key, g);
@@ -495,6 +514,7 @@ export class Car {
     const flying = this.air && this.y - heightAt(this.x, this.z) > 0.4;
     for (const b of colliders) {
       if (flying && b.river) continue; // sail over the river bank
+      if (b.top !== undefined && this.y > b.top) continue; // high enough to clear it: fly right over (buildings, parked cars)
       if (b.water && this.tune.crusher) continue; // monster trucks splash through ponds
       // quick skip: nowhere near this box
       const reach = this.foot ? this.foot.hl + 0.5 : 4;
@@ -587,6 +607,7 @@ export class Car {
     let y = ground;
     if (!dt || this.y === undefined) { this.air = false; this.vy = 0; this.rampVy = 0; }
     else if (this.air) {
+      this.prevGv = undefined; // (start the hill check fresh after landing)
       this.vy -= G * dt; y = this.y + this.vy * dt; this.airTime += dt;
       if (y <= ground) {
         const hitV = -this.vy; y = ground;
@@ -602,7 +623,20 @@ export class Car {
     if (!this.air) {
       const rp = rampAt(this.x, this.z);
       // keep the climbing speed from the up-slope while crossing the lip, so a fast car still takes off
-      if (rp) { const v = rp.gx * this.vx + rp.gz * this.vz; if (v > 0 || this.rampVy <= 0) this.rampVy = v; } else this.rampVy = 0;
+      if (rp) { const v = rp.gx * this.vx + rp.gz * this.vz; if (v > 0 || this.rampVy <= 0) this.rampVy = v; this.prevGv = undefined; }
+      else if (dt && !this.air) {
+        // hills and humps (the hill-climb mound, bridges, the Heights): how fast the ground is rising under the car.
+        // Steep enough and fast enough, and when the slope stops at the crest the car keeps going up: air!
+        const e = 0.06, gv = (heightAt(this.x + this.vx * e, this.z + this.vz * e) - heightAt(this.x - this.vx * e, this.z - this.vz * e)) / (2 * e);
+        // the ground's upward speed falling away faster than (cartoon-strength) gravity could pull the car down
+        // means it's going over a crest too fast to stay stuck to it: take off with the speed it was climbing at
+        const prev = this.prevGv ?? gv, curve = (gv - prev) / dt;
+        if (prev > 2.2 && curve < -11 && Math.hypot(this.vx, this.vz) > 9) {
+          this.air = true; this.vy = prev; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null;
+          this.launchRamp = null; this.airPitch = this.pitch || 0;
+        }
+        this.prevGv = gv; this.rampVy = 0;
+      } else { this.rampVy = 0; this.prevGv = 0; }
       this.lastRamp = rp ? rp.ramp : null;
     }
     if (!this.air && dt && !deepSea(this.x, this.z)) this.lastLand = { x: this.x, z: this.z, h: this.heading };
@@ -657,6 +691,6 @@ export class Car {
     this.boostFlame = Math.max(0, (this.boostFlame || 0) - dt);
     this.mesh.flame.visible = this.boosting || this.boostFlame > 0;
     if (this.neon) this.neon.material.color.setHSL((performance.now() / 4000) % 1, 1, 0.55);
-    if (this.boosting) this.mesh.flame.scale.setScalar(0.8 + Math.random() * 0.5);
+    if (this.mesh.flame.visible) { const f = this.mesh.flame, k = 0.85 + Math.random() * 0.35; f.scale.set(0.9 + Math.random() * 0.2, 0.9 + Math.random() * 0.2, k * (this.boosting ? 1.15 : 1)); } // afterburner flicker
   }
 }

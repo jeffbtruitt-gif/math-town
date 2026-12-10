@@ -887,7 +887,7 @@ function placeHouse(scene, B, rng, x, y, z, ry, colliders) {
   for (let u = -hs.w / 2 + 1.2; u <= hs.w / 2 - 1.2 + 0.01; u += (hs.w - 2.4) / 2) {
     for (let v = -hs.d / 2 + 1.2; v <= hs.d / 2 - 1.2 + 0.01; v += (hs.d - 2.4) / 2) {
       const px = x + u * c + v * s, pz = z - u * s + v * c;
-      colliders.push({ minX: px - 1.4, maxX: px + 1.4, minZ: pz - 1.4, maxZ: pz + 1.4 });
+      colliders.push({ minX: px - 1.4, maxX: px + 1.4, minZ: pz - 1.4, maxZ: pz + 1.4, top: y + 8 });
     }
   }
   return hs;
@@ -1281,7 +1281,7 @@ function makeStationBuilding(scene, B, st) {
   for (const o of g.userData.keepOut || []) out.add(o);
   out.position.set(cx, 0, bz);
   scene.add(out);
-  return { w, d, extra };
+  return { w, d, h, extra };
 }
 
 // ---------- Jump ramps: curved wooden kickers with hazard-striped sides, flags and a sign ----------
@@ -1676,7 +1676,7 @@ export function buildWorld(scene, renderer) {
             B.bake(car.group);
           }
           const hw = 1.1, hl = 2.5;
-          colliders.push(along === 'x' ? { minX: x - hl, maxX: x + hl, minZ: z - hw, maxZ: z + hw } : { minX: x - hw, maxX: x + hw, minZ: z - hl, maxZ: z + hl });
+          colliders.push(along === 'x' ? { minX: x - hl, maxX: x + hl, minZ: z - hw, maxZ: z + hw, top: 1.8 } : { minX: x - hw, maxX: x + hw, minZ: z - hl, maxZ: z + hl, top: 1.8 });
         }
       }
     }
@@ -1708,7 +1708,8 @@ export function buildWorld(scene, renderer) {
   });
 
   const stationAt = (cx, cz) => STATIONS.find((s) => s.block[0] === cx && s.block[1] === cz);
-  const addBox = (x, z, w, d) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+  // top: how high the thing is, so a car flying higher than that sails right over it (no top = always solid)
+  const addBox = (x, z, w, d, top) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top });
   const addTree = (x, z) => { foliage.add(rng() < 0.25 ? 'flower' : 'broad', x, z, 0.12); };
   const inner = 30 - ROAD_HALF - SIDEWALK; // 20
   const grassPlane = (cx, cz, color = '#ffffff') => {
@@ -1820,8 +1821,8 @@ export function buildWorld(scene, renderer) {
       st.portal = makePortal(st.color, st.pad.r, st.pad.x, 0, st.pad.z); scene.add(st.portal);
       if (st.type !== 'home') {
         const b = makeStationBuilding(scene, B, st);
-        addBox(cx, cz - 6, b.w, b.d);
-        for (const e of b.extra) addBox(...e);
+        addBox(cx, cz - 6, b.w, b.d, b.h + 1.5);
+        for (const e of b.extra) addBox(...e, 3);
       }
       const label = labelSprite(`${st.icon} ${st.name}`, '#ffffff', '#1b1b1b', 1.1);
       label.position.set(cx, st.type === 'home' ? 16 : st.id === 'bank' ? 26 : 18, cz - 4); scene.add(label);
@@ -1925,7 +1926,7 @@ export function buildWorld(scene, renderer) {
       plantSpots.push([cx + ox - 5, cz + oz + faceFor(oz) * (8.5), 0.12], [cx + ox + 5, cz + oz + faceFor(oz) * 8.5, 0.12]);
       const isShop = rng() < 0.55;
       makeBuilding(scene, B, rng, cx + ox, cz + oz, w, d, h, faceFor(oz), isShop ? SHOPS[shopI++ % SHOPS.length] : null);
-      addBox(cx + ox, cz + oz, w, d);
+      addBox(cx + ox, cz + oz, w, d, h + 0.6);
     }
   }
 
@@ -1993,13 +1994,13 @@ export function buildWorld(scene, renderer) {
       // only the buildings, grandstand and scoreboards are solid: the football field, track and ball field are
       // open to drive on. (Footprints traced from the model's heights, in metres at its 100 m width, from its middle.)
       const kx = SCHOOL_MODEL.size.x / 100, kz = SCHOOL_MODEL.size.z / 72.7, mz = front - depth / 2;
-      for (const [x0, x1, z0, z1] of [
-        [-11, 13.5, -36.4, 7.6],   // the main building running back between the fields
-        [-49, 49, 7.6, 25.7],      // the long front wing
-        [-17, 17, 25.7, 33.7],     // the entrance
-        [-49.5, -40, -24.5, -2.3], // the football grandstand
-        [42, 49, -34.5, -30], [-48, -42, -34.5, -29], [-29, -24, 1.6, 4.6], // scoreboards and the backstop
-      ]) colliders.push({ minX: C.cx + x0 * kx, maxX: C.cx + x1 * kx, minZ: mz + z0 * kz, maxZ: mz + z1 * kz });
+      for (const [x0, x1, z0, z1, top] of [
+        [-11, 13.5, -36.4, 7.6, 15],   // the main building running back between the fields
+        [-49, 49, 7.6, 25.7, 13],      // the long front wing
+        [-17, 17, 25.7, 33.7, 7],      // the entrance
+        [-49.5, -40, -24.5, -2.3, 10], // the football grandstand
+        [42, 49, -34.5, -30, 7], [-48, -42, -34.5, -29, 7], [-29, -24, 1.6, 4.6, 5], // scoreboards and the backstop
+      ]) colliders.push({ minX: C.cx + x0 * kx, maxX: C.cx + x1 * kx, minZ: mz + z0 * kz, maxZ: mz + z1 * kz, top });
     } else {
       const b = makeStationBuilding(scene, B, { ...st, block: [C.cx, front - 4] });
       colliders.push({ minX: C.cx - b.w / 2, maxX: C.cx + b.w / 2, minZ: front - 10 - b.d / 2, maxZ: front - 10 + b.d / 2 });
@@ -2365,8 +2366,8 @@ function buildIsles(scene, B, colliders, beacons, foliage, rng) {
     lot.rotation.x = -Math.PI / 2; lot.position.set(st.pad.x, 0.06, cz + 13); lot.receiveShadow = true; scene.add(lot);
     st.portal = makePortal(st.color, st.pad.r, st.pad.x, 0, st.pad.z); scene.add(st.portal);
     const b = makeStationBuilding(scene, B, st);
-    colliders.push({ minX: cx - b.w / 2, maxX: cx + b.w / 2, minZ: cz - 6 - b.d / 2, maxZ: cz - 6 + b.d / 2 });
-    for (const e of b.extra) colliders.push({ minX: e[0] - e[2] / 2, maxX: e[0] + e[2] / 2, minZ: e[1] - e[3] / 2, maxZ: e[1] + e[3] / 2 });
+    colliders.push({ minX: cx - b.w / 2, maxX: cx + b.w / 2, minZ: cz - 6 - b.d / 2, maxZ: cz - 6 + b.d / 2, top: b.h + 1.5 });
+    for (const e of b.extra) colliders.push({ minX: e[0] - e[2] / 2, maxX: e[0] + e[2] / 2, minZ: e[1] - e[3] / 2, maxZ: e[1] + e[3] / 2, top: 3 });
     const label = labelSprite(`${st.icon} ${st.name}`, '#ffffff', '#1b1b1b', 1.1); label.position.set(cx, 26, cz - 4); scene.add(label);
     beacons.push({ st, label });
   }
