@@ -358,11 +358,15 @@ float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   // dark patches of coral and sea grass on the lagoon floor, seen through the water
   float reef = uDetail < 0.5 ? 0.0 : smoothstep(0.58, 0.78, wNoise(vWXZ * 0.045 + 3.1) * 0.7 + wNoise(vWXZ * 0.21) * 0.3) * smoothstep(0.7, 1.4, d) * (1.0 - open) * inside;
   c *= mix(vec3(1.0), vec3(0.42, 0.66, 0.62), reef * 0.75);
+  // the river through town is fresh water: a deeper green-teal, not lagoon turquoise
+  float river = (1.0 - smoothstep(${(RIVER.bank + 2).toFixed(1)}, ${(RIVER.bank + 10).toFixed(1)}, abs(vWXZ.y - ${RIVER.z.toFixed(1)}))) * (1.0 - smoothstep(${(ISLAND.town - 10).toFixed(1)}, ${(ISLAND.town + 15).toFixed(1)}, vWXZ.x));
+  c = mix(c, vec3(0.07, 0.36, 0.34) * mix(0.85, 1.1, smoothstep(0.0, 2.0, d)), river * 0.85);
   vec2 cq = vWXZ * 0.0055 + vec2(uTime * 0.0042, uTime * 0.0027); // the same cloud shadows as on the land
   if (uDetail > 0.5) c *= mix(1.0, 0.72, smoothstep(0.56, 0.74, wNoise(cq) * 0.62 + wNoise(cq * 2.4 + 5.0) * 0.38));
   diffuseColor.rgb = c * diffuse * mix(0.9, 1.12, clamp(var - 0.6, 0.0, 1.0));
   diffuseColor.a = opacity * mix(0.3, 0.88, smoothstep(0.0, 2.6, d)); // you can see the sand through the shallows
   diffuseColor.a = mix(diffuseColor.a, opacity, open);
+  diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.8), river);
   if (uDetail < 0.5) diffuseColor.a = max(diffuseColor.a, 0.62); // Low draws straight to the screen, where see-through water over sand blends too green
   // surf: a foam line right at the shore that swells and pulls back, plus thin lines of waves rolling in
   float n = wNoise(vWXZ * 0.55 + vec2(uTime * 0.3, uTime * 0.2)) * 0.6 + wNoise(vWXZ * 1.7 - uTime * 0.4) * 0.4;
