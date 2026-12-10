@@ -1459,7 +1459,8 @@ export function buildWorld(scene, renderer) {
       const p1 = hz() * 6, p2 = hz() * 6, stretch = 1.4 + hz() * 1.2;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = Math.atan2(z, x);
-        const ridge = 0.55 + 0.25 * Math.sin(a * 3 + p1) + 0.15 * Math.sin(a * 7 + p2) + 0.06 * Math.sin(a * 17 + p1 * 2);
+        const ridgeA = 0.25 * Math.sin(a * 3 + p1) + 0.15 * Math.sin(a * 7 + p2) + 0.06 * Math.sin(a * 17 + p1 * 2);
+        const ridge = 0.55 + ridgeA * Math.min(1, Math.hypot(x, z) / 0.3); // fades to one summit (the pole has no direction)
         const bumps = 1 + 0.12 * Math.sin(x * 11 + p1) * Math.sin(z * 9 + p2) + 0.06 * Math.sin(x * 23 + z * 19);
         const yy = Math.pow(y, 1.6) * ridge * (y > 0.05 ? bumps : 1);
         pos.setXYZ(i, x * rad * stretch, yy * h - 2, z * rad);
@@ -2094,6 +2095,28 @@ export function buildWorld(scene, renderer) {
       sails.push({ g, R: 570 + (i % 3) * 90 + i * 12, a0: i * 1.05 + 0.4, w: (i % 2 ? 1 : -1) * (0.006 + i * 0.0007) });
     }
   }
+  // Dolphins: two little pods leaping out of the deep water off the islands every few seconds
+  const dolphins = [];
+  {
+    const prof = [];
+    for (let i = 0; i <= 16; i++) { const t = i / 16; prof.push(new THREE.Vector2(Math.max(0.001, 0.34 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.9) * (1 - 0.35 * t)), (t - 0.5) * 2.4)); }
+    const body = new THREE.LatheGeometry(prof, 14); body.rotateX(Math.PI / 2); body.scale(1, 0.85, 1); // nose at -z, tail at +z
+    const fin = new THREE.BufferGeometry(); fin.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.2, -0.1, 0, 0.62, 0.32, 0, 0.2, 0.45], 3)); fin.computeVertexNormals();
+    const fluke = new THREE.BufferGeometry(); fluke.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 1.05, -0.42, 0, 1.38, 0, 0, 1.25, 0, 0, 1.05, 0, 0, 1.25, 0.42, 0, 1.38], 3)); fluke.computeVertexNormals();
+    const flip = new THREE.BufferGeometry(); flip.setAttribute('position', new THREE.Float32BufferAttribute([-0.22, -0.12, -0.45, -0.55, -0.3, -0.2, -0.22, -0.15, -0.25, 0.22, -0.12, -0.45, 0.22, -0.15, -0.25, 0.55, -0.3, -0.2], 3)); flip.computeVertexNormals();
+    const skin = mat('#6f8796', { roughness: 0.35, side: THREE.DoubleSide }), belly = mat('#d8e0e4', { roughness: 0.4 });
+    const pods = [{ cx: 470, cz: 110, R: 40 }, { cx: 420, cz: -420, R: 46 }];
+    pods.forEach((P, pi) => {
+      for (let k = 0; k < 2; k++) {
+        const g = new THREE.Group();
+        const b = new THREE.Mesh(body, skin); g.add(b);
+        const bl = new THREE.Mesh(body, belly); bl.scale.set(0.92, 0.7, 0.94); bl.position.y = -0.06; g.add(bl);
+        for (const geo of [fin, fluke, flip]) g.add(new THREE.Mesh(geo, skin));
+        g.scale.setScalar(1.1 + k * 0.15); g.visible = false; scene.add(g);
+        dolphins.push({ g, P, off: k * 0.5 + pi * 1.7, lag: k * 2.2 });
+      }
+    });
+  }
   const buoys = [];
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.3, b = big('buoy', 2.4, Math.cos(a) * 248, RIVER.water - 0.3, Math.sin(a) * 248); if (b) buoys.push(b); }
   const ducks = [];
@@ -2107,6 +2130,16 @@ export function buildWorld(scene, renderer) {
   const fun = (dt, now, car, onTreasure) => {
     const t = now / 1000;
     if (ship) { const a = t * 0.012, R = 300; ship.position.set(Math.cos(a) * R, RIVER.water - 2.2 + Math.sin(t * 0.7) * 0.25, Math.sin(a) * R); ship.rotation.set(Math.sin(t * 0.5) * 0.03, -a - Math.PI / 2, Math.sin(t * 0.6) * 0.04); }
+    for (const D of dolphins) { // swim round a circle; every 5 s leap for 1.3 s
+      const a = (t + D.lag) * 0.09 + D.off, cyc = window.__dolphCyc ?? ((t + D.lag * 0.35 + D.off * 1.9) % 5) / 1.3; // (__dolphCyc: tests can freeze a leap)
+      if (cyc > 1) { D.g.visible = false; continue; }
+      const x = D.P.cx + Math.cos(a) * D.P.R, z = D.P.cz + Math.sin(a) * D.P.R;
+      D.g.visible = true;
+      D.g.position.set(x, RIVER.water - 0.6 + Math.sin(cyc * Math.PI) * 2.2, z);
+      D.g.rotation.set(0, 0, 0); D.g.rotation.order = 'YXZ';
+      D.g.rotation.y = Math.PI - a; // nose (-z) along the direction of travel
+      D.g.rotation.x = Math.cos(cyc * Math.PI) * 0.75; // nose up going out, nose down diving back in
+    }
     for (const b of sails) { const a = b.a0 + t * b.w; b.g.position.set(Math.cos(a) * b.R, RIVER.water - 0.55 + Math.sin(t * 0.8 + b.a0) * 0.15, Math.sin(a) * b.R); b.g.rotation.set(Math.sin(t * 0.6 + b.a0) * 0.04, Math.atan2(-Math.sin(a) * Math.sign(b.w), Math.cos(a) * Math.sign(b.w)), 0.12 * Math.sign(b.w) + Math.sin(t * 0.7) * 0.03); }
     buoys.forEach((b, i) => { b.position.y = RIVER.water - 0.3 + Math.sin(t * 1.3 + i) * 0.2; b.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.12; });
     for (const d of ducks) { const [x, z, ry] = d.path(t); d.o.position.set(x, d.y + Math.sin(t * 1.7) * 0.1, z); d.o.rotation.y = ry; d.o.rotation.z = Math.sin(t * 1.1) * 0.06; }
