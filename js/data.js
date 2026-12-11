@@ -130,7 +130,7 @@ export const SELL_BACK = 0.5;
 
 // Repairs: coins per 1% of damage, and real seconds in the shop per 1% of damage.
 export const REPAIR = {
-  coinsPerPct: { compact: 0.1, pickup: 0.2, muscle: 0.3, yukon: 0.33, monster: 0.4, humvee: 0.47, velar: 0.53, supercar: 0.6, stradale: 0.73, vision: 0.77, diablo: 0.8, countach: 0.83, chiron: 0.9 }, // Dec 11: another two-thirds cheaper (a full repair is now 10-90 coins)
+  coinsPerPct: { compact: 0.05, pickup: 0.1, muscle: 0.15, yukon: 0.165, monster: 0.2, humvee: 0.235, velar: 0.265, supercar: 0.3, stradale: 0.365, vision: 0.385, diablo: 0.4, countach: 0.415, chiron: 0.45 }, // Dec 11: halved again (a full repair is now 5-45 coins)
   secondsPerPct: 0.6,   // 100% damage = 1 minute in the shop
   tow: 10,
 };

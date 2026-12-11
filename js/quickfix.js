@@ -1,5 +1,5 @@
 // QUICK FIX: little drive-through repair garages just off the road around the edge of town. Drive through one with a
-// damaged car and it's fixed on the spot, no waiting. It costs a bit more than the Repair shop (you pay for the speed),
+// damaged car and it's fixed on the spot, no waiting. It costs the same as the Repair shop,
 // and the price depends on how damaged the car is and how fancy the car is.
 import * as THREE from 'three';
 import { heightAt, ROAD_HALF } from './terrain.js';
@@ -13,7 +13,7 @@ export const QUICK_FIX = [
   [-60, 165.5, 0, -1], [60, 165.5, 0, -1], [120, 165.5, 0, -1],
 ].map(([x, z, fx, fz], i) => ({ id: `qf${i}`, x, z, fx, fz }));
 
-export const QUICK_FIX_MARKUP = 1.25; // a little more than the Repair shop, but instant
+export const QUICK_FIX_MARKUP = 1; // same price as the Repair shop, and instant
 
 export function quickFixCost(carKey, damage) {
   return Math.max(1, Math.ceil(damage * (REPAIR.coinsPerPct[carKey] ?? 1) * QUICK_FIX_MARKUP));
