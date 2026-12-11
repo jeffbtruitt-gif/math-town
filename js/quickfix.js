@@ -13,7 +13,7 @@ export const QUICK_FIX = [
   [-60, 165.5, 0, -1], [60, 165.5, 0, -1], [120, 165.5, 0, -1],
 ].map(([x, z, fx, fz], i) => ({ id: `qf${i}`, x, z, fx, fz }));
 
-export const QUICK_FIX_MARKUP = 1.5; // 50% more than the Repair shop, but instant
+export const QUICK_FIX_MARKUP = 1.25; // a little more than the Repair shop, but instant
 
 export function quickFixCost(carKey, damage) {
   return Math.max(1, Math.ceil(damage * (REPAIR.coinsPerPct[carKey] ?? 1) * QUICK_FIX_MARKUP));
