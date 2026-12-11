@@ -1,4 +1,5 @@
 // All the overlay screens: profile picker, math stations, dealership, home, parent stats.
+import { BOATS, BOAT_ORDER } from './boat.js';
 import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, PAINTS, HOUSES, ADDONS, HOUSE_COLORS, PAYOUT, SELL_BACK, REPAIR } from './data.js';
 import { nextProblem, checkAnswer, recordResult, answerText, EQ_LEVELS, SKILLS, OTHER_SKILLS, MAX_EQ_LEVEL, G1_LEVELS, G1_SKILLS, MAX_G1_LEVEL, playerLevel, levelLabel } from './math/generator.js';
 import { EquationScale } from './math/scale.js';
@@ -128,7 +129,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 11 · build 120</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 11 · build 122</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
@@ -428,8 +429,8 @@ export function openDealer(game) {
     box.innerHTML = `
       <div class="ms-head" style="--sc:#c62828"><div><span class="ms-icon">🚗</span> <b>Car Dealership</b></div>
         <div class="ms-meta">Wallet ${coins(save.coins)} · You own ${owned} car${owned > 1 ? 's' : ''} · Equation level ${lvl}</div></div>
-      <div class="tabs"><button class="${tab === 'cars' ? 'on' : ''}" data-t="cars">Cars</button><button class="${tab === 'tune' ? 'on' : ''}" data-t="tune">Upgrade my ${esc(CARS[active].name)}</button><button class="${tab === 'repair' ? 'on' : ''}" data-t="repair">🔧 Repair shop</button></div>
-      <div class="dl-body">${tab === 'cars' ? carsHTML() : tab === 'tune' ? tuneHTML() : repairHTML()}</div>`;
+      <div class="tabs"><button class="${tab === 'cars' ? 'on' : ''}" data-t="cars">Cars</button><button class="${tab === 'tune' ? 'on' : ''}" data-t="tune">Upgrade my ${esc(CARS[active].name)}</button><button class="${tab === 'repair' ? 'on' : ''}" data-t="repair">🔧 Repair shop</button><button class="${tab === 'boats' ? 'on' : ''}" data-t="boats">⛵ Boats</button></div>
+      <div class="dl-body">${tab === 'cars' ? carsHTML() : tab === 'tune' ? tuneHTML() : tab === 'boats' ? boatsHTML() : repairHTML()}</div>`;
     box.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => { tab = b.dataset.t; render(); });
 
     function carsHTML() {
@@ -448,6 +449,22 @@ export function openDealer(game) {
           ${statBar('Speed', c.stats.speed)}${statBar('Acceleration', c.stats.accel)}${statBar('Handling', c.stats.handling)}${statBar('Off-road', c.stats.offroad)}
           <div class="car-act">${action}</div></div>`;
       }).join('')}</div>`;
+    }
+    function boatsHTML() {
+      const B = save.boats || { owned: ['ferry'], use: 'ferry' };
+      return `<p class="note">Take a boat from any dock (the end of the pier or the south beach). The ferry carries your car; your own boat swaps in for the car until you get back to a dock.</p>
+        <div class="car-grid">${BOAT_ORDER.map((k) => {
+          const b = BOATS[k], own = B.owned.includes(k);
+          let action;
+          if (own && B.use === k) action = `<span class="pill on">Using this one</span>`;
+          else if (own) action = `<button class="btn" data-useboat="${k}">Use this boat</button>`;
+          else if (lvl < (b.unlockLevel || 0)) action = `<span class="pill lock">🔒 Equation level ${b.unlockLevel}</span>`;
+          else action = `<button class="btn" data-buyboat="${k}" ${save.coins < b.price ? 'disabled' : ''}>Buy ${coins(b.price)}</button>`;
+          return `<div class="car-card ${own ? 'own' : ''}" style="--cc:${({ tow: '#e53935', racer: '#222', bowrider: '#5c6bc0' })[k] || '#1e88e5'}"><div class="car-swatch"></div>
+            <h3>${b.icon} ${esc(b.name)}</h3><p class="str">${esc(b.desc)}</p>
+            ${statBar('Speed', Math.round(b.T.max / 46 * 10))}${statBar('Turning', Math.round(b.T.turn / 1.6 * 10))}
+            <div class="car-act">${action}</div></div>`;
+        }).join('')}</div>`;
     }
     function repairHTML() {
       const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
@@ -486,6 +503,16 @@ export function openDealer(game) {
       game.refreshCar(); game.refreshHouse();
       toast(`🎉 You bought the ${CARS[k].name}! Drive it off the lot. Switch cars any time at your garages.`, 'gold'); game.sfx('buy');
       render();
+    });
+    box.querySelectorAll('[data-buyboat]').forEach((b) => b.onclick = () => {
+      const k = b.dataset.buyboat, price = BOATS[k].price; if (save.coins < price) return;
+      game.spend(price); save.boats = save.boats || { owned: ['ferry'], use: 'ferry' };
+      if (!save.boats.owned.includes(k)) save.boats.owned.push(k); save.boats.use = k; game.persist && game.persist();
+      toast(`🎉 You bought the ${BOATS[k].name}! Take it from any boat dock.`, 'gold'); game.sfx('buy'); render();
+    });
+    box.querySelectorAll('[data-useboat]').forEach((b) => b.onclick = () => {
+      save.boats.use = b.dataset.useboat; game.persist && game.persist();
+      toast(`${BOATS[save.boats.use].icon} You'll take the ${BOATS[save.boats.use].name} next time you're at a dock.`); render();
     });
     box.querySelectorAll('[data-fix]').forEach((b) => b.onclick = () => {
       const k = b.dataset.fix; const c = save.cars[k];

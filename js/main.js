@@ -1,7 +1,7 @@
 // Math Town: game bootstrap, loop, HUD, minimap and station triggers.
 import * as THREE from 'three';
 import { DOCKS } from './world.js';
-import { Wake } from './boat.js';
+import { Wake, BOATS } from './boat.js';
 import { buildWorld, WATER_TIME, WATER_DETAIL, onSand, sandY, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R, CAMPUS, SOUTH, CITY, SROADS } from './terrain.js';
 import { Car } from './car.js';
@@ -44,7 +44,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 11 · build 120'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 11 · build 122'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -567,7 +567,9 @@ function useDock() {
     sfx('splash'); UI.toast(`🏝️ Welcome to ${d.name}!`);
   } else {
     car.place(d.water.x, d.water.z, d.water.h); car.boat = true; car.boatV = 0; car.vx = car.vz = 0;
-    sfx('buy'); UI.toast('⛵ All aboard! W to go, A/D to steer. Find another dock (blue ring) and press E to drive off.');
+    car.boatKind = (game.save.boats && game.save.boats.use) || 'ferry';
+    sfx('buy'); UI.toast(car.boatKind === 'ferry' ? '⛵ All aboard! W to go, A/D to steer. Find another dock (blue ring) and press E to drive off.'
+      : `🚤 You hopped into your ${BOATS[car.boatKind].name}! W to go, A/D to steer. Press E at any dock (blue ring) to get back in your car.`);
     award('sailor');
   }
   return true;
@@ -936,7 +938,7 @@ function frame(now) {
     safe('wake', () => { wake.update(dt, car); });
     const prompt = $('#prompt');
     if (nearDock && !UI.modalOpen()) {
-      prompt.innerHTML = car.boat ? `⛵ <b>${nearDock.name} dock</b>: press <kbd>E</kbd> to drive off the boat` : `⛵ <b>Boat dock</b>: press <kbd>E</kbd> to drive onto the boat`;
+      prompt.innerHTML = car.boat ? `⛵ <b>${nearDock.name} dock</b>: press <kbd>E</kbd> to ${car.boatKind && car.boatKind !== 'ferry' ? 'get back in your car' : 'drive off the boat'}` : (game.save.boats && game.save.boats.use && game.save.boats.use !== 'ferry' ? `${BOATS[game.save.boats.use].icon} <b>Boat dock</b>: press <kbd>E</kbd> to take your ${BOATS[game.save.boats.use].name}` : `⛵ <b>Boat dock</b>: press <kbd>E</kbd> to drive onto the boat`);
       prompt.classList.add('show');
     } else if (nearFish && !UI.modalOpen()) {
       prompt.innerHTML = `🎣 <b>${nearFish.name}</b>: press <kbd>E</kbd> or tap here to go fishing`;

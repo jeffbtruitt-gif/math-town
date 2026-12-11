@@ -1,6 +1,48 @@
 // The car ferry speedboat: at a dock your car drives aboard; steer it across the sea to another dock.
 import * as THREE from 'three';
 import { terrainY, RIVER, pierAt, PIER } from './terrain.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CREDITS } from './models.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+// Boats you can own. The ferry carries your car on its deck; the others swap in for the car while you're at sea.
+export const BOATS = {
+  ferry: { name: 'Car Ferry', icon: '⛵', price: 0, desc: 'The town speedboat. Your car rides along on the deck.', T: { max: 28, acc: 12, rev: 6, drag: 0.35, turn: 1.25 } },
+  tow: { name: 'Tow Boat', icon: '🚤', price: 1200, unlockLevel: 2, desc: 'A rescue tow boat with twin motors: faster and turns sharper. Your car waits at the dock while you drive it.',
+    T: { max: 34, acc: 15, rev: 7, drag: 0.33, turn: 1.45 }, file: 'models/boats/tow_boat.glb', y: -0.25,
+    credit: { title: 'Tow Boat', author: 'BoatUS Foundation', url: 'https://sketchfab.com/3d-models/tow-boat-86939cf48b914951aa3c6ed2bc8bb446', license: 'CC BY 4.0' } },
+  bowrider: { name: 'Bowrider', icon: '🛥️', price: 600, unlockLevel: 1, desc: 'A zippy little runabout that turns on a dime. Your car waits at the dock.',
+    T: { max: 31, acc: 14, rev: 7, drag: 0.34, turn: 1.6 }, file: 'models/boats/bowrider.glb', len: 7, rotY: Math.PI / 2, bottom: -0.45,
+    credit: { title: 'Boat power', author: 'Leafia dev.', url: 'https://sketchfab.com/3d-models/boat-power-56438f0f1f5042b0851610c6cbd78465', license: 'CC BY 4.0' } },
+  racer: { name: 'Racing Powerboat', icon: '🏁', price: 2500, unlockLevel: 4, desc: 'A twin-hull race boat. The fastest thing on the water! Your car waits at the dock.',
+    T: { max: 46, acc: 20, rev: 7, drag: 0.32, turn: 1.3 }, file: 'models/boats/racer.glb', len: 12, rotY: Math.PI, bottom: -0.35,
+    credit: { title: 'Boat (logos painted out)', author: 'milamila', url: 'https://sketchfab.com/3d-models/boat-bd6166ae8e294bd4a7d4e46be7f80f5d', license: 'CC BY 4.0' } },
+};
+export const BOAT_ORDER = ['ferry', 'bowrider', 'tow', 'racer'];
+for (const k of BOAT_ORDER) if (BOATS[k].credit) CREDITS.push({ car: k, ...BOATS[k].credit });
+const boatModels = {}, boatLoading = {};
+// Loads a boat model the first time it's needed; returns it once ready (null until then)
+export function boatModel(kind) {
+  const B = BOATS[kind]; if (!B || !B.file) return null;
+  if (boatModels[kind]) return boatModels[kind];
+  if (!boatLoading[kind]) {
+    const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+    boatLoading[kind] = L.loadAsync(B.file).then((g) => {
+      const root = new THREE.Group(), inner = new THREE.Group(); inner.add(g.scene); root.add(inner);
+      if (B.len) { // fit to length, bow pointing +z, centred, keel at B.bottom
+        inner.rotation.y = B.rotY || 0; inner.updateMatrixWorld(true);
+        let bb = new THREE.Box3().setFromObject(inner); const sz = bb.getSize(new THREE.Vector3());
+        inner.scale.setScalar(B.len / Math.max(sz.x, sz.z)); inner.updateMatrixWorld(true);
+        bb = new THREE.Box3().setFromObject(inner); const c = bb.getCenter(new THREE.Vector3());
+        inner.position.set(-c.x, (B.bottom || 0) - bb.min.y, -c.z);
+      } else g.scene.position.y = B.y || 0;
+      g.scene.traverse((o) => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true;
+        for (const m of [].concat(o.material)) if (m.transparent) { m.transparent = false; m.alphaTest = 0; m.opacity = 1; m.depthWrite = true; } });
+      boatModels[kind] = root; return root;
+    }).catch((e) => { console.warn('boat model', kind, e.message); boatLoading[kind] = null; });
+  }
+  return null;
+}
 
 // A real-looking speedboat (front = +z): a V-hull that narrows to a raised, pointed bow, red bottom paint,
 // a navy stripe and white sides, a teak deck the car parks on, chrome bow rails, a windshield,
@@ -189,7 +231,7 @@ export class Wake {
 
 // Boat physics (called from Car.update while car.boat is set)
 export function boatUpdate(car, dt, input) {
-  const T = { max: 28, acc: 12, rev: 6, drag: 0.35, turn: 1.25 };
+  const T = (BOATS[car.boatKind] || BOATS.ferry).T;
   let v = car.boatV || 0;
   if (input.up) v += T.acc * dt; else if (input.down) v -= (v > 0 ? T.acc * 1.4 : T.rev) * dt;
   if (input.boost && car.nitroFuel > 0 && v > 5) { v += T.acc * 0.8 * dt; car.boosting = true; } else car.boosting = false;

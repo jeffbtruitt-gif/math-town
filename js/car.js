@@ -4,7 +4,7 @@ import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND, surfaceLift } from './world.js';
 import { deepSea, wading, waterDepth } from './terrain.js';
 import { rampAt, RIVER as RV } from './terrain.js';
-import { buildBoatMesh, boatUpdate } from './boat.js';
+import { buildBoatMesh, boatUpdate, boatModel } from './boat.js';
 import { inLake } from './terrain.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -580,6 +580,20 @@ export class Car {
   syncMesh(dt = 0, vF = 0) {
     if (!this.mesh) return;
     const g = this.mesh.group;
+    if (this.boat && this.boatKind && this.boatKind !== 'ferry') { // your own boat: it takes the car's place while you're at sea
+      const m = boatModel(this.boatKind);
+      if (m) {
+        if (m.parent !== this.scene) this.scene.add(m);
+        if (this.boatMesh) this.boatMesh.visible = false;
+        const t = performance.now() / 1000, y = RV.water + Math.sin(t * 1.8) * 0.12;
+        m.visible = true; m.position.set(this.x, y, this.z); m.rotation.order = 'YXZ';
+        m.rotation.set(-(this.boatPitch || 0) + Math.sin(t * 1.3) * 0.02, this.heading, (this.boatRoll || 0) + Math.sin(t * 1.1) * 0.03);
+        g.visible = false; this.ownBoat = m; this.y = y + 1; this.air = false; this.pitch = 0; this.mesh.flame.visible = false;
+        return;
+      }
+    }
+    if (this.ownBoat && (!this.boat || this.boatKind === 'ferry')) { this.ownBoat.visible = false; this.ownBoat = null; }
+    g.visible = true;
     if (this.boat) { // the car rides on the boat's deck; the boat bobs on the waves
       if (!this.boatMesh) { this.boatMesh = buildBoatMesh(); this.scene.add(this.boatMesh); }
       const t = performance.now() / 1000, y = RV.water + 0.05 + Math.sin(t * 1.8) * 0.12;

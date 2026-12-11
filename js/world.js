@@ -142,8 +142,10 @@ function noiseTex(base, spots, { size = 128, count = 900, tile = null, repeat = 
 function roadTile(vertical) {
   const N = 512, c = document.createElement('canvas'); c.width = c.height = N;
   const x = c.getContext('2d'); const r = seeded(vertical ? 41 : 42);
-  x.fillStyle = '#585c62'; x.fillRect(0, 0, N, N);
-  for (let i = 0; i < 9000; i++) { const v = 70 + r() * 40; x.fillStyle = `rgb(${v},${v + 2},${v + 6})`; x.globalAlpha = 0.35; const w = 1 + r() * 2; x.fillRect(r() * N, r() * N, w, w); }
+  const CITY_LOOK = !(typeof location !== 'undefined' && /[?&]roadstyle=old\b/.test(location.search)); // South City's dark asphalt and white edge lines everywhere (?roadstyle=old for the previous grey)
+  x.fillStyle = CITY_LOOK ? '#2d2b29' : '#585c62'; x.fillRect(0, 0, N, N);
+  for (let i = 0; i < 9000; i++) { const v = CITY_LOOK ? 34 + r() * 26 : 70 + r() * 40; x.fillStyle = CITY_LOOK ? `rgb(${v + 2},${v},${v - 2})` : `rgb(${v},${v + 2},${v + 6})`; x.globalAlpha = 0.35; const w = 1 + r() * 2; x.fillRect(r() * N, r() * N, w, w); }
+  if (CITY_LOOK) { x.globalAlpha = 0.95; x.fillStyle = '#e9e7e2'; for (const t of [0.055, 0.945]) x.fillRect(0, t * N - 3.5, N, 7); } // white edge lines, like the city's streets
   x.globalAlpha = 1;
   // darker worn tire tracks: two per lane (lanes are each side of the middle)
   for (const t of [0.17, 0.33, 0.67, 0.83]) {
