@@ -34,6 +34,8 @@ async function rpc(fn, args) {
 }
 
 export async function createFamilyCode() { return rpc('mt_create_family', {}); }
+// Grown-up-only buttons: the database checks the parent password (nothing about it is in this code).
+export async function checkParentPassword(pw) { try { return (await rpc('mt_parent_check', { p_pw: pw })) === true; } catch { return false; } }
 
 export function newSave() {
   return {

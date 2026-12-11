@@ -38,7 +38,7 @@ import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
 import { Tracks } from './tracks.js';
 import { Mood } from './mood.js';
-import { store, getFamilyCode, setFamilyCode, newSave, createFamilyCode } from './save.js';
+import { store, getFamilyCode, setFamilyCode, newSave, createFamilyCode, checkParentPassword } from './save.js';
 import * as UI from './ui.js';
 import { MoonMission } from './moon.js';
 import { MOON } from './terrain.js';
@@ -46,7 +46,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 11 · build 126'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 11 · build 127'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -606,6 +606,7 @@ function openMenu() {
       <button class="btn ghost" data-m="help">How to play</button>
       <button class="btn ghost" data-m="quality">🖥️ Graphics: ${quality[0].toUpperCase() + quality.slice(1)} (click to change)</button>
       <button class="btn ghost" data-m="time">Time of day: ${TIME_LABEL[timeOfDay]} (click to change)</button>
+      <button class="btn ghost" data-m="refuel">🚀 Parents: refuel the moon rocket now</button>
       <button class="btn ghost" data-m="grade">🎓 Math level: ${game.save.math.grade === 1 ? '1st grade' : '3rd grade'} (click to change)</button>
       <button class="btn ghost" data-m="weather">Weather: ${weather === 'snow' ? '❄️ Snow' : '☀️ Clear'} (click to change)</button>
       <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
@@ -652,6 +653,13 @@ function openMenu() {
         <p class="note">${FINDS.length} golden π symbols are hidden around town and the islands. Look for their light beams! Each one is worth ${FIND_REWARD} coins, and finding all of them pays ${FIND_BONUS} more.</p>
         <div class="stunts">${FINDS.map((f) => `<div class="stunt ${(game.save.finds || {})[f.id] ? 'done' : ''}"><span class="si">${(game.save.finds || {})[f.id] ? '✅' : '❓'}</span><div><small>${(game.save.finds || {})[f.id] ? f.hint : 'Hint: ' + f.hint}</small></div></div>`).join('')}</div>
         <p class="note" style="text-align:center">Jump with <kbd>J</kbd>. Ramps are the orange arrows on the map.</p>`);
+    }
+    if (m === 'refuel') { // parents only: skips the rocket's refuel wait (the database checks the password)
+      const pw = prompt('Parent password:'); if (!pw) return;
+      if (!(await checkParentPassword(pw))) { UI.toast('🔒 That password is not right.'); return; }
+      game.save.moon = game.save.moon || { readyAt: 0, trips: 0, best: 0, scrubs: 0 }; game.save.moon.readyAt = 0; game.persist();
+      UI.closeModal(); UI.toast('🚀 The moon rocket is refueled and ready to launch!', 'gold');
+      return;
     }
     if (m === 'home') { UI.closeModal(); if (race.state === 'racing') race.stop(); car.place(home.pad.x, home.pad.z, 0); } // facing the street
     if (m === 'tow') {
