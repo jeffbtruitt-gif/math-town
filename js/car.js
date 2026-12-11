@@ -307,7 +307,7 @@ export function carTuning(key, up) {
     offroad: s.offroad,
     nitro: n,
     hop: 7.5 + (up.springs || 0) * 1.9,   // jump speed (J)
-    radius: key === 'monster' ? 2.7 : key === 'pickup' || key === 'yukon' || key === 'humvee' ? 2.3 : key === 'velar' ? 2.15 : 2.0,
+    radius: key === 'monster' || key === 'yukon' ? 2.7 : key === 'pickup' || key === 'humvee' ? 2.3 : key === 'velar' ? 2.15 : 2.0,
     crusher: key === 'monster',
   };
 }
