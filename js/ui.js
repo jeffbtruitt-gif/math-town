@@ -91,6 +91,7 @@ export function showNewFamily(code, onContinue) {
       <h1>🎉 You're all set!</h1>
       <p class="tag">This is your family code:</p>
       <div class="famcode">${esc(code)}</div>
+      <p class="saved-note">💾 <b>This code is how your progress is saved.</b> Your coins, cars, house and town are stored under it, so you can keep playing on any computer or tablet. Without it you'd have to start over.</p>
       <div class="save-link">
         <h3>⭐ Save this link now!</h3>
         <p>It has your code built in, so it takes you straight into your town next time. No typing the code.</p>
@@ -127,7 +128,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 11 · build 114</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 11 · build 115</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));

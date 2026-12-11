@@ -334,3 +334,4 @@ body.touch .hint-keys { display: none; }
 .save-link ul { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
 .linkrow { display: flex; gap: 8px; } .linkrow input { flex: 1; font: 600 14px ui-monospace, monospace; padding: 10px; border: 2px solid var(--line); border-radius: 10px; min-width: 0; }
 kbd { background: #fff; border: 1px solid #bbb; border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; font: 700 13px system-ui; }
+.saved-note { background: #fff7e6; border: 2px solid #f59e0b; border-radius: 14px; padding: 10px 14px; margin: 0 0 14px; text-align: left; font-size: 16px; line-height: 1.45; }
