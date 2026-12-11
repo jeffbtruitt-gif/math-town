@@ -255,7 +255,7 @@ export class MoonMission {
     this.state = 'moon'; this.o2 = OXYGEN; this.got = 0; this.warned = false;
     for (const c of this.coins) { c.m.visible = true; c.taken = false; }
     this.hud.classList.add('on'); this.updateHud();
-    this.sfx('buy'); UI.toast('🌕 Welcome to the Moon! Low gravity: try some jumps! Grab coins before your oxygen runs out.', 'gold');
+    this.sfx('buy'); UI.toast('🌕 Welcome to the Moon! Grab coins before your oxygen runs out. Big glowing coins are worth 15!', 'gold');
     this.fade(false, 900);
   }
   goHome(why) {

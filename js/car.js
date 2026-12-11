@@ -538,7 +538,7 @@ export class Car {
       const small = b.maxX - b.minX < 1.6 && b.maxZ - b.minZ < 1.6; // signs and posts barely hurt
       if (b.edge) { // the water's edge: a splash, no damage
         const v = this.bump(best.nx, best.nz, best.depth, 0);
-        if (v > 8 && !(this.splashT > 0)) { this.splashT = 1; this.edgeSplash = true; }
+        if (v > 8 && !(this.splashT > 0) && this.x < MOON.x0) { this.splashT = 1; this.edgeSplash = true; } // (the Moon's edge walls are dust, not water)
       } else this.bump(best.nx, best.nz, best.depth, b.soft ? 0.3 : small ? 0.2 : 1);
     }
     for (const s of smalls) {
@@ -618,7 +618,7 @@ export class Car {
     }
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const ground = heightAt(this.x, this.z);
-    const G = this.x > MOON.x0 ? 4.5 : 18; // a bit stronger than real gravity: snappy, cartoon jumps (on the Moon: floaty!)
+    const G = 18; // a bit stronger than real gravity: snappy, cartoon jumps
     let y = ground;
     if (!dt || this.y === undefined) { this.air = false; this.vy = 0; this.rampVy = 0; }
     else if (this.air) {
@@ -648,7 +648,7 @@ export class Car {
         // the beach, anywhere the road drops away), it takes off with the up/down speed it had.
         const prev = this.prevGv ?? gv, sp = Math.hypot(this.vx, this.vz), T = 0.22, DROP = 0.08;
         const ahead = heightAt(this.x + this.vx * T, this.z + this.vz * T), flight = ground + prev * T - 0.25 * G * T * T;
-        if (sp > 11 && ahead < flight - DROP) {
+        if (sp > 11 && ahead < flight - DROP && this.x < MOON.x0) { // (not on the Moon's bumpy ground: it would hop all the time)
           this.air = true; this.vy = prev; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null;
           this.launchRamp = null; this.airPitch = this.pitch || 0;
         }

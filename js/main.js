@@ -46,7 +46,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 11 · build 124'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 11 · build 125'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -791,6 +791,7 @@ function checkStuck(dt) {
   stuck.t = 0;
   const back = stuck.trail.length > 2 ? stuck.trail[stuck.trail.length - 3] : null;
   if (back && Math.hypot(back.x - car.x, back.z - car.z) > 4) car.place(back.x, back.z, back.h);
+  else if (car.x > MOON.x0) car.place(MOON.x + 50, MOON.z + 126, 0); // stuck on the Moon: back to the lander
   else car.place(home.pad.x, home.pad.z, 0);
   stuck.trail.length = 0; stuck.x = car.x; stuck.z = car.z;
   UI.toast('🚗 Looks like you were stuck, so we moved you back a bit!');
@@ -869,7 +870,7 @@ function frame(now) {
     if (car.edgeSplash) { car.edgeSplash = false; sfx('splash'); } // bumped the water's edge: splash, no damage
     safe('stuck', () => checkStuck(dt));
     // came down in the river? splash, and back to the ramp
-    safe('river', () => { const overshot = car.inSea && car.launchRamp && !car.launchRamp.river; if (!car.boat && (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5)))) {
+    safe('river', () => { const overshot = car.inSea && car.launchRamp && !car.launchRamp.river; if (!car.boat && car.x < MOON.x0 && (car.inSea || (!car.air && Math.abs(car.z - RIVER.z) < RIVER.bank - 2.5 && car.x > RIVER.west && !GXL.some((l) => Math.abs(car.x - l) < BRIDGE.half + 0.5)))) {
       let best = null, bd = 1e9; for (const r of RAMPS) if (r.river) { const d = Math.hypot(car.x - r.x0, car.z - r.z0); if (d < bd) { bd = d; best = r; } }
       if (best && (bd < 90 || !car.lastLand)) car.place(best.x0 - best.s * 10, best.z0 - best.c * 10, best.a);
       else if (car.lastLand) car.place(car.lastLand.x, car.lastLand.z, car.lastLand.h + Math.PI);
