@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND, surfaceLift } from './world.js';
-import { deepSea, wading, waterDepth } from './terrain.js';
+import { deepSea, wading, waterDepth, MOON } from './terrain.js';
 import { rampAt, RIVER as RV } from './terrain.js';
 import { buildBoatMesh, boatUpdate, boatModel } from './boat.js';
 import { inLake } from './terrain.js';
@@ -618,7 +618,7 @@ export class Car {
     }
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const ground = heightAt(this.x, this.z);
-    const G = 18; // a bit stronger than real gravity: snappy, cartoon jumps
+    const G = this.x > MOON.x0 ? 4.5 : 18; // a bit stronger than real gravity: snappy, cartoon jumps (on the Moon: floaty!)
     let y = ground;
     if (!dt || this.y === undefined) { this.air = false; this.vy = 0; this.rampVy = 0; }
     else if (this.air) {

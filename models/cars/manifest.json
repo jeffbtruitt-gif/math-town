@@ -175,5 +175,17 @@
     },
     "flip": true,
     "tire": "^Material\\.025$"
+  },
+  "chiron": {
+    "file": "chiron.glb",
+    "merge": true,
+    "lazy": true,
+    "credit": {
+      "title": "2016 Bugatti Chiron",
+      "author": "Ddiaz Design",
+      "url": "https://sketchfab.com/3d-models/2016-bugatti-chiron-065129f73f2849029909d8beeea760ff",
+      "license": "CC BY-NC-SA 4.0 (reduced to 150k triangles and 1024px textures)"
+    },
+    "tire": "Tyre"
   }
 }

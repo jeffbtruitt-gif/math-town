@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Target length (meters along the car) so every model matches the physics size.
-const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.03, monster: 5.6, supercar: 4.5, diablo: 4.5, yukon: 5.35, velar: 4.8, stradale: 4.0, humvee: 4.9, vision: 5.3, countach: 4.87 };
+const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.03, monster: 5.6, supercar: 4.5, diablo: 4.5, yukon: 5.35, velar: 4.8, stradale: 4.0, humvee: 4.9, vision: 5.3, countach: 4.87, chiron: 4.54 };
 
 export const MODELS = {};   // key -> { scene, credit, paintable }
 export const CREDITS = [];  // [{ car, title, author, url, license }]

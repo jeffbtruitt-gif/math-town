@@ -17,7 +17,7 @@ import { makePortal } from './portal.js';
 
 import { CAMPUS, inCampus, campusBlock } from './terrain.js';
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS, CLOSED_STUB } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS, CLOSED_STUB, MOON } from './terrain.js';
 import { buildSouthCity } from './southcity.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
@@ -81,6 +81,7 @@ export function sandY(x, z) {
 export function onSand(x, z) { const y = terrainY(x, z); return y > RIVER.water + 0.05 && sandAt(x, z, y) > 0.6 && !isRoad(x, z); }
 
 export function isRoad(x, z) {
+  if (x > MOON.x0) return true; // moon dust is hard-packed: full grip
   if (rampAt(x, z) || onRunway(x, z)) return true; // full grip and speed on the jumps
   if (x > PIER.x0 && pierAt(x, z) !== null) return true; // the pier's boardwalk
   if (x > LOOP.x - 45 && x < LOOP.x + 25 && Math.abs(z - LOOP.z) < LOOP.w) return true; // the loop's paved run-up
@@ -1616,7 +1617,7 @@ export function buildWorld(scene, renderer) {
     }
     for (const [x0, x1] of [[-80, CITY.x0 - 8], [CITY.x1 + 8, 140]]) for (let i = 0; i < 26; i++) {
       const x = x0 + srng() * (x1 - x0), z = -184 - srng() * (-184 - (OZ + 14)), r = srng();
-      if (onSouthRoad(x, z, 4)) continue;
+      if (onSouthRoad(x, z, 4) || Math.hypot(x + 60, z + 250) < 34) continue; // (and off the moon rocket's launch pad)
       foliage.add(r < 0.55 ? 'broad' : r < 0.75 ? 'flower' : 'bush', x, z, 0.05, 0.8 + srng() * 0.5);
     }
   }

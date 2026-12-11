@@ -40,11 +40,13 @@ import { Tracks } from './tracks.js';
 import { Mood } from './mood.js';
 import { store, getFamilyCode, setFamilyCode, newSave, createFamilyCode } from './save.js';
 import * as UI from './ui.js';
+import { MoonMission } from './moon.js';
+import { MOON } from './terrain.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 11 · build 123'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 11 · build 124'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -243,9 +245,9 @@ function hideCartoonClouds() { for (const c of world.clouds) c.visible = false; 
 worldReady = true;
 if (skyPhotoLoaded) hideCartoonClouds();
 const baseColliders = world.colliders;
-let colliders = baseColliders.slice();
 const pickups = buildPickups(scene, 30);
 const car = new Car(scene);
+let colliders = baseColliders.slice();
 const home = STATIONS.find((s) => s.id === 'home');
 
 // ---------- Game state ----------
@@ -336,6 +338,9 @@ function updateHomeDoor(dt) {
 const keys = {};
 const input = { up: false, down: false, left: false, right: false, brake: false, boost: false };
 let camMode = 0;
+const moon = safe('build moon mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay }));
+colliders = baseColliders.slice(); // (now with the launch pad and the Moon's edges)
+window.__mtMoon = moon; // for tests
 window.addEventListener('keydown', (e) => {
   if (UI.modalOpen()) {
     if (e.key === 'Escape') UI.closeModal();
@@ -534,6 +539,8 @@ for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
 }
 MV = VIEW_TOWN; MS = MV.s;
 function drawMinimap() {
+  mm.style.visibility = car.x > MOON.x0 ? 'hidden' : '';
+  if (car.x > MOON.x0) return;
   const sea = car.boat || !!onIsle(car.x, car.z);
   MV = sea ? VIEW_SEA : VIEW_TOWN; MS = MV.s;
   mctx.clearRect(0, 0, MM, MM);
@@ -576,6 +583,7 @@ function useDock() {
 }
 function enterStation() {
   if (UI.modalOpen()) return;
+  if (moon && moon.useKey()) return;
   if (useDock()) return;
   if (nearFish) { if (race.state === 'racing') race.stop(); car.vx = car.vz = 0; UI.openFishing(game, nearFish); return; }
   if (!nearStation) return;
@@ -937,7 +945,9 @@ function frame(now) {
     }
     safe('wake', () => { wake.update(dt, car); });
     const prompt = $('#prompt');
-    if (nearDock && !UI.modalOpen()) {
+    const moonPrompt = moon && moon.promptHTML();
+    if (moonPrompt && !UI.modalOpen()) { prompt.innerHTML = moonPrompt; prompt.classList.add('show'); }
+    else if (nearDock && !UI.modalOpen()) {
       prompt.innerHTML = car.boat ? `⛵ <b>${nearDock.name} dock</b>: press <kbd>E</kbd> to ${car.boatKind && car.boatKind !== 'ferry' ? 'get back in your car' : 'drive off the boat'}` : (game.save.boats && game.save.boats.use && game.save.boats.use !== 'ferry' ? `${BOATS[game.save.boats.use].icon} <b>Boat dock</b>: press <kbd>E</kbd> to take your ${BOATS[game.save.boats.use].name}` : `⛵ <b>Boat dock</b>: press <kbd>E</kbd> to drive onto the boat`);
       prompt.classList.add('show');
     } else if (nearFish && !UI.modalOpen()) {
@@ -963,8 +973,9 @@ function frame(now) {
     safe('downtown', () => world.updateDowntown(camera, now / 1000));
     safe('hydrants', () => world.geysers.update(dt));
     safe('treasure', () => world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); }));
-    safe('mood', () => mood.update(dt, car.x, car.z));
-    safe('day/night', () => dayNight.update(dt, car));
+    if (!(moon && moon.inSpace)) safe('mood', () => mood.update(dt, car.x, car.z));
+    if (!(moon && moon.inSpace)) safe('day/night', () => dayNight.update(dt, car));
+    safe('moon', () => moon && moon.update(dt, now));
     safe('fireworks', () => fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 }));
     safe('sky life', () => skyLife.update(dt, now / 1000));
     safe('animals', () => animals.update(dt, now / 1000, car, (a) => UI.toast(a)));
@@ -1023,7 +1034,7 @@ function frame(now) {
     safe('trees', () => world.foliage.update(dt, camera, now));
     safe('downtown', () => world.updateDowntown(camera, now / 1000));
     safe('hydrants', () => world.geysers.update(dt));
-    safe('mood', () => mood.update(dt, car.x, car.z));
+    if (!(moon && moon.inSpace)) safe('mood', () => mood.update(dt, car.x, car.z));
     safe('knockables', () => world.knock.update(dt));
     // idle orbit behind the start screen
     const t = now / 9000;

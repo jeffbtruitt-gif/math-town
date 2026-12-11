@@ -63,6 +63,21 @@ export function hillAt(x, z) {
   const bumps = 0.7 * (Math.sin(dx * 0.55) * Math.sin(dz * 0.5) + 1);
   return (big + bumps) * fade;
 }
+// The Moon: a crater world far out past the edge of the map (x = 20 km), reached by rocket.
+// Its heights come from the crater model, baked into a 256 x 256 grid (centimetres).
+export const MOON = { x: 20000, z: 0, size: 800, n: 256, x0: 15000 };
+let MOON_H = null;
+export const setMoonHeights = (h) => { MOON_H = h; };
+export const isMoon = (x) => x > MOON.x0;
+export function moonHeight(x, z) {
+  if (!MOON_H) return 0;
+  const N = MOON.n, fx = ((x - MOON.x) / MOON.size + 0.5) * (N - 1), fz = ((z - MOON.z) / MOON.size + 0.5) * (N - 1);
+  const i = Math.max(0, Math.min(N - 2, Math.floor(fx))), k = Math.max(0, Math.min(N - 2, Math.floor(fz)));
+  const u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - k));
+  const h = (a, b) => MOON_H[b * N + a];
+  return (h(i, k) * (1 - u) + h(i + 1, k) * u) * (1 - v) + (h(i, k + 1) * (1 - u) + h(i + 1, k + 1) * u) * v;
+}
+
 // The island was stretched south to make room for South City: everything south of z = -150 slid 175 m
 // further out, so the shape is measured as if that band weren't there.
 export const SOUTH = { z: -150, ext: 175 };
@@ -232,6 +247,7 @@ export const inLake = (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r - 3.
 for (let x = -20; x <= 20; x += 5) for (let z = -18; z <= 30; z += 6) flat(HOME_LOT.x + x, HOME_LOT.z + z, 4, 10, HOME_Y);
 
 export function terrainY(x, z) {
+  if (x > MOON.x0) return moonHeight(x, z);
   const base = baseY(x, z);
   const north = z > WORLD_HALF + 8;
   if (x > GRID_WEST && !north) return base;
@@ -323,6 +339,7 @@ export const wading = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town
 // (In deeper water they stop sinking at 1 m under the surface, so the car never vanishes.)
 const beachGround = (g) => (g >= -0.2 ? Math.max(0, g) : Math.max(RIVER.water - 1, g * Math.min(1, (-0.2 - g) / 0.55)));
 export function groundAt(x, z) {
+  if (x > MOON.x0) return moonHeight(x, z);
   if (x > PIER.x0) { const py = pierAt(x, z); if (py !== null) return py; }
   if (z > BRIDGE.z0 && z < BRIDGE.z1) for (const l of GX) if (Math.abs(x - l) <= BRIDGE.half + 1) return hump(z);
   if (x < GRID_WEST) return beachGround(terrainY(x, z));

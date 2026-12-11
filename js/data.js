@@ -74,8 +74,14 @@ export const CARS = {
     stats: { speed: 10, accel: 10, handling: 10, offroad: 1 },
     color: '#e8e8e8', topBonus: 4,
   },
+  chiron: {
+    name: 'Bolt Hyper', brand: 'Bolt', price: 22000, unlockLevel: 6, shape: 'supercar',
+    strength: 'A two-tone hypercar: the top speed king',
+    stats: { speed: 10, accel: 10, handling: 9, offroad: 1 },
+    color: '#1f6fd1', topBonus: 5,
+  },
 };
-export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'yukon', 'monster', 'humvee', 'velar', 'supercar', 'stradale', 'vision', 'diablo', 'countach'];
+export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'yukon', 'monster', 'humvee', 'velar', 'supercar', 'stradale', 'vision', 'diablo', 'countach', 'chiron'];
 
 // Each upgrade has 3 stages: cost and minimum equation level for each stage.
 export const UPGRADES = {
@@ -124,7 +130,7 @@ export const SELL_BACK = 0.5;
 
 // Repairs: coins per 1% of damage, and real seconds in the shop per 1% of damage.
 export const REPAIR = {
-  coinsPerPct: { compact: 0.3, pickup: 0.6, muscle: 0.9, yukon: 1, monster: 1.2, humvee: 1.4, velar: 1.6, supercar: 1.8, stradale: 2.2, vision: 2.3, diablo: 2.4, countach: 2.5 }, // Dec 3: 60% cheaper again
+  coinsPerPct: { compact: 0.3, pickup: 0.6, muscle: 0.9, yukon: 1, monster: 1.2, humvee: 1.4, velar: 1.6, supercar: 1.8, stradale: 2.2, vision: 2.3, diablo: 2.4, countach: 2.5, chiron: 2.7 }, // Dec 3: 60% cheaper again
   secondsPerPct: 0.6,   // 100% damage = 1 minute in the shop
   tow: 10,
 };
