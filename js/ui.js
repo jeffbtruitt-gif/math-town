@@ -45,25 +45,73 @@ const ownedCount = (save) => Object.keys(save.cars).length;
 const AVATARS = ['🚗', '🏎️', '🚙', '🛻', '🚓', '🚕', '🦖', '🦈', '🐯', '🚀', '⚡', '👾'];
 const PCOLORS = ['#3b82f6', '#ef4444', '#f59e0b', '#22c55e', '#a855f7', '#ec4899', '#14b8a6', '#64748b'];
 
-export function showFamilyGate(onCode, onOffline, error) {
+export const familyLink = (code) => `${location.origin}${location.pathname}?family=${encodeURIComponent(code)}`;
+
+export function showFamilyGate(onCode, onOffline, error, onCreate) {
   const el = $('#start');
   el.innerHTML = `
-    <div class="start-card">
+    <div class="start-card gate">
       <h1>Math <span>Town</span></h1>
-      <p class="tag">Solve equations. Earn coins. Build your town.</p>
-      <label class="field">Family code
-        <input id="fam" placeholder="TOWN-XXXX-XXXX" autocomplete="off" spellcheck="false" />
-      </label>
-      ${error ? `<p class="err">${esc(error)}</p>` : ''}
-      <button class="btn big" id="famGo">Let's go</button>
-      <button class="link" id="offline">Play on this computer only</button>
+      <p class="tag">Solve math. Earn coins. Build your town.</p>
+      <div class="gate-grid">
+        <div class="gate-box">
+          <h3>🔑 I have a family code</h3>
+          <label class="field">Type your family code
+            <input id="fam" placeholder="ABCD-EFGH-JKLM" autocomplete="off" spellcheck="false" />
+          </label>
+          ${error ? `<p class="err">${esc(error)}</p>` : ''}
+          <button class="btn big" id="famGo">Let's go</button>
+        </div>
+        <div class="gate-box new">
+          <h3>✨ New here?</h3>
+          <p>No family code yet? Make one in one click. It's free, and it keeps your town saved.</p>
+          <button class="btn big alt" id="famNew">Make a family code</button>
+          <p class="small">One code per family: brothers and sisters can all play under the same code.</p>
+        </div>
+      </div>
+      <button class="link" id="offline">or play on this computer only (no code, not saved anywhere else)</button>
     </div>`;
   el.classList.add('open');
   const go = () => onCode($('#fam').value.trim().toUpperCase());
   $('#famGo').onclick = go;
   $('#fam').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   $('#offline').onclick = onOffline;
+  $('#famNew').onclick = async () => {
+    const b = $('#famNew'); b.disabled = true; b.textContent = 'Making your code…';
+    try { await onCreate(); } catch (e) { b.disabled = false; b.textContent = 'Make a family code'; showFamilyGate(onCode, onOffline, 'Could not make a code just now (' + e.message + '). Please try again.', onCreate); }
+  };
   $('#fam').focus();
+}
+
+// Shown once, right after a new family code is made: save the link so you never type the code again.
+export function showNewFamily(code, onContinue) {
+  const el = $('#start'), link = familyLink(code);
+  history.replaceState(null, '', link); // so bookmarking this page saves the code too
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  el.innerHTML = `
+    <div class="start-card gate">
+      <h1>🎉 You're all set!</h1>
+      <p class="tag">This is your family code:</p>
+      <div class="famcode">${esc(code)}</div>
+      <div class="save-link">
+        <h3>⭐ Save this link now!</h3>
+        <p>It has your code built in, so it takes you straight into your town next time. No typing the code.</p>
+        <div class="linkrow"><input id="famLink" readonly value="${esc(link)}" /><button class="btn" id="copyLink">📋 Copy link</button></div>
+        <ul>
+          <li><b>Bookmark this page now:</b> press <kbd>${mac ? '⌘ Cmd' : 'Ctrl'}</kbd> + <kbd>D</kbd> (on a tablet, tap Share → Add Bookmark).</li>
+          <li>Or copy the link and email it to yourself or a grown-up.</li>
+          <li>Write the code down too: ${esc(code)}</li>
+        </ul>
+      </div>
+      <button class="btn big" id="famCont">I saved it, let's play! →</button>
+    </div>`;
+  el.classList.add('open');
+  $('#famLink').onclick = (e) => e.target.select();
+  $('#copyLink').onclick = async () => {
+    try { await navigator.clipboard.writeText(link); } catch { $('#famLink').select(); document.execCommand && document.execCommand('copy'); }
+    $('#copyLink').textContent = '✅ Copied!';
+  };
+  $('#famCont').onclick = onContinue;
 }
 
 export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, online }) {
@@ -81,11 +129,12 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 11 · build 113</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 11 · build 113</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
   $('#chFam').onclick = onChangeFamily;
+  const cp = $('#cpFam'); if (cp) cp.onclick = async () => { const l = familyLink(localStorage.getItem('mathtown.family') || ''); try { await navigator.clipboard.writeText(l); cp.textContent = '✅ Link copied: bookmark or email it'; } catch { prompt('Your family link:', l); } };
   $('#addP').onclick = () => {
     let avatar = AVATARS[0], color = PCOLORS[0], grade = 3;
     el.innerHTML = `

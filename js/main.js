@@ -38,7 +38,7 @@ import { loadFacadeKit } from './buildings.js';
 import { loadStreetProps } from './streetprops.js';
 import { Tracks } from './tracks.js';
 import { Mood } from './mood.js';
-import { store, getFamilyCode, setFamilyCode, newSave } from './save.js';
+import { store, getFamilyCode, setFamilyCode, newSave, createFamilyCode } from './save.js';
 import * as UI from './ui.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
@@ -1063,7 +1063,7 @@ function checkRepairsQuiet() {
 async function showProfiles() {
   let list;
   try { list = await store.listProfiles(game.family); }
-  catch (e) { setFamilyCode(null); game.family = null; return UI.showFamilyGate(tryCode, goOffline, 'That family code did not work. Check it and try again.'); }
+  catch (e) { setFamilyCode(null); game.family = null; return UI.showFamilyGate(tryCode, goOffline, 'That family code did not work. Check it and try again, or make a new one.', makeFamily); }
   UI.showProfilePicker(list, {
     online: store.online,
     onPick: startPlaying,
@@ -1075,7 +1075,7 @@ async function showProfiles() {
       await store.save(game.family, fresh);
       await startPlaying({ id, name, avatar, color });
     },
-    onChangeFamily: () => { setFamilyCode(null); game.family = null; UI.showFamilyGate(tryCode, goOffline); },
+    onChangeFamily: () => { setFamilyCode(null); game.family = null; UI.showFamilyGate(tryCode, goOffline, null, makeFamily); },
   });
 }
 async function tryCode(code) {
@@ -1084,6 +1084,11 @@ async function tryCode(code) {
   store.online = true;
   await showProfiles();
 }
+async function makeFamily() {
+  const code = await createFamilyCode();
+  game.family = code; setFamilyCode(code); store.online = true;
+  UI.showNewFamily(code, () => { history.replaceState(null, '', location.pathname); showProfiles(); });
+}
 function goOffline() { game.family = 'OFFLINE'; store.online = false; setFamilyCode('OFFLINE'); showProfiles(); }
 
 function boot() {
@@ -1091,7 +1096,7 @@ function boot() {
   game.family = getFamilyCode();
   if (game.family === 'OFFLINE') { store.online = false; showProfiles(); }
   else if (game.family) { store.online = true; showProfiles(); }
-  else UI.showFamilyGate(tryCode, goOffline);
+  else UI.showFamilyGate(tryCode, goOffline, null, makeFamily);
 }
 boot();
 

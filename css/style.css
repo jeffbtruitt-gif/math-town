@@ -316,3 +316,21 @@ body.touch .hint-keys { display: none; }
 .mcoin.d { width: 44px; height: 44px; } .mcoin.d b { font-size: 13px; }
 .mcoin.b { width: 92px; height: 46px; border-radius: 6px; background: linear-gradient(135deg, #d9ead3, #9cc59a); box-shadow: inset 0 0 0 3px #5f8f5c, 0 2px 4px rgba(0,0,0,.25); color: #1e4620; }
 .mcoin.b b { font-size: 20px; }
+
+/* family code gate */
+.start-card.gate { width: min(760px, 94vw); }
+.gate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; text-align: left; margin: 6px 0 10px; }
+@media (max-width: 640px) { .gate-grid { grid-template-columns: 1fr; } }
+.gate-box { border: 2px solid var(--line); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+.gate-box h3 { margin: 0 0 4px; font-size: 21px; }
+.gate-box .field { margin: 4px 0; max-width: none; }
+.gate-box.new { border: 3px solid #f59e0b; background: #fff7e6; box-shadow: 0 0 0 4px rgba(245,158,11,.15); }
+.gate-box p { margin: 2px 0 8px; font-size: 16px; }
+.gate-box .small { font-size: 13px; color: var(--muted); margin-top: 8px; }
+.btn.alt { background: #f59e0b; }
+.famcode { font: 800 34px ui-monospace, monospace; letter-spacing: 2px; background: #eef6ff; border: 2px dashed #3b82f6; border-radius: 14px; padding: 12px; margin: 6px auto 14px; }
+.save-link { text-align: left; border: 3px solid #22c55e; background: #effbf2; border-radius: 18px; padding: 14px 18px; margin-bottom: 16px; }
+.save-link h3 { margin: 0 0 4px; font-size: 24px; }
+.save-link ul { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
+.linkrow { display: flex; gap: 8px; } .linkrow input { flex: 1; font: 600 14px ui-monospace, monospace; padding: 10px; border: 2px solid var(--line); border-radius: 10px; min-width: 0; }
+kbd { background: #fff; border: 1px solid #bbb; border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; font: 700 13px system-ui; }

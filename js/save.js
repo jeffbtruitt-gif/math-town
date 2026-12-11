@@ -33,6 +33,8 @@ async function rpc(fn, args) {
   return body;
 }
 
+export async function createFamilyCode() { return rpc('mt_create_family', {}); }
+
 export function newSave() {
   return {
     version: 1,
