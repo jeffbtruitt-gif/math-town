@@ -69,13 +69,11 @@ export function showFamilyGate(onCode, onOffline, error, onCreate) {
           <p class="small">One code per family: brothers and sisters can all play under the same code.</p>
         </div>
       </div>
-      <button class="link" id="offline">or play on this computer only (no code, not saved anywhere else)</button>
     </div>`;
   el.classList.add('open');
   const go = () => onCode($('#fam').value.trim().toUpperCase());
   $('#famGo').onclick = go;
   $('#fam').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  $('#offline').onclick = onOffline;
   $('#famNew').onclick = async () => {
     const b = $('#famNew'); b.disabled = true; b.textContent = 'Making your code…';
     try { await onCreate(); } catch (e) { b.disabled = false; b.textContent = 'Make a family code'; showFamilyGate(onCode, onOffline, 'Could not make a code just now (' + e.message + '). Please try again.', onCreate); }
@@ -129,7 +127,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 11 · build 113</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 11 · build 114</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
