@@ -50,6 +50,8 @@ const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jeste
 const voiceScore = (v) => {
   const n = v.name || ''; let s = 0;
   if (NOVELTY.test(n)) s -= 100;
+  if (/ava.*natural|natural.*ava/i.test(n) && /en-us/i.test(v.lang)) s += 200; // the family's pick: Microsoft Ava Online (Natural)
+  if (/natural/i.test(n) && /dalia|jorge|es-mx/i.test(n + v.lang)) s += 120; // the matching Microsoft voices for Spanish
   if (/natural|neural|premium|enhanced|siri/i.test(n)) s += 40;
   if (/google/i.test(n)) s += 30;
   if (/online/i.test(n)) s += 20;
