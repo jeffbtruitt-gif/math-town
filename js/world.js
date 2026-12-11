@@ -2627,7 +2627,7 @@ function buildPier(scene, B, colliders) {
 
 // ---------- Coin pickups ----------
 // A shiny gold coin: raised rim, a star on both faces, and a soft glow around it.
-function coinGeometry() {
+export function coinGeometry() {
   const prof = [[0, 0.1], [0.74, 0.1], [0.8, 0.135], [0.93, 0.15], [1, 0.11], [1, -0.11], [0.93, -0.15], [0.8, -0.135], [0.74, -0.1], [0, -0.1]]
     .map(([r, y]) => new THREE.Vector2(r, y));
   const body = new THREE.LatheGeometry(prof, 40);
@@ -2643,7 +2643,7 @@ function coinGeometry() {
   const parts = [body, front, back].map((g) => { g = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); return g; });
   return mergeGeometries(parts, false);
 }
-function glowTexture() {
+export function glowTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d');
   const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -2651,9 +2651,10 @@ function glowTexture() {
   x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+export const coinMaterial = () => new THREE.MeshPhysicalMaterial({ color: '#ffc83a', metalness: 1, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.15, emissive: '#5a3a00', emissiveIntensity: 0.35, envMapIntensity: 1.4 });
 export function buildPickups(scene, count = 30) {
   const coinGeo = coinGeometry();
-  const coinMat = new THREE.MeshPhysicalMaterial({ color: '#ffc83a', metalness: 1, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.15, emissive: '#5a3a00', emissiveIntensity: 0.35, envMapIntensity: 1.4 });
+  const coinMat = coinMaterial();
   const glowMat = new THREE.SpriteMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
   const pickups = [];
   const rng = seeded(99);

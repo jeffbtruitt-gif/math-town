@@ -46,7 +46,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 11 · build 125'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 11 · build 126'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -168,7 +168,7 @@ function applyQuality() {
       // The shading pass draws every mesh as solid, so see-through leaf cards came out as grey rectangles of
       // shading around palm fronds and trees. Leave cut-out (alpha-tested) meshes out of it.
       const hideCutouts = ao.overrideVisibility.bind(ao);
-      ao.overrideVisibility = () => { hideCutouts(); scene.traverse((o) => { if (o.visible && o.isMesh && o.material && !Array.isArray(o.material) && (o.material.alphaTest > 0 || /^impostor:/.test(o.name))) o.visible = false; }); };
+      ao.overrideVisibility = () => { hideCutouts(); scene.traverse((o) => { if (o.visible && ((o.isSprite) || (o.isMesh && o.material && !Array.isArray(o.material) && (o.material.alphaTest > 0 || /^impostor:/.test(o.name))))) o.visible = false; }); }; // (glow sprites too: they'd shade the ground as dark squares)
       composer.addPass(ao);
     }
     if (Q.bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.45, 0.92));

@@ -8,6 +8,7 @@ import { MOON, moonHeight, setMoonHeights, isMoon } from './terrain.js';
 import { CREDITS } from './models.js';
 import { nextProblem, checkAnswer, answerText, MAX_EQ_LEVEL, MAX_G1_LEVEL } from './math/generator.js';
 import * as UI from './ui.js';
+import { coinGeometry, glowTexture, coinMaterial } from './world.js';
 
 export const PAD = { x: -60, z: -250, r: 15 }; // the launch pad (west lawn of South City)
 const TICKET = 5, QUESTIONS = 5, OXYGEN = 180; // seconds on the Moon
@@ -291,7 +292,7 @@ export class MoonMission {
       g.add(root);
     }).catch((e) => console.warn('moon model', e.message));
     // a dusty plain all around the crater, out to the horizon
-    const plain = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#77777a', roughness: 1 }));
+    const plain = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#56575b', roughness: 1 }));
     plain.position.set(MOON.x, -1, MOON.z); g.add(plain);
     // the lander you arrived in
     const lander = buildRocket(0.55); lander.position.set(SPAWN.x, moonHeight(SPAWN.x, SPAWN.z) || 0, SPAWN.z); g.add(lander); this.lander = lander;
@@ -300,9 +301,9 @@ export class MoonMission {
     const earth = new THREE.Mesh(new THREE.SphereGeometry(130, 40, 30), new THREE.MeshBasicMaterial({ map: earthTexture(), fog: false })); g.add(earth); this.earth = earth;
     const halo = new THREE.Mesh(new THREE.SphereGeometry(138, 40, 30), new THREE.MeshBasicMaterial({ color: '#6ab8ff', transparent: true, opacity: 0.25, side: THREE.BackSide, fog: false })); earth.add(halo);
     // coins: lots of small ones, big ones up on the rims and hills
-    const small = new THREE.MeshStandardMaterial({ color: '#ffd54a', metalness: 0.8, roughness: 0.25, emissive: '#7a5a00', emissiveIntensity: 0.5 });
-    const big = new THREE.MeshStandardMaterial({ color: '#ffe57a', metalness: 0.9, roughness: 0.2, emissive: '#b07a00', emissiveIntensity: 0.9 });
-    const geoS = new THREE.CylinderGeometry(1.1, 1.1, 0.22, 24).rotateX(Math.PI / 2), geoB = new THREE.CylinderGeometry(2.2, 2.2, 0.4, 28).rotateX(Math.PI / 2);
+    // the same gold coins as in town (big ones are twice the size and glow brighter)
+    const geo = coinGeometry(), mat = coinMaterial(), glow = new THREE.SpriteMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    const geoB = geo, geoS = geo, big = mat, small = mat; this.glowMat = glow;
     this.coins = [];
     let s = 99; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const R = MOON.size / 2 - 30, spots = [];
@@ -316,7 +317,12 @@ export class MoonMission {
     // a trail of coins leading away from the lander so the first seconds are exciting
     for (let i = 1; i <= 8; i++) { const x = SPAWN.x - 10 - i * 7, z = SPAWN.z - i * 5; this.addCoin(g, { x, z, h: moonHeight(x, z) }, geoS, small, 3); }
   }
-  addCoin(g, p, geo, mat, value) { const m = new THREE.Mesh(geo, mat); m.position.set(p.x, (p.h || 0) + (value > 3 ? 3 : 1.8), p.z); m.castShadow = true; g.add(m); this.coins.push({ m, value, x: p.x, z: p.z, taken: false }); }
+  addCoin(g, p, geo, mat, value) {
+    const m = new THREE.Group(), spin = new THREE.Mesh(geo, mat); spin.castShadow = true; m.add(spin);
+    const glow = new THREE.Sprite(this.glowMat); glow.scale.setScalar(3.6); m.add(glow);
+    if (value > 3) m.scale.setScalar(2);
+    m.position.set(p.x, (p.h || 0) + (value > 3 ? 3 : 1.4), p.z); g.add(m); this.coins.push({ m, spin, value, x: p.x, z: p.z, taken: false });
+  }
   updateHud() {
     const t = Math.max(0, this.o2), pct = t / OXYGEN * 100;
     this.hud.querySelector('#mhCoins').textContent = this.got;
@@ -360,7 +366,7 @@ export class MoonMission {
     const car = this.car, cy = car.y || 0;
     for (const c of this.coins) {
       if (c.taken) continue;
-      c.m.rotation.y += dt * 2.5;
+      c.spin.rotation.y += dt * 3;
       if (Math.abs(c.x - car.x) < 3.6 && Math.abs(c.z - car.z) < 3.6 && Math.abs(c.m.position.y - cy) < 6) {
         c.taken = true; c.m.visible = false; this.got += c.value; this.game.addCoins(c.value); this.sfx('coin');
         if (c.value > 3) UI.toast(`🌟 Big moon coin! +${c.value}`);
