@@ -47,16 +47,18 @@ export const MAX_G1_LEVEL = 6;
 Object.assign(SKILLS, {
   g1count: { name: 'Counting' }, g1add: { name: 'Adding' }, g1sub: { name: 'Taking away' }, g1miss: { name: 'Missing number' },
   g1comp: { name: 'Bigger or smaller' }, g1tens: { name: 'Tens and ones' }, g1skip: { name: 'Skip counting' }, g1word: { name: 'Story problems' },
+  g1coins: { name: 'Counting coins' }, g1coinword: { name: 'Coin clues' }, g1make: { name: 'Make the amount' }, g1least: { name: 'Fewest coins' }, g1expand: { name: 'Expanded form' },
 });
-export const G1_SKILLS = ['g1count', 'g1add', 'g1sub', 'g1miss', 'g1comp', 'g1tens', 'g1skip', 'g1word'];
+export const G1_SKILLS = ['g1count', 'g1add', 'g1sub', 'g1miss', 'g1comp', 'g1tens', 'g1skip', 'g1word', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand'];
 // which kinds of questions each level uses
 const G1_MIX = {
   1: ['g1count', 'g1count', 'g1add'],
   2: ['g1count', 'g1add', 'g1add', 'g1sub', 'g1word'],
-  3: ['g1add', 'g1sub', 'g1miss', 'g1word', 'g1comp'],
-  4: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word'],
-  5: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word'],
-  6: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word'],
+  3: ['g1add', 'g1sub', 'g1miss', 'g1word', 'g1comp', 'g1coins'],
+  // money and place value, like Tucker's class worksheets, come up a lot from level 4
+  4: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1expand'],
+  5: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1expand', 'g1expand'],
+  6: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand', 'g1expand'],
 };
 const EMO = ['🚗', '🍎', '⭐', '🐶', '🎈', '🪙', '🌮', '🦖', '⚽', '🍪'];
 const row = (e, n) => Array(n).fill(e).join('');
@@ -121,7 +123,72 @@ function g1Word(L) {
   ])();
   return { skill: 'g1word', prompt: t.p, answerType: 'number', answer: t.ans, explain: t.ex };
 }
-const G1_GEN = { g1count: g1Count, g1add: g1Add, g1sub: g1Sub, g1miss: g1Miss, g1comp: g1Comp, g1tens: g1Tens, g1skip: g1Skip, g1word: g1Word };
+// ---- money (quarters, dimes, nickels, pennies, and a dollar bill at the top level) ----
+const COIN = { b: 100, q: 25, d: 10, n: 5, p: 1 };
+const COIN_NAME = { b: ['dollar bill', 'dollar bills'], q: ['quarter', 'quarters'], d: ['dime', 'dimes'], n: ['nickel', 'nickels'], p: ['penny', 'pennies'] };
+const coinWord = (k, n) => `${n} ${COIN_NAME[k][n === 1 ? 0 : 1]}`;
+const listAnd = (a) => (a.length <= 1 ? a.join('') : a.length === 2 ? a.join(' and ') : a.slice(0, -1).join(', ') + ', and ' + a[a.length - 1]);
+const cents = (v) => (v >= 100 ? '$' + (v / 100).toFixed(2) : v + '¢');
+const countsOf = (list) => { const c = { b: 0, q: 0, d: 0, n: 0, p: 0 }; for (const k of list) c[k]++; return c; };
+const setText = (c) => listAnd(['b', 'q', 'd', 'n', 'p'].filter((k) => c[k]).map((k) => coinWord(k, c[k])));
+const valueOf = (c) => Object.keys(c).reduce((t, k) => t + COIN[k] * c[k], 0);
+// fewest coins for an amount
+const fewest = (v) => { const c = { b: 0, q: 0, d: 0, n: 0, p: 0 }; for (const k of ['q', 'd', 'n', 'p']) { c[k] = Math.floor(v / COIN[k]); v -= c[k] * COIN[k]; } return c; };
+// a random handful of coins for this level
+function coinHandful(L) {
+  const kinds = L <= 3 ? ['d', 'n', 'p'] : ['q', 'd', 'n', 'p'], c = { b: 0, q: 0, d: 0, n: 0, p: 0 };
+  const cap = L <= 3 ? 50 : L <= 4 ? 99 : L <= 5 ? 99 : 199;
+  if (L >= 6 && Math.random() < 0.4) c.b = 1;
+  for (let tries = 0; tries < 40; tries++) {
+    for (const k of kinds) c[k] = rand(0, k === 'q' ? 3 : k === 'p' ? 4 : 3);
+    if (kinds.filter((k) => c[k]).length >= 2 && valueOf(c) > 5 && valueOf(c) <= cap) break;
+  }
+  return c;
+}
+const coinList = (c) => ['b', 'q', 'd', 'n', 'p'].flatMap((k) => Array(c[k]).fill(k));
+const countUp = (c) => { let t = 0; return coinList(c).map((k) => (t += COIN[k])); };
+function g1Coins(L) {
+  const c = coinHandful(L), v = valueOf(c), steps = countUp(c);
+  return { skill: 'g1coins', prompt: `How much money is this?${v >= 100 ? ' (in cents)' : ''}`, coins: coinList(c), answerType: 'number', answer: v,
+    explain: [`Start with the biggest and count on: ${steps.join(', ')}`, `That's ${v}¢${v >= 100 ? ' = ' + cents(v) : ''}`] };
+}
+function g1CoinWord(L) {
+  const c = coinHandful(L), v = valueOf(c), who = pick(['I', pick(NAMES)]);
+  const have = who === 'I' ? 'I have' : `${who} has`, q = who === 'I' ? 'How much money do I have' : `How much money does ${who} have`;
+  const parts = ['b', 'q', 'd', 'n', 'p'].filter((k) => c[k]).map((k) => `${coinWord(k, c[k])} = ${COIN[k] * c[k]}¢`);
+  return { skill: 'g1coinword', prompt: `${have} ${setText(c)}.\n${q}? (cents)`, answerType: 'number', answer: v,
+    explain: [...parts, `${parts.map((p) => p.split('= ')[1]).join(' + ')} = ${v}¢`] };
+}
+function g1Make(L) {
+  // Which coins make this amount? (one right, the others are a little off)
+  const c = coinHandful(Math.min(L, 5)), v = valueOf(c), right = setText(c), opts = new Set([right]);
+  for (let t = 0; opts.size < 3 && t < 50; t++) {
+    const w = { ...c }, k = pick(['q', 'd', 'n', 'p'].filter((x) => L >= 4 || x !== 'q'));
+    w[k] = Math.max(0, w[k] + pick([-1, 1, 2])); if (valueOf(w) !== v && valueOf(w) > 0) opts.add(setText(w));
+  }
+  return { skill: 'g1make', prompt: `Which coins make ${v}¢?`, answerType: 'choice', choices: shuffle([...opts]), answer: right,
+    explain: [`Count it up: ${countUp(c).join(', ')}`, `${right} make ${v}¢`] };
+}
+function g1Least() {
+  const v = rand(31, 99), f = fewest(v), n = f.q + f.d + f.n + f.p;
+  return { skill: 'g1least', prompt: `What is the fewest number of coins that make ${v}¢?`, answerType: 'number', answer: n,
+    explain: [`Use the biggest coins first`, `${setText(f)} = ${v}¢`, `That's ${n} coins`] };
+}
+function g1Expand(L) {
+  const n = L <= 4 ? rand(21, 99) : rand(101, L >= 6 ? 999 : 199), h = Math.floor(n / 100) * 100, t = Math.floor((n % 100) / 10) * 10, o = n % 10;
+  const parts = [h, t, o].filter(Boolean), exp = parts.join(' + ');
+  const kind = pick(['missing', 'join', L >= 5 ? 'pick' : 'missing']);
+  if (kind === 'join') return { skill: 'g1expand', prompt: `${exp} = ?`, answerType: 'number', answer: n, explain: [`${parts.map((p) => p >= 100 ? `${p / 100} hundred` : p >= 10 ? `${p / 10} tens` : `${p} ones`).join(', ')}`, `${exp} = ${n}`] };
+  if (kind === 'pick') {
+    const wrong = new Set(); const fake = (a) => a.filter(Boolean).join(' + ');
+    wrong.add(fake([h, o * 10, t / 10])); wrong.add(fake([h / 10, t, o])); wrong.add(fake([h + 100, t, o]));
+    const choices = shuffle([exp, ...[...wrong].filter((w) => w !== exp).slice(0, 2)]);
+    return { skill: 'g1expand', prompt: `Which one is ${n} in expanded form?`, answerType: 'choice', choices, answer: exp, explain: [`${n} = ${h / 100} hundred, ${t / 10} ${t === 10 ? 'ten' : 'tens'}, ${o} ${o === 1 ? 'one' : 'ones'}`, `${n} = ${exp}`] };
+  }
+  const hide = pick(parts.length > 1 ? parts.slice(0, parts.length) : parts), shown = [h, t, o].filter(Boolean).map((p) => (p === hide ? '?' : p)).join(' + ');
+  return { skill: 'g1expand', prompt: `${n} = ${shown}`, answerType: 'number', answer: hide, explain: [`${n} = ${exp}`, `The missing part is ${hide}`] };
+}
+const G1_GEN = { g1coins: g1Coins, g1coinword: g1CoinWord, g1make: g1Make, g1least: g1Least, g1expand: g1Expand, g1count: g1Count, g1add: g1Add, g1sub: g1Sub, g1miss: g1Miss, g1comp: g1Comp, g1tens: g1Tens, g1skip: g1Skip, g1word: g1Word };
 function genG1(L) {
   const lvl = L > 1 && Math.random() < 0.2 ? rand(1, L - 1) : L; // sometimes review an earlier level
   const p = G1_GEN[pick(G1_MIX[lvl])](lvl); p.g1 = true; p.level = lvl; return p;

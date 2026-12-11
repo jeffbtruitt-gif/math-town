@@ -9,6 +9,13 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const coins = (n) => `<span class="coin-ico">●</span>${n.toLocaleString()}`;
 
+// Coins drawn to scale-ish (a dime is the smallest!) for the 1st-grade money questions
+const COIN_FACE = { b: ['$1', 'bill'], q: ['25¢', 'quarter'], d: ['10¢', 'dime'], n: ['5¢', 'nickel'], p: ['1¢', 'penny'] };
+function coinRowHTML(problem) {
+  if (!problem.coins) return '';
+  return `<div class="coinrow">${problem.coins.map((k) => `<span class="mcoin ${k}" title="${COIN_FACE[k][1]}"><b>${COIN_FACE[k][0]}</b><i>${COIN_FACE[k][1]}</i></span>`).join('')}</div>`;
+}
+
 export function openModal(html, { wide = false, onClose } = {}) {
   const root = $('#modal');
   root.innerHTML = `<div class="modal-card ${wide ? 'wide' : ''}"><button class="close" title="Close (Esc)">✕</button>${html}</div>`;
@@ -74,7 +81,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 10 · build 112</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button> · Version: Dec 11 · build 113</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
@@ -146,7 +153,7 @@ export function openMathStation(game, station) {
     box.innerHTML = `${header()}
       <div class="ms-body">
         <div class="skill-tag">${isEq ? `Equation · Level ${problem.level}` : SKILLS[problem.skill].name}${problem.g1 ? ' · 1st grade' : ''} · worth ${coins(pay)}</div>
-        ${isEq ? `<div class="eq-text">${esc(problem.text)}</div>` : `<div class="prompt${problem.g1 ? ' g1' : ''}">${esc(problem.prompt)}</div>`}
+        ${isEq ? `<div class="eq-text">${esc(problem.text)}</div>` : `<div class="prompt${problem.g1 ? ' g1' : ''}">${esc(problem.prompt)}</div>${coinRowHTML(problem)}`}
         <div id="scaleBox"></div>
         ${isEq && !problem.picture ? `<button class="link" id="hintBtn">🔍 Show it on the scale (half coins)</button>` : ''}
         ${inputHTML()}
@@ -283,7 +290,7 @@ export function openFishing(game, spot) {
       <div class="ms-body fish">
         <div class="pond ${spot.water} biting"><div class="bobber"></div><div class="ripple"></div></div>
         <div class="bite">🐟 Something's biting! Answer to reel it in!</div>
-        ${isEq ? `<div class="eq-text">${esc(problem.text)}</div>` : `<div class="prompt${problem.g1 ? ' g1' : ''}">${esc(problem.prompt)}</div>`}
+        ${isEq ? `<div class="eq-text">${esc(problem.text)}</div>` : `<div class="prompt${problem.g1 ? ' g1' : ''}">${esc(problem.prompt)}</div>${coinRowHTML(problem)}`}
         <div id="scaleBox"></div>
         ${answerInputHTML(problem)}
         <div id="feedback"></div>
