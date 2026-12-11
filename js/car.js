@@ -584,6 +584,7 @@ export class Car {
       const m = boatModel(this.boatKind);
       if (m) {
         if (m.parent !== this.scene) this.scene.add(m);
+        if (this.ownBoat && this.ownBoat !== m) this.ownBoat.visible = false; // switched boats
         if (this.boatMesh) this.boatMesh.visible = false;
         const t = performance.now() / 1000, y = RV.water + Math.sin(t * 1.8) * 0.12;
         m.visible = true; m.position.set(this.x, y, this.z); m.rotation.order = 'YXZ';

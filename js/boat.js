@@ -9,13 +9,13 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 export const BOATS = {
   ferry: { name: 'Car Ferry', icon: '⛵', price: 0, desc: 'The town speedboat. Your car rides along on the deck.', T: { max: 28, acc: 12, rev: 6, drag: 0.35, turn: 1.25 } },
   tow: { name: 'Tow Boat', icon: '🚤', price: 1200, unlockLevel: 2, desc: 'A rescue tow boat with twin motors: faster and turns sharper. Your car waits at the dock while you drive it.',
-    T: { max: 34, acc: 15, rev: 7, drag: 0.33, turn: 1.45 }, file: 'models/boats/tow_boat.glb', y: -0.25,
+    T: { max: 34, acc: 15, rev: 7, drag: 0.33, turn: 1.45 }, file: 'models/boats/tow_boat.glb', y: 0.45,
     credit: { title: 'Tow Boat', author: 'BoatUS Foundation', url: 'https://sketchfab.com/3d-models/tow-boat-86939cf48b914951aa3c6ed2bc8bb446', license: 'CC BY 4.0' } },
   bowrider: { name: 'Bowrider', icon: '🛥️', price: 600, unlockLevel: 1, desc: 'A zippy little runabout that turns on a dime. Your car waits at the dock.',
-    T: { max: 31, acc: 14, rev: 7, drag: 0.34, turn: 1.6 }, file: 'models/boats/bowrider.glb', len: 7, rotY: Math.PI / 2, bottom: -0.45,
+    T: { max: 31, acc: 14, rev: 7, drag: 0.34, turn: 1.6 }, file: 'models/boats/bowrider.glb', len: 7, rotY: -Math.PI / 2, bottom: -0.12,
     credit: { title: 'Boat power', author: 'Leafia dev.', url: 'https://sketchfab.com/3d-models/boat-power-56438f0f1f5042b0851610c6cbd78465', license: 'CC BY 4.0' } },
   racer: { name: 'Racing Powerboat', icon: '🏁', price: 2500, unlockLevel: 4, desc: 'A twin-hull race boat. The fastest thing on the water! Your car waits at the dock.',
-    T: { max: 46, acc: 20, rev: 7, drag: 0.32, turn: 1.3 }, file: 'models/boats/racer.glb', len: 12, rotY: Math.PI, bottom: -0.35,
+    T: { max: 46, acc: 20, rev: 7, drag: 0.32, turn: 1.3 }, file: 'models/boats/racer.glb', len: 12, rotY: 0, bottom: -0.05,
     credit: { title: 'Boat (logos painted out)', author: 'milamila', url: 'https://sketchfab.com/3d-models/boat-bd6166ae8e294bd4a7d4e46be7f80f5d', license: 'CC BY 4.0' } },
 };
 export const BOAT_ORDER = ['ferry', 'bowrider', 'tow', 'racer'];
