@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 const N = 700, STEP = 0.42;
 export class Tracks {
-  constructor(scene, isSand, groundY) {
+  constructor(scene, isSand, groundY, look = {}) {
     this.isSand = isSand; this.groundY = groundY;
     const geo = new THREE.PlaneGeometry(0.34, 0.5); geo.rotateX(-Math.PI / 2);
     // tread: soft-edged rows of ridges, so the marks join into a tyre track instead of a row of tiles
@@ -14,12 +14,12 @@ export class Tracks {
       g.fillStyle = `rgba(255,255,255,${(edge * ridge).toFixed(3)})`; g.fillRect(x, y, 1, 1);
     }
     const tread = new THREE.CanvasTexture(c);
-    const mat = new THREE.MeshStandardMaterial({ map: tread, color: '#5a4630', roughness: 1, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const mat = new THREE.MeshStandardMaterial({ map: tread, color: look.color || '#5a4630', roughness: 1, transparent: true, opacity: look.opacity || 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.mesh = new THREE.InstancedMesh(geo, mat, N);
-    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.name = 'sandTracks';
+    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.name = look.name || 'sandTracks';
     scene.add(this.mesh);
     this.i = 0; this.last = null;
-    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(1, 1, 1); this.up = new THREE.Vector3(0, 1, 0);
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3((look.width || 0.34) / 0.34, 1, 1); this.up = new THREE.Vector3(0, 1, 0);
   }
   update(car) {
     if (car.boat || car.air || car.scripted || Math.abs(car.speed || 0) < 0.8) { this.last = null; return; }

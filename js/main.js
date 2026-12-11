@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DOCKS } from './world.js';
 import { Wake, BOATS } from './boat.js';
-import { buildWorld, WATER_TIME, WATER_DETAIL, onSand, sandY, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad } from './world.js';
+import { buildWorld, WATER_TIME, WATER_DETAIL, onSand, sandY, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad, SNOW_LEVEL, surfaceLift, terrainY } from './world.js';
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R, CAMPUS, SOUTH, CITY, SROADS } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
@@ -41,12 +41,13 @@ import { Mood } from './mood.js';
 import { store, getFamilyCode, setFamilyCode, newSave, createFamilyCode, checkParentPassword } from './save.js';
 import * as UI from './ui.js';
 import { MoonMission } from './moon.js';
+import { Yen } from './yen.js';
 import { MOON } from './terrain.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 11 · build 132'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 11 · build 134'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -206,7 +207,9 @@ const world = buildWorld(scene, renderer);
 const race = new Race(scene);
 const fireworks = new Fireworks(scene);
 const skyLife = new SkyLife(scene);
-const tracks = new Tracks(scene, onSand, sandY);
+const tracks = new Tracks(scene, (x, z) => SNOW_LEVEL.value < 0.5 && onSand(x, z), sandY);
+// snow tracks: grey-blue ruts pressed into settled snow anywhere off the roads
+const snowTracks = new Tracks(scene, (x, z) => SNOW_LEVEL.value > 0.5 && x < MOON.x0 && !isRoad(x, z) && terrainY(x, z) > RIVER.water + 0.1, (x, z) => heightAt(x, z) + surfaceLift(x, z), { color: '#46566f', opacity: 0.85, width: 0.6, name: 'snowTracks' });
 const carWash = new CarWash(scene, world.colliders);
 const quickFix = safe('build quick fix', () => new QuickFix(scene, world.colliders)) || { update() { return null; }, celebrate() {} };
 const stunts = new Stunts(scene, world.colliders);
@@ -221,6 +224,8 @@ const wake = new Wake(scene);
 let nearDock = null;
 let weather = localStorage.getItem('mathtown.weather') || 'sunny';
 snow.on = weather === 'snow';
+if (snow.on) SNOW_LEVEL.value = 1; // it already snowed while you were away
+window.__mtSnow = { snow, level: SNOW_LEVEL, get tracks() { return snowTracks; } }; // for tests
 const celebrate = () => { for (let k = 0; k < 3; k++) setTimeout(() => fireworks.burst(car.x + (Math.random() - 0.5) * 16, (car.y || 0) + 14 + Math.random() * 6, car.z + (Math.random() - 0.5) * 16, 80, 10), k * 350); };
 const dayNight = new DayNight({ scene, renderer, sun, hemi, sunDir, mood, knock: world.knock });
 dayNight.water = world.water;
@@ -341,6 +346,8 @@ let camMode = 0;
 const moon = safe('build moon mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay }));
 colliders = baseColliders.slice(); // (now with the launch pad and the Moon's edges)
 window.__mtMoon = moon; // for tests
+const yen = safe('build yen', () => new Yen(scene, game, heightAt));
+window.__mtYen = yen; // for tests
 window.addEventListener('keydown', (e) => {
   if (UI.modalOpen()) {
     if (e.key === 'Escape') UI.closeModal();
@@ -985,6 +992,7 @@ function frame(now) {
     if (!(moon && moon.inSpace)) safe('mood', () => mood.update(dt, car.x, car.z));
     if (!(moon && moon.inSpace)) safe('day/night', () => dayNight.update(dt, car));
     safe('moon', () => moon && moon.update(dt, now));
+    safe('yen', () => yen && yen.update(dt, car, now));
     safe('fireworks', () => fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 }));
     safe('sky life', () => skyLife.update(dt, now / 1000));
     safe('animals', () => animals.update(dt, now / 1000, car, (a) => UI.toast(a)));
@@ -1000,6 +1008,13 @@ function frame(now) {
     });
     safe('tracks', () => tracks.update(car));
     safe('snow', () => snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) }));
+    safe('snow cover', () => { // settles over about a minute, melts in about half a minute
+      const target = (weather === 'snow' || snow.wantSnow) && !(moon && moon.inSpace) ? 1 : 0; // (not snow.on: the AO pass hides the flakes for a moment each frame)
+      SNOW_LEVEL.value = target > SNOW_LEVEL.value ? Math.min(1, SNOW_LEVEL.value + dt / 50) : Math.max(0, SNOW_LEVEL.value - dt / 25);
+      car.snow = SNOW_LEVEL.value;
+      if (SNOW_LEVEL.value < 0.3 && snowTracks.mesh.count) { snowTracks.mesh.count = 0; snowTracks.i = 0; }
+      snowTracks.update(car);
+    });
     safe('quick fix', () => {
       const spot = quickFix.update(dt, car);
       if (!spot || game.loaner) return;

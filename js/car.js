@@ -364,6 +364,7 @@ export class Car {
     const terrain = onRoad ? 1 : 0.45 + T.offroad * 0.055;
     let maxF = T.maxSpeed * terrain * perf;
     let accel = T.accel * (onRoad ? 1 : 0.6 + T.offroad * 0.04) * Math.max(0.35, perf);
+    if (!onRoad && (this.snow || 0) > 0.3) { maxF *= 1 - 0.2 * this.snow; accel *= 1 - 0.25 * this.snow; } // ploughing through snow
     this.wading = !this.air && !this.boat && wading(this.x, this.z);
     if (this.wading) { // splashing through the shallows slows you a little, and more the deeper it gets
       const deep = Math.min(1, waterDepth(this.x, this.z) / 2.5);

@@ -304,11 +304,22 @@ const GRASS_COLOUR = `
   diffuseColor.rgb *= vec3(0.41, 0.5, 0.33) * mix(0.6, 1.3, gBig * 0.6 + gSmall * 0.4); // a deeper, less neon green with darker and lighter patches
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.08, 0.62), smoothstep(0.55, 0.9, gDry) * 0.7);
 }`;
-function addGrassVariation(sh) {
+// Snow that settles when it snows: lawns, fields, hills and beaches turn white (roads and sidewalks are separate
+// surfaces, so they stay clear). SNOW_LEVEL rises while it snows and melts when it stops.
+export const SNOW_LEVEL = { value: 0 };
+const SNOW_COVER = `
+{
+  float sN = fract(sin(dot(floor(vGW.xz * 2.5), vec2(12.9898, 78.233))) * 43758.5453);
+  float sBig = gNoise(vGW.xz * 0.08);
+  float snowAmt = clamp(uSnow * 1.3 - 0.25 * sBig - 0.08 * sN, 0.0, 1.0) * smoothstep(${(RIVER.water + 0.05).toFixed(2)}, ${(RIVER.water + 0.35).toFixed(2)}, vGW.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98) * (0.93 + 0.07 * sN), snowAmt);
+}`;
+function addGrassVariation(sh, withSnow = true) {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GRASS_NOISE)
-    .replace('#include <map_fragment>', '#include <map_fragment>\n' + GRASS_COLOUR);
+  sh.uniforms.uSnow = SNOW_LEVEL;
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;\n' + GRASS_NOISE)
+    .replace('#include <map_fragment>', '#include <map_fragment>\n' + GRASS_COLOUR + (withSnow ? SNOW_COVER : ''));
 }
 function texMat(name, repeatX, repeatY = repeatX, extra = {}) {
   const base = tex(name);
@@ -1503,8 +1514,8 @@ export function buildWorld(scene, renderer) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = sand;\nvForest = forest;\nvWorldXZ = (modelMatrix * vec4(position,1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uDetail;\nuniform sampler2D sandMap;\nuniform sampler2D forestMap;\nvarying float vSand;\nvarying float vForest;\nvarying vec2 vWorldXZ;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, wetSand);')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\nsandC = mix(sandC, vec3(dot(sandC, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.92, 0.78), 0.35) * 1.34;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\n' + WET_SAND + '\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));');
-    addGrassVariation(sh); // goes in right after the grass texture is read, before sand and forest floor are mixed over it
+      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sandC = texture2D(sandMap, vWorldXZ / 6.0).rgb;\nsandC = mix(sandC, vec3(dot(sandC, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.92, 0.78), 0.35) * 1.34;\ndiffuseColor.rgb = mix(diffuseColor.rgb, sandC, clamp(vSand, 0.0, 1.0));\n' + WET_SAND + '\nvec3 forC = mix(texture2D(forestMap, vWorldXZ / 3.2).rgb * vec3(0.8, 0.9, 0.7), diffuseColor.rgb * 0.75, 0.4);\ndiffuseColor.rgb = mix(diffuseColor.rgb, forC, clamp(vForest, 0.0, 1.0));' + SNOW_COVER);
+    addGrassVariation(sh, false); // goes in right after the grass texture is read, before sand and forest floor are mixed over it
   };
   const ground = new THREE.Mesh(tgeo, groundMat);
   ground.receiveShadow = true;
