@@ -1,0 +1,4 @@
+#!/bin/sh
+# Math Town: block commits that add violent or inappropriate content (see tools/content_check.py)
+python3 "$(git rev-parse --show-toplevel)/tools/content_check.py" || {
+  echo "Commit blocked by the content check. Remove the content, or get the owner's OK before allowlisting it."; exit 1; }

@@ -1,0 +1,9 @@
+name: Content check
+on: [push, pull_request]
+jobs:
+  content:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for violent or inappropriate content
+        run: python3 tools/content_check.py

@@ -1,0 +1,5 @@
+# Content-check hits that are fine in context. One per line:  file glob, then " | ", then a regex matched against the hit's line/text  # reason
+# Adding a line here needs the owner's OK (the content password).
+models/cars/manifest.json | HMMWV LRAS3|m1151-hmmwv-lras3   # credit title/link of the Humvee model; its roof camera (LRAS) was removed Dec 11 2026
+models/cars/humvee.glb | 42manako   # model credit text in the Humvee file still names the original "LRAS3" model; the camera itself is removed
+models/cars/yukon.glb | 62_sex19   # an auto-generated material name in the Yukon model, nothing to do with content
