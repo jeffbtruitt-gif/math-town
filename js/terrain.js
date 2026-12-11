@@ -332,8 +332,8 @@ export function pierAt(x, z) {
 // the shore on most beaches), slower and slower the deeper it gets. Past that is deep water.
 export const WADE_FLOOR = RIVER.water - 2.5;
 export const waterDepth = (x, z) => Math.max(0, RIVER.water - terrainY(x, z));
-export const deepSea = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town && terrainY(x, z) < WADE_FLOOR;
-export const wading = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town && terrainY(x, z) < RIVER.water - 0.05;
+export const deepSea = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town && terrainY(x, z) < WADE_FLOOR && !(x > PIER.x0 && pierAt(x, z) !== null);
+export const wading = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town && terrainY(x, z) < RIVER.water - 0.05 && !(x > PIER.x0 && pierAt(x, z) !== null); // (not up on the pier's deck)
 // On the beach the cars used to ride on a flat y = 0 even where the sand dips below it; near the water they
 // now follow the sand down, so they roll into the shallows instead of hovering over them.
 // (In deeper water they stop sinking at 1 m under the surface, so the car never vanishes.)
