@@ -335,3 +335,10 @@ body.touch .hint-keys { display: none; }
 .linkrow { display: flex; gap: 8px; } .linkrow input { flex: 1; font: 600 14px ui-monospace, monospace; padding: 10px; border: 2px solid var(--line); border-radius: 10px; min-width: 0; }
 kbd { background: #fff; border: 1px solid #bbb; border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; font: 700 13px system-ui; }
 .saved-note { background: #fff7e6; border: 2px solid #f59e0b; border-radius: 14px; padding: 10px 14px; margin: 0 0 14px; text-align: left; font-size: 16px; line-height: 1.45; }
+
+.sp-voicename { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.sp-voices { max-height: 260px; overflow: auto; border: 2px solid var(--line); border-radius: 12px; padding: 8px; margin: 8px 0; text-align: left; }
+.sp-vhead { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.sp-vrow { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; }
+.sp-vrow.on { background: #effbf2; }
+.sp-vrow .vname { flex: 1; font-weight: 600; font-size: 14px; } .sp-vrow .vname small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }

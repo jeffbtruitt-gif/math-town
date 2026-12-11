@@ -44,14 +44,32 @@ function pickList(data, game) {
 }
 
 // ---------- speech ----------
-const voiceFor = (lang) => {
-  const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
-  const base = lang.slice(0, 2).toLowerCase();
-  const prefs = base === 'es' ? ['es-419', 'es-MX', 'es-US', 'es-ES', 'es'] : ['en-US', 'en-GB', 'en'];
-  for (const p of prefs) { const v = vs.find((x) => x.lang && x.lang.toLowerCase().startsWith(p.toLowerCase())); if (v) return v; }
-  return null;
+// Voices: the browser's built-in ones vary a lot by device. Rank the natural-sounding ones first, skip the
+// novelty voices, and let the player pick (remembered per language on this device).
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|eddy|flo\b|reed|rocko|sandy|shelley|hysterical|deranged/i;
+const voiceScore = (v) => {
+  const n = v.name || ''; let s = 0;
+  if (NOVELTY.test(n)) s -= 100;
+  if (/natural|neural|premium|enhanced|siri/i.test(n)) s += 40;
+  if (/google/i.test(n)) s += 30;
+  if (/online/i.test(n)) s += 20;
+  if (/samantha|ava|allison|aria|jenny|zoe|evan|nathan|joelle|paulina|monica|sabina|dalia|jorge/i.test(n)) s += 15;
+  if (/espeak|compact/i.test(n)) s -= 30;
+  if (/en-us|es-mx|es-us|es-419/i.test(v.lang)) s += 5;
+  return s;
 };
-if (window.speechSynthesis) speechSynthesis.getVoices(); // starts the voice list loading
+const VKEY = (base) => 'mathtown.voice.' + base;
+export const voicesFor = (lang) => {
+  const base = lang.slice(0, 2).toLowerCase();
+  const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+  return vs.filter((v) => (v.lang || '').toLowerCase().replace('_', '-').startsWith(base)).sort((a, b) => voiceScore(b) - voiceScore(a));
+};
+const voiceFor = (lang) => {
+  const list = voicesFor(lang), base = lang.slice(0, 2).toLowerCase();
+  let chosen = null; try { chosen = localStorage.getItem(VKEY(base)); } catch {}
+  return (chosen && list.find((v) => v.name === chosen)) || list[0] || null;
+};
+const setVoice = (lang, name) => { try { localStorage.setItem(VKEY(lang.slice(0, 2).toLowerCase()), name); } catch {} };
 function say(word, lang, slow, btn) {
   if (!window.speechSynthesis) { toast('🔇 This browser can\'t read words aloud. Try Chrome or Safari.'); return; }
   speechSynthesis.cancel();
@@ -59,7 +77,7 @@ function say(word, lang, slow, btn) {
     const u = new SpeechSynthesisUtterance(word);
     const v = voiceFor(lang);
     u.lang = v ? v.lang : lang; if (v) u.voice = v;
-    u.rate = (lang.startsWith('es') ? 0.68 : 0.75) * (slow ? 0.7 : 1);
+    u.rate = slow ? 0.65 : 0.9; // near-normal speed keeps the sounds natural; slow only stretches a little
     if (btn) { u.onstart = () => btn.classList.add('spk'); u.onend = u.onerror = () => btn.classList.remove('spk'); }
     speechSynthesis.speak(u);
   }, 60);
@@ -151,7 +169,9 @@ export function openSpellingSchool(game, station) {
       <div class="ms-body sp-quiz">
         <div class="sp-dots">${queue.map(() => '<span></span>').join('')}</div>
         <div class="sp-count">Word ${idx + 1} of ${total}</div>
-        <div class="sp-hear-row"><button class="sp-hear" id="hear" title="Hear the word">🔊</button><button class="btn ghost small" id="slow">🐢 Slower</button></div>
+        <div class="sp-hear-row"><button class="sp-hear" id="hear" title="Hear the word">🔊</button><button class="btn ghost small" id="slow">🐢 Slower</button><button class="btn ghost small" id="voiceBtn">🎙️ Voice</button></div>
+        <div class="sp-voicename" id="voiceName"></div>
+        <div class="sp-voices" id="voices" hidden></div>
         <div class="sp-typed" id="typed"></div>
         <div class="sp-kbd" id="kbd">
           ${(isEs() ? [...KEYS_EN.slice(0, 2), KEYS_EN[2] + 'ñ'] : KEYS_EN).map((r) => `<div class="krow">${[...r].map((k) => `<button class="key" data-k="${k}">${k}</button>`).join('')}</div>`).join('')}
@@ -168,6 +188,28 @@ export function openSpellingSchool(game, station) {
     hear.onclick = () => speak(queue[idx], list.lang || 'en-US', slow, hear);
     $('#slow', box).onclick = (e) => { slow = !slow; e.currentTarget.classList.toggle('on', slow); speak(queue[idx], list.lang || 'en-US', slow, hear); };
     box.querySelectorAll('.key').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 130); press(b.dataset.k); }));
+    const lang = list.lang || 'en-US', vn = $('#voiceName', box);
+    const showName = () => { const v = voiceFor(lang); vn.textContent = v ? `Voice: ${v.name}` : ''; };
+    showName(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = showName;
+    $('#voiceBtn', box).onclick = () => {
+      const panel = $('#voices', box);
+      if (!panel.hidden) { panel.hidden = true; return; }
+      const vs = voicesFor(lang), cur = voiceFor(lang);
+      panel.innerHTML = vs.length ? `<div class="sp-vhead">Tap ▶ to hear each voice say the word, then pick the clearest. (${vs.length} on this device)</div>` + vs.map((v, i) => `
+        <div class="sp-vrow${cur && v.name === cur.name ? ' on' : ''}" data-i="${i}">
+          <button class="btn small vplay" data-i="${i}">▶</button>
+          <span class="vname">${v.name}<small>${v.lang}${v.localService ? '' : ' · online'}</small></span>
+          <button class="btn small ghost vuse" data-i="${i}">${cur && v.name === cur.name ? '✓ Using' : 'Use this'}</button>
+        </div>`).join('') : '<div class="sp-vhead">This browser has no voices for this language.</div>';
+      panel.hidden = false;
+      panel.querySelectorAll('.vplay').forEach((b) => b.onclick = () => {
+        const v = vs[+b.dataset.i]; speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(queue[idx]); u.voice = v; u.lang = v.lang; u.rate = slow ? 0.65 : 0.9; speechSynthesis.speak(u);
+      });
+      panel.querySelectorAll('.vuse').forEach((b) => b.onclick = () => {
+        setVoice(lang, vs[+b.dataset.i].name); showName(); panel.hidden = true; $('#voiceBtn', box).click(); // redraw with the new pick
+      });
+    };
     setTimeout(() => speak(queue[idx], list.lang || 'en-US', slow, hear), 350); // reads the word out by itself
   }
   const results = []; // per position in the queue: true = right first go
