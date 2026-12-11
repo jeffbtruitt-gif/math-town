@@ -44,7 +44,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 11 · build 119'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 11 · build 120'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -505,7 +505,7 @@ for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
     c.fillStyle = '#7fbf6a'; c.fillRect(Math.min(ax, bx), Math.min(az, bz), Math.abs(bx - ax), Math.abs(bz - az)); c.fillStyle = '#4a4f57';
   }
   { // South City and its streets
-    for (const r of SROADS) { const [ax, az] = r.axis === 'z' ? toMM(r.at - ROAD_HALF, r.a) : toMM(r.a, r.at - ROAD_HALF), [bx, bz] = r.axis === 'z' ? toMM(r.at + ROAD_HALF, r.b) : toMM(r.b, r.at + ROAD_HALF); c.fillRect(Math.min(ax, bx), Math.min(az, bz), Math.abs(bx - ax), Math.abs(bz - az)); }
+    for (const r of SROADS) { const H = r.half || ROAD_HALF, [ax, az] = r.axis === 'z' ? toMM(r.at - H, r.a) : toMM(r.a, r.at - H), [bx, bz] = r.axis === 'z' ? toMM(r.at + H, r.b) : toMM(r.b, r.at + H); c.fillRect(Math.min(ax, bx), Math.min(az, bz), Math.abs(bx - ax), Math.abs(bz - az)); }
     const [ax, az] = toMM(CITY.x0, CITY.z0), [bx, bz] = toMM(CITY.x1, CITY.z1);
     c.fillStyle = '#6b6f78'; c.fillRect(Math.min(ax, bx), Math.min(az, bz), Math.abs(bx - ax), Math.abs(bz - az)); c.fillStyle = '#4a4f57';
     const [tx, ty] = toMM((CITY.x0 + CITY.x1) / 2, (CITY.z0 + CITY.z1) / 2); c.fillText('🏙️', tx, ty);

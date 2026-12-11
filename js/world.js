@@ -17,7 +17,7 @@ import { makePortal } from './portal.js';
 
 import { CAMPUS, inCampus, campusBlock } from './terrain.js';
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS, CLOSED_STUB } from './terrain.js';
 import { buildSouthCity } from './southcity.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
@@ -89,6 +89,7 @@ export function isRoad(x, z) {
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
   if (z > WORLD_HALF + ROAD_HALF + SIDEWALK - 2) return highRoadDist(x, z) < 6.5 || (Math.abs(x - 30) <= ROAD_HALF && z < 176);
   if (z < -lim + 1 && (onCityPlate(x, z) || onSouthRoad(x, z))) return true; // South City and its streets
+  if (z < CLOSED_STUB.z - 0.5 && Math.abs(x - CLOSED_STUB.x) <= ROAD_HALF && !onSouthRoad(x, z) && !onCityPlate(x, z)) return false;
   if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
   if (inCampus(x, z)) return STATIONS.some((s) => s.type === 'spell' && Math.abs(x - s.pad.x) <= 9 && z >= s.pad.z - 8 && z <= s.driveTo); // only the school's drive
   for (const l of GX) if (Math.abs(x - l) <= edge) return true;
@@ -1564,7 +1565,7 @@ export function buildWorld(scene, renderer) {
     }
   }
   for (const l of GX) {
-    const north0 = BRIDGE.z1, north1 = span / 2, south0 = -span / 2, south1 = BRIDGE.z0;
+    const north0 = BRIDGE.z1, north1 = span / 2, south0 = l === CLOSED_STUB.x ? CLOSED_STUB.z : -span / 2, south1 = BRIDGE.z0;
     for (const [z0, z1] of [[south0, south1], [north0, north1]]) {
       const len = z1 - z0;
       const m = texMat('roadZ', 1, len / 14, { roughness: 0.78 });
@@ -1576,17 +1577,18 @@ export function buildWorld(scene, renderer) {
     for (let p = -WORLD_HALF; p < WORLD_HALF; p += 8) {
       if (GZ.some((q) => Math.abs(p + 2 - q) < ROAD_HALF + 6)) continue;
       if (p + 2 > BRIDGE.z0 - 2 && p + 2 < BRIDGE.z1 + 2) continue;
-      if (inCampus(l, p + 2, 4)) continue;
+      if (inCampus(l, p + 2, 4) || (l === CLOSED_STUB.x && p + 2 < CLOSED_STUB.z)) continue;
       B.box(0.4, 0.02, 4, 'dash', M.dash, { x: l, y: 0.036, z: p + 2 });
     }
   }
   // South City's streets: the outer avenues carry on south, and Ocean Drive runs along the new beach
   for (const r of SROADS) {
-    const len = r.b - r.a, alongZ = r.axis === 'z';
+    const len = r.b - r.a, alongZ = r.axis === 'z', H = r.half || ROAD_HALF;
     const m = texMat(alongZ ? 'roadZ' : 'roadX', alongZ ? 1 : len / 14, alongZ ? len / 14 : 1, { roughness: 0.78 });
     m.normalMap = alongZ ? normalOnly('asphalt_02', ROAD_HALF * 2 / 3, len / 3) : normalOnly('asphalt_02', len / 3, ROAD_HALF * 2 / 3); m.normalScale.set(0.7, 0.7);
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(alongZ ? ROAD_HALF * 2 : len, alongZ ? len : ROAD_HALF * 2), m);
-    g.rotation.x = -Math.PI / 2; g.position.set(alongZ ? r.at : (r.a + r.b) / 2, alongZ ? 0.022 : 0.023, alongZ ? (r.a + r.b) / 2 : r.at); g.receiveShadow = true; scene.add(g);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(alongZ ? H * 2 : len, alongZ ? len : H * 2), m);
+    g.rotation.x = -Math.PI / 2; g.position.set(alongZ ? r.at : (r.a + r.b) / 2, r.y || (alongZ ? 0.022 : 0.023), alongZ ? (r.a + r.b) / 2 : r.at); g.receiveShadow = true; scene.add(g);
+    if (r.link) continue; // short links into the city: no centre line
     for (let p = r.a + 10; p < r.b - 10; p += 8) {
       if (alongZ && Math.abs(p + 2 - r.a - ROAD_HALF) < ROAD_HALF + 4) continue;
       if (!alongZ && SROADS.some((q) => q.axis === 'z' && Math.abs(p + 2 - q.at) < ROAD_HALF + 4)) continue;
@@ -1594,6 +1596,8 @@ export function buildWorld(scene, renderer) {
     }
   }
   const southCity = buildSouthCity(scene, colliders);
+  B.box(8, 0.05, 21, 'sidewalk', M.sidewalk, { x: -1, y: 0.07, z: -185.5 }); // the city's old exit toward downtown, now a plaza
+  for (const z of [-178, -186, -194]) foliage.add('bush', -1, z, 0.1, 1.1);
   { // palms down the new avenues and along Ocean Drive, shade trees on the lawns beside South City
     const srng = seeded(4242), OZ = SROADS[2].at, kickX = [-30, 30, 90];
     for (let x = -84; x <= 144; x += 14) for (const side of [-1, 1]) {
@@ -1605,10 +1609,12 @@ export function buildWorld(scene, renderer) {
     }
     for (const ax of [-90, 150]) for (let z = -186; z > OZ + 12; z -= 16) for (const side of [-1, 1]) {
       const x = ax + side * (ROAD_HALF + 3.5); if (x > CITY.x0 - 4 && x < CITY.x1 + 4) continue;
+      if (onSouthRoad(x, z, 3)) continue;
       foliage.add('palm', x, z + (srng() - 0.5) * 3, 0.05, 0.85 + srng() * 0.4);
     }
     for (const [x0, x1] of [[-80, CITY.x0 - 8], [CITY.x1 + 8, 140]]) for (let i = 0; i < 26; i++) {
       const x = x0 + srng() * (x1 - x0), z = -184 - srng() * (-184 - (OZ + 14)), r = srng();
+      if (onSouthRoad(x, z, 4)) continue;
       foliage.add(r < 0.55 ? 'broad' : r < 0.75 ? 'flower' : 'bush', x, z, 0.05, 0.8 + srng() * 0.5);
     }
   }

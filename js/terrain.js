@@ -76,10 +76,18 @@ export const SROADS = [
   { axis: 'z', at: -90, a: OCEAN_Z - 7, b: -175 },
   { axis: 'z', at: 150, a: OCEAN_Z - 7, b: -175 },
   { axis: 'x', at: OCEAN_Z, a: -97, b: 157 },
+  // links into South City's own streets (they line up with the model's street ends)
+  { axis: 'z', at: -30, a: -206.5, b: -175, y: 0.075, link: true }, // -30 St bends into the city's south street
+  { axis: 'z', at: 30, a: -198, b: -175, y: 0.075, link: true }, // 30th St runs straight in
+  { axis: 'z', at: 17, a: OCEAN_Z + 6, b: -304, half: 4.5, link: true }, // city to Ocean Drive
+  { axis: 'x', at: -217.5, a: 88, b: 144, half: 4.5, link: true }, // two side streets out to the east avenue
+  { axis: 'x', at: -287.5, a: 88, b: 144, half: 4.5, link: true },
 ];
+// 90th St used to run on past the last downtown street into a dead end; it now stops there.
+export const CLOSED_STUB = { x: 90, z: -150 - ROAD_HALF };
 export const onSouthRoad = (x, z, m = 0) => SROADS.some((r) => r.axis === 'z'
-  ? Math.abs(x - r.at) <= ROAD_HALF + m && z >= r.a && z <= r.b
-  : Math.abs(z - r.at) <= ROAD_HALF + m && x >= r.a && x <= r.b);
+  ? Math.abs(x - r.at) <= (r.half || ROAD_HALF) + m && z >= r.a && z <= r.b
+  : Math.abs(z - r.at) <= (r.half || ROAD_HALF) + m && x >= r.a && x <= r.b);
 const roundedD = (x, z) => { const p = 6; return Math.pow(Math.pow(Math.abs(x), p) + Math.pow(Math.abs(z), p), 1 / p); };
 // Distance from the island's middle in its own rounded-square shape.
 export const islandD = (x, z) => roundedD(x < 0 ? x * ISLAND.west : x, unstretchZ(z));
