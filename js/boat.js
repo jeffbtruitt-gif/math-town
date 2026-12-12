@@ -12,7 +12,7 @@ export const BOATS = {
     T: { max: 34, acc: 15, rev: 7, drag: 0.33, turn: 1.45 }, file: 'models/boats/tow_boat.glb', y: 0.45,
     credit: { title: 'Tow Boat', author: 'BoatUS Foundation', url: 'https://sketchfab.com/3d-models/tow-boat-86939cf48b914951aa3c6ed2bc8bb446', license: 'CC BY 4.0' } },
   bowrider: { name: 'Bowrider', icon: '🛥️', price: 600, unlockLevel: 1, desc: 'A zippy little runabout that turns on a dime. Your car waits at the dock.',
-    T: { max: 31, acc: 14, rev: 7, drag: 0.34, turn: 1.6 }, file: 'models/boats/bowrider.glb', len: 7, rotY: -Math.PI / 2, bottom: -0.12,
+    T: { max: 31, acc: 14, rev: 7, drag: 0.34, turn: 1.6 }, file: 'models/boats/bowrider.glb', len: 7, rotY: Math.PI / 2, bottom: -0.12,
     credit: { title: 'Boat power', author: 'Leafia dev.', url: 'https://sketchfab.com/3d-models/boat-power-56438f0f1f5042b0851610c6cbd78465', license: 'CC BY 4.0' } },
   racer: { name: 'Racing Powerboat', icon: '🏁', price: 2500, unlockLevel: 4, desc: 'A twin-hull race boat. The fastest thing on the water! Your car waits at the dock.',
     T: { max: 46, acc: 20, rev: 7, drag: 0.32, turn: 1.3 }, file: 'models/boats/racer.glb', len: 12, rotY: 0, bottom: -0.05,
