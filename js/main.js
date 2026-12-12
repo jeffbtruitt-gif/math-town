@@ -42,12 +42,13 @@ import { store, getFamilyCode, setFamilyCode, newSave, createFamilyCode, checkPa
 import * as UI from './ui.js';
 import { MoonMission } from './moon.js';
 import { Yen } from './yen.js';
+import { trackActivity } from './activity.js';
 import { MOON } from './terrain.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 12 · build 136'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 12 · build 137'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -861,6 +862,7 @@ function frame(now) {
   const dt = Math.min(0.1, rawDt); last = now; // up to 0.1 s per frame so a slow computer doesn't play in slow motion
   if (game.playing && rawDt < 0.5) adaptResolution(rawDt);
   if (game.playing && game.save) {
+    safe('activity', () => trackActivity(game.save, rawDt, now));
     readInput();
     safe('traffic', () => traffic.update(dt, car));
     const sev = safe('stunts', () => stunts.update(dt, now / 1000, car));

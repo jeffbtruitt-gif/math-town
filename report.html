@@ -41,7 +41,38 @@
   .bar i { display: block; height: 100%; background: var(--good); }
   .filters { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .filters input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 220px; }
-  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 10px 0 30px; }
+
+  tr.click { cursor: pointer; } tr.click:hover td { background: #eff6ff; }
+  .mix { display: inline-block; width: 54px; height: 8px; border-radius: 6px; background: #fcd34d; overflow: hidden; vertical-align: middle; }
+  .mix i { display: block; height: 100%; } .hw { background: #2563eb; } .pl { background: #fbbf24; }
+  dialog#detail { border: 0; padding: 0; border-radius: 18px; width: min(1100px, 96vw); max-height: 92vh; box-shadow: 0 20px 60px rgba(0,0,0,.3); background: var(--bg); }
+  dialog#detail::backdrop { background: rgba(15,23,42,.5); }
+  .dcard { padding: 20px 22px; } .dhead { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; } .dhead h2 { margin: 0; } .dhead .big { font-size: 40px; } .sp { flex: 1; }
+  button.dark { color: var(--ink); }
+  .dgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; } .panel.wide { grid-column: 1 / -1; }
+  .panel h3 { margin: 0 0 10px; font-size: 16px; } .panel h4 { margin: 16px 0 8px; font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+  .split { display: flex; height: 22px; border-radius: 8px; overflow: hidden; } .split i { display: block; height: 100%; }
+  .splitk { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 8px; align-items: baseline; }
+  .bk { display: grid; grid-template-columns: 230px 1fr 70px; gap: 10px; align-items: center; margin: 4px 0; font-size: 13px; }
+  .bl i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+  .bb { height: 10px; background: #eef2f7; border-radius: 6px; overflow: hidden; } .bb i { display: block; height: 100%; } .bv { text-align: right; font-variant-numeric: tabular-nums; }
+  .legend { font-weight: 400; color: var(--muted); margin-left: 10px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: -1px; }
+  .days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; align-items: end; }
+  .day { text-align: center; font-size: 11px; color: var(--muted); } .stack { height: 110px; display: flex; flex-direction: column; justify-content: flex-end; background: #f8fafc; border-radius: 6px; overflow: hidden; } .stack i { display: block; width: 100%; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 14px; margin-bottom: 10px; } .kv span { color: var(--muted); }
+  table.mini th, table.mini td { padding: 5px 6px; font-size: 13px; } table.mini td:first-child { white-space: normal; } table.mini th { position: static; cursor: default; }
+  .g { color: var(--good); font-weight: 700; } .w { color: var(--warn); font-weight: 700; } .b { color: #dc2626; font-weight: 700; }
+  .chip { display: inline-block; background: #ede9fe; color: #5b21b6; border-radius: 999px; padding: 2px 9px; margin: 3px 4px 0 0; font-size: 13px; } .words { margin-top: 8px; }
+  .sw { display: inline-block; width: 26px; height: 26px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); flex: none; } .sw.none { background: repeating-linear-gradient(45deg, #e5e7eb 0 4px, #fff 4px 8px); }
+  .car, .house { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); } .car.active b { color: var(--accent); }
+  .ups { font-size: 13px; margin-top: 2px; } .house { border: 0; margin-bottom: 6px; }
+
+  .mini-btn { font-size: 12px; padding: 3px 9px; border-radius: 7px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; font-weight: 600; margin-left: 4px; }
+  .mini-btn:hover { background: #e0e7ff; }
+  .flash { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 12px; z-index: 99; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 10px 24px 30px; }
 </style>
 </head>
 <body>
@@ -53,9 +84,12 @@
   <button class="ghost" id="lock" hidden>🔒 Lock</button>
 </header>
 <main id="app"></main>
-<footer>Read-only. Counts come from each player's saved game; "math in last 7 days" uses each player's recent answer log (up to their last ~120 answers).</footer>
+<dialog id="detail"></dialog>
+<footer>Homework = math station, spelling school and Moon countdown questions. Time from before Dec 12 is estimated from questions answered; after that it's measured. Counts come from each player's saved game; "math in last 7 days" uses each player's recent answer log (up to their last ~120 answers).</footer>
 <script type="module">
 import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, HOUSES, ADDONS, STUNTS } from './js/data.js';
+import { SKILLS, EQ_LEVELS, G1_LEVELS } from './js/math/generator.js';
 const $ = (s) => document.querySelector(s), app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = (v) => Number(v || 0).toLocaleString();
@@ -65,8 +99,8 @@ const hrs = (sec) => sec >= 3600 ? (sec / 3600).toFixed(1) + ' h' : Math.round(s
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
 let data = null, sortKey = 'updated_at', sortAsc = false, filter = '';
 
-async function load(pw) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/mt_admin_report`, { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_pw: pw }) });
+async function load(pw, fn = 'mt_admin_report', args = {}) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_pw: pw, ...args }) });
   if (!r.ok) { const t = await r.text(); throw new Error(/wrong password/.test(t) ? 'That password is not right.' : 'Could not load the report (' + r.status + ').'); }
   return r.json();
 }
@@ -78,11 +112,11 @@ function login(err) {
 }
 const COLS = [
   ['name', 'Player'], ['family', 'Family code'], ['grade', 'Grade', 1], ['level', 'Level', 1], ['updated_at', 'Last played'],
-  ['play_seconds', 'Time played', 1], ['questions', 'Math answered', 1], ['accuracy', 'Math right', 1], ['math_7d', 'Math · 7 days', 1], ['math_24h', 'Math · 24 h', 1],
-  ['spell_correct', 'Spelling right', 1], ['spell_words', 'Spelling words', 1], ['coins', 'Coins now', 1], ['earned', 'Coins earned', 1], ['moon_trips', 'Moon trips', 1], ['cars', 'Cars', 1], ['created_at', 'Joined'],
+  ['play_seconds', 'Time played', 1], ['hw_pct', 'Homework share', 1], ['moon_ready', 'Moon rocket'], ['questions', 'Math answered', 1], ['accuracy', 'Math right', 1], ['math_7d', 'Math · 7 days', 1], ['math_24h', 'Math · 24 h', 1],
+  ['spell_correct', 'Spelling right', 1], ['spell_words', 'Spelling words', 1], ['coins', 'Coins now', 1], ['earned', 'Coins earned', 1], ['moon_trips', 'Moon trips', 1], ['house', 'House'], ['cars', 'Cars', 1], ['created_at', 'Joined'],
 ];
 function rows() {
-  return data.players.map((p) => ({ ...p, level: p.grade === 1 ? p.g1_level : p.eq_level, accuracy: pct(p.correct, p.questions) }))
+  return data.players.map((p) => { const sp = split(p); return { ...p, level: p.grade === 1 ? p.g1_level : p.eq_level, accuracy: pct(p.correct, p.questions), hw_pct: sp.pct, hw_sec: sp.hw, house: (HOUSES[p.house_tier] || HOUSES[0]).name }; })
     .filter((p) => !filter || (p.name + ' ' + p.family).toLowerCase().includes(filter))
     .sort((a, b) => { const x = a[sortKey], y = b[sortKey]; const c = typeof x === 'number' || typeof y === 'number' ? (x || 0) - (y || 0) : String(x || '').localeCompare(String(y || '')); return sortAsc ? c : -c; });
 }
@@ -103,18 +137,21 @@ function render() {
       ${tile('Coins earned', n(P.reduce((a, p) => a + p.earned, 0)), `${n(P.reduce((a, p) => a + p.coins, 0))} in wallets now`)}
       ${tile('Time played', hrs(P.reduce((a, p) => a + p.play_seconds, 0)), `${n(P.reduce((a, p) => a + p.moon_trips, 0))} trips to the Moon`)}
     </div>
-    <section><h2>Players <span class="hint">click a column to sort</span></h2>
+    <section><h2>Players <span class="hint">click a column to sort · click a player for details</span></h2>
       <div class="filters"><input id="q" placeholder="Filter by player or family code" value="${esc(filter)}"></div>
       <div class="tw"><table><thead><tr>${COLS.map(([k, l, num]) => `<th data-k="${k}" class="${num ? 'num' : ''} ${sortKey === k ? 'sorted' + (sortAsc ? ' asc' : '') : ''}">${l}</th>`).join('')}</tr></thead>
-      <tbody>${rows().map((p) => `<tr>
+      <tbody>${rows().map((p) => `<tr class="click" data-id="${esc(p.id)}" title="Click for ${esc(p.name)}'s details">
         <td>${esc(p.avatar || '')} <b>${esc(p.name)}</b></td><td class="code">${esc(p.family)}</td>
         <td class="num">${p.grade}</td><td class="num">${p.level ?? '—'}</td>
         <td><span class="pill ${fresh(p.updated_at)}">${ago(p.updated_at)}</span></td>
-        <td class="num">${hrs(p.play_seconds)}</td><td class="num">${n(p.questions)}</td>
+        <td class="num">${hrs(p.play_seconds)}</td>
+        <td class="num" title="Homework (math station, spelling, Moon questions) vs play"><span class="mix"><i class="hw" style="width:${p.hw_pct}%"></i></span> ${p.hw_pct}%</td>
+        <td>${moonCell(p)}</td>
+        <td class="num">${n(p.questions)}</td>
         <td class="num">${p.accuracy}%<span class="bar"><i style="width:${p.accuracy}%"></i></span></td>
         <td class="num">${n(p.math_7d)} <span style="color:var(--muted)">(${pct(p.math_7d_right, p.math_7d)}%)</span></td><td class="num">${n(p.math_24h)}</td>
         <td class="num">${n(p.spell_correct)}</td><td class="num">${n(p.spell_words)}</td>
-        <td class="num">${n(p.coins)}</td><td class="num">${n(p.earned)}</td><td class="num">${n(p.moon_trips)}</td><td class="num">${n(p.cars)}</td>
+        <td class="num">${n(p.coins)}</td><td class="num">${n(p.earned)}</td><td class="num">${n(p.moon_trips)}</td><td>${esc(p.house)}</td><td class="num">${n(p.cars)}</td>
         <td>${new Date(p.created_at).toLocaleDateString()}</td></tr>`).join('') || `<tr><td colspan="${COLS.length}" style="color:var(--muted)">No players match.</td></tr>`}</tbody></table></div>
     </section>
     <section><h2>Family codes</h2><div class="tw"><table><thead><tr><th>Code</th><th class="num">Players</th><th>Players' names</th><th>Last active</th><th>Created</th></tr></thead><tbody>
@@ -123,7 +160,115 @@ function render() {
         <td>${f.last_active ? `<span class="pill ${fresh(f.last_active)}">${ago(f.last_active)}</span>` : '—'}</td><td>${new Date(f.created_at).toLocaleDateString()}</td></tr>`).join('')}
     </tbody></table></div></section>`;
   app.querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => { const k = th.dataset.k; if (sortKey === k) sortAsc = !sortAsc; else { sortKey = k; sortAsc = false; } render(); });
+  app.querySelectorAll('tr.click').forEach((tr) => tr.onclick = (e) => { const b = e.target.closest('[data-moon]'); if (b) { e.stopPropagation(); resetMoon(b.dataset.moon, b); return; } openPlayer(tr.dataset.id); });
   const qi = $('#q'); qi.oninput = () => { filter = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; render(); const q2 = $('#q'); q2.focus(); q2.setSelectionRange(pos, pos); };
+}
+
+
+// ---------- Moon rocket reset ----------
+const moonWait = (ready) => { const ms = (ready || 0) - Date.now(); return ms > 0 ? (ms >= 3600e3 ? (ms / 3600e3).toFixed(1) + ' h' : Math.ceil(ms / 60e3) + ' min') : ''; };
+function moonCell(p) {
+  const w = moonWait(p.moon_ready);
+  return `${w ? `<span class="pill old" title="Refuelling">⛽ ${w}</span>` : '<span class="pill today">🚀 ready</span>'} <button class="mini-btn" data-moon="${esc(p.id)}" title="Let ${esc(p.name)} fly to the Moon again right away">Reset</button>`;
+}
+async function resetMoon(id, btn) {
+  const p = data.players.find((x) => x.id === id); if (!p) return;
+  if (!confirm(`Reset ${p.name}'s Moon rocket so they can fly again right away?\n\nIf ${p.name} has the game open right now, close it and open it again afterwards.`)) return;
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
+  try {
+    const pw = sessionStorage.getItem('mt.report.pw');
+    await load(pw, 'mt_admin_reset_moon', { p_id: id });
+    p.moon_ready = 0;
+    data = await load(pw); render();
+    if ($('#detail').open) openPlayer(id);
+    flash(`🚀 ${p.name}'s rocket is ready. If they have the game open, have them reload it.`);
+  } catch (e) { alert('Could not reset: ' + e.message); if (btn) { btn.disabled = false; btn.textContent = 'Reset'; } }
+}
+function flash(msg) { const t = document.createElement('div'); t.className = 'flash'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 5000); }
+
+// ---------- homework vs play ----------
+// Homework = math station, spelling school and Moon mission questions. Since build 137 the game measures this
+// directly (stats.time, days); before that we estimate it from how many questions were answered and how long
+// each one typically takes this player (sec_per_q, from the gaps in their answer log).
+const SPELL_SEC = 12;
+const sum = (o, k) => Object.values(o || {}).reduce((a, d) => a + (k ? d[k] || 0 : d || 0), 0);
+function split(p) {
+  const T = p.time || {}, D = p.days || {};
+  const mHw = (T.math || 0) + (T.spell || 0), mAll = sum(T);
+  const preQ = Math.max(0, p.questions - sum(D, 'q')), preW = Math.max(0, p.spell_correct - sum(D, 'w'));
+  const estHw = preQ * (p.sec_per_q || 25) + preW * SPELL_SEC;
+  const hw = mHw + estHw, total = Math.max(p.play_seconds, hw + (mAll - mHw));
+  return { hw, play: total - hw, total, pct: pct(hw, total), measured: mAll > 0, mHw, mAll, estHw };
+}
+
+// ---------- player detail ----------
+const BOAT_NAMES = { ferry: '⛵ Car Ferry', bowrider: '🛥️ Bowrider', tow: '🚤 Tow Boat', racer: '🏁 Racing Powerboat' };
+const BUCKETS = [['math', 'Math station & Moon questions', '#2563eb', 1], ['spell', 'Spelling school', '#7c3aed', 1], ['fish', 'Fishing (math to reel in)', '#0891b2', 0], ['drive', 'Driving & exploring', '#f59e0b', 0], ['shop', 'Shops, garage & menus', '#94a3b8', 0]];
+const skillName = (k) => /^eq\d$/.test(k) ? `Equations · level ${k.slice(2)}` : (SKILLS[k] ? SKILLS[k].name : k);
+const swatch = (c) => c ? `<span class="sw" style="background:${esc(c)}"></span>` : '<span class="sw none" title="Factory paint"></span>';
+async function openPlayer(id) {
+  const pw = sessionStorage.getItem('mt.report.pw');
+  const row = data.players.find((x) => x.id === id);
+  const dlg = $('#detail'); dlg.innerHTML = `<div class="dcard"><p>Loading ${esc(row ? row.name : '')}…</p></div>`; dlg.showModal();
+  let P; try { P = await load(pw, 'mt_admin_player', { p_id: id }); } catch (e) { dlg.innerHTML = `<div class="dcard"><p class="err">${esc(e.message)}</p><button onclick="this.closest('dialog').close()">Close</button></div>`; return; }
+  const d = P.data || {}, m = d.math || {}, st = d.stats || {}, S = d.spelling || {}, sp = split(row);
+  const T = st.time || {}, days = d.days || {};
+  // daily chart: last 14 days
+  const dayList = []; for (let i = 13; i >= 0; i--) { const t = new Date(Date.now() - i * 864e5); const k = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; dayList.push([t, days[k]]); }
+  const dayMax = Math.max(15 * 60, ...dayList.map(([, x]) => x ? x.m + x.s + x.f + x.d + x.o : 0));
+  const chart = `<div class="days">${dayList.map(([t, x]) => { const hw = x ? x.m + x.s : 0, pl = x ? x.f + x.d + x.o : 0; return `<div class="day" title="${t.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${hrs(hw)} homework, ${hrs(pl)} play${x ? `, ${x.q} math questions, ${x.w} spelling words` : ''}"><div class="stack"><i class="pl" style="height:${pl / dayMax * 100}%"></i><i class="hw" style="height:${hw / dayMax * 100}%"></i></div><span>${t.toLocaleDateString(undefined, { weekday: 'narrow' })}<br>${t.getDate()}</span></div>`; }).join('')}</div>`;
+  const measured = sp.measured ? `
+      <h4>Measured since detailed tracking started <span class="hint">(only counts time someone is actually pressing keys or tapping)</span></h4>
+      ${BUCKETS.map(([k, l, c]) => `<div class="bk"><span class="bl"><i style="background:${c}"></i>${l}</span><span class="bb"><i style="width:${pct(T[k] || 0, sp.mAll)}%;background:${c}"></i></span><span class="bv">${hrs(T[k] || 0)}</span></div>`).join('')}
+      <h4>Last 14 days <span class="legend"><i class="hw"></i>homework <i class="pl"></i>play</span></h4>${chart}`
+    : `<p class="hint">Detailed time tracking starts the next time ${esc(P.name)} plays (build 137 or later). Until then the split above is an estimate.</p>`;
+  // math skills
+  const skills = Object.entries(m.skills || {}).filter(([, v]) => v.attempts).sort((a, b) => b[1].attempts - a[1].attempts);
+  const lvl = m.grade === 1 ? `1st grade · level ${m.g1Level || 1}: ${(G1_LEVELS[m.g1Level || 1] || {}).name || ''}` : `Equation level ${m.eqLevel || 1}: ${(EQ_LEVELS[m.eqLevel || 1] || {}).name || ''}`;
+  // spelling words
+  const words = {}; for (const key of Object.keys(S.paid || {})) { const [day, , w] = key.split('|'); (words[day] = words[day] || []).push(w); }
+  // cars
+  const owned = CAR_ORDER.filter((k) => d.cars && d.cars[k]).concat(Object.keys(d.cars || {}).filter((k) => !CAR_ORDER.includes(k)));
+  const carCards = owned.map((k) => { const c = d.cars[k], def = CARS[k] || { name: k, price: 0 };
+    const ups = UPGRADE_ORDER.filter((u) => c[u]).map((u) => `${UPGRADES[u].name}: ${UPGRADES[u].tiers[c[u] - 1] || c[u]}`);
+    return `<div class="car ${d.activeCar === k ? 'active' : ''}">${swatch(c.paint)}<div><b>${esc(def.name)}</b>${d.activeCar === k ? ' <span class="pill today">driving</span>' : ''}<div class="hint">${def.price ? n(def.price) + ' coins' : 'starter car'}${c.damage > 1 ? ` · ${Math.round(c.damage)}% damaged` : ''}</div><div class="ups">${ups.length ? ups.map(esc).join(' · ') : 'No upgrades yet'}</div></div></div>`; }).join('');
+  const boats = (d.boats && d.boats.owned ? (Array.isArray(d.boats.owned) ? d.boats.owned : Object.keys(d.boats.owned).filter((k) => d.boats.owned[k])) : []);
+  const house = d.house || {}, H = HOUSES[house.tier || 0] || HOUSES[0];
+  const addons = Object.entries(house.addons || {}).filter(([, v]) => v).map(([k]) => ADDONS[k] ? ADDONS[k].name : k);
+  const F = d.fishing || {}, stunts = Object.keys(d.stunts || {}).length, finds = Object.keys(d.finds || {}).length;
+  dlg.innerHTML = `<div class="dcard">
+    <div class="dhead"><div class="big">${esc(P.avatar || '🙂')}</div><div><h2>${esc(P.name)}</h2><div class="hint"><span class="code">${esc(P.family)}</span> · joined ${new Date(P.created_at).toLocaleDateString()} · last played ${ago(P.updated_at)}</div></div><div class="sp"></div><button class="ghost dark" id="dclose">✕ Close</button></div>
+    <div class="dgrid">
+      <div class="panel wide"><h3>📚 Homework vs 🎮 play</h3>
+        <div class="split"><i class="hw" style="width:${sp.pct}%"></i><i class="pl" style="width:${100 - sp.pct}%"></i></div>
+        <div class="splitk"><span><b>${hrs(sp.hw)}</b> homework (${sp.pct}%)</span><span><b>${hrs(sp.play)}</b> play (${100 - sp.pct}%)</span><span class="hint">${hrs(sp.total)} in the game all-time${sp.estHw > 60 ? ' · includes an estimate for time before tracking' : ''}</span></div>
+        ${measured}
+      </div>
+      <div class="panel"><h3>🧮 Math</h3>
+        <div class="kv"><span>Level</span><b>${esc(lvl)}</b><span>Questions answered</span><b>${n(st.questions)} · ${pct(st.correct, st.questions)}% right</b><span>Best streak</span><b>${n(m.bestStreak)} in a row</b><span>Hints used</span><b>${n((m.misses || {}).hint)}</b><span>Typical time per question</span><b>${Math.round(row.sec_per_q || 0)} s</b></div>
+        <table class="mini"><thead><tr><th>Skill</th><th class="num">Tries</th><th class="num">Right</th><th class="num">Last 10</th></tr></thead><tbody>
+        ${skills.map(([k, v]) => { const r = (v.recent || []).filter(Boolean).length, rn = (v.recent || []).length, rp = pct(r, rn); return `<tr><td>${esc(skillName(k))}</td><td class="num">${v.attempts}</td><td class="num">${pct(v.correct, v.attempts)}%</td><td class="num"><span class="${rp >= 80 ? 'g' : rp >= 50 ? 'w' : 'b'}">${r}/${rn}</span></td></tr>`; }).join('') || '<tr><td colspan="4" class="hint">No questions yet</td></tr>'}
+        </tbody></table><p class="hint">Last 10 is green when they've mastered it, red when it needs practice.</p></div>
+      <div class="panel"><h3>🔤 Spelling</h3>
+        <div class="kv"><span>Words spelled right</span><b>${n(S.correct)}</b><span>Perfect rounds</span><b>${n(S.perfect)}</b><span>Last practiced</span><b>${S.day ? new Date(S.day + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Not yet'}</b></div>
+        ${Object.keys(words).sort().reverse().map((day) => `<div class="words"><div class="hint">Week of ${new Date(day + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${words[day].length} word${words[day].length === 1 ? '' : 's'} learned</div>${words[day].map((w) => `<span class="chip">${esc(w)}</span>`).join('')}</div>`).join('') || '<p class="hint">No spelling words yet.</p>'}
+      </div>
+      <div class="panel"><h3>🏠 Home</h3>
+        <div class="house">${swatch(house.color)}<div><b>${esc(H.name)}</b><div class="hint">${H.price ? n(H.price) + ' coins' : 'starter home'} · room for ${H.stalls} car${H.stalls === 1 ? '' : 's'}</div></div></div>
+        <div class="kv"><span>Yard</span><b>${addons.length ? addons.map(esc).join(', ') : 'Nothing yet'}</b><span>Extra garages</span><b>${(d.garages || []).length}</b><span>Coins now</span><b>${n(d.coins)}</b><span>Coins earned all-time</span><b>${n(d.totalEarned)}</b></div>
+      </div>
+      <div class="panel"><h3>🚗 Cars & boats</h3>${carCards || '<p class="hint">No cars.</p>'}
+        <div class="kv"><span>Boats</span><b>${boats.length ? boats.map((b) => esc(BOAT_NAMES[b] || b)).join(', ') : 'Just the town ferry'}</b></div></div>
+      <div class="panel"><h3>⭐ Fun stuff</h3>
+        <div class="kv"><span>Fish caught</span><b>${n(F.caught)}${F.biggest ? ` · biggest ${esc(F.biggest.name)} (${F.biggest.size} cm)` : ''}</b>
+        <span>Stunts done</span><b>${stunts} of ${STUNTS.length}</b><span>Secret places found</span><b>${finds}</b>
+        <span>Moon trips</span><b>${n((d.moon || {}).trips)}${(d.moon || {}).best ? ` · best haul ${n(d.moon.best)} coins` : ''}</b>
+        <span>Moon rocket</span><b>${moonWait((d.moon || {}).readyAt) ? `⛽ refuelling, ready in ${moonWait(d.moon.readyAt)}` : '🚀 ready to fly'} <button class="mini-btn" id="dmoon">Reset Moon access</button></b>
+        <span>Race</span><b>${d.race && d.race.best ? `best ${d.race.best} s · ${d.race.finishes} finish${d.race.finishes === 1 ? '' : 'es'}` : 'Not yet'}</b>
+        <span>Yen collected</span><b>${d.yen && d.yen.total ? '¥' + n(d.yen.total) : '—'}</b></div></div>
+    </div></div>`;
+  $('#dclose').onclick = () => dlg.close();
+  $('#dmoon').onclick = (e) => resetMoon(id, e.target);
 }
 function csv() {
   const head = COLS.map((c) => c[1]), body = rows().map((p) => COLS.map(([k]) => (k === 'updated_at' || k === 'created_at') ? new Date(p[k]).toISOString() : p[k] ?? ''));

@@ -2,6 +2,7 @@
 // (a bit harder than usual). One wrong answer scrubs the launch. All right: liftoff! On the Moon you drive around a
 // real crater in low gravity, scooping up coins until your oxygen runs low, then fly home. The rocket then refuels.
 import * as THREE from 'three';
+import { tagActivity } from './activity.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MOON, moonHeight, setMoonHeights, isMoon } from './terrain.js';
@@ -154,6 +155,7 @@ export class MoonMission {
     const game = this.game, save = game.save;
     this.car.vx = this.car.vz = 0;
     const card = UI.openModal(`<div id="mm" class="moonmc"></div>`, { wide: true, onClose: () => { if (this.quizState === 'quiz') this.scrub(null, true); game.persist(); } });
+    tagActivity(card, 'math');
     const box = card.querySelector('#mm');
     const head = (sub) => `<div class="ms-head" style="--sc:#1a237e"><div><span class="ms-icon">🚀</span> <b>Mission Control</b></div><div class="ms-meta">${sub}</div></div>`;
     this.quizState = 'ticket';
@@ -310,12 +312,12 @@ export class MoonMission {
     for (let i = 0; i < 400; i++) { const x = MOON.x + (rnd() * 2 - 1) * R, z = MOON.z + (rnd() * 2 - 1) * R; spots.push({ x, z, h: moonHeight(x, z) }); }
     spots.sort((a, b) => b.h - a.h);
     const pick = (list, n, minGap) => { const out = []; for (const p of list) { if (out.length >= n) break; if (Math.hypot(p.x - SPAWN.x, p.z - SPAWN.z) < 25) continue; if (out.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > minGap)) out.push(p); } return out; };
-    const bigs = pick(spots, 10, 60);
-    const rest = pick(spots.slice().sort(() => rnd() - 0.5), 70, 22).filter((p) => bigs.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 10));
+    const bigs = pick(spots, 12, 60); // 20% more coins than the first version (was 10 big, 70 small, 8 trail)
+    const rest = pick(spots.slice().sort(() => rnd() - 0.5), 90, 22).filter((p) => bigs.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 10));
     for (const p of bigs) this.addCoin(g, p, geoB, big, 15);
     for (const p of rest) this.addCoin(g, p, geoS, small, 3);
     // a trail of coins leading away from the lander so the first seconds are exciting
-    for (let i = 1; i <= 8; i++) { const x = SPAWN.x - 10 - i * 7, z = SPAWN.z - i * 5; this.addCoin(g, { x, z, h: moonHeight(x, z) }, geoS, small, 3); }
+    for (let i = 1; i <= 10; i++) { const x = SPAWN.x - 10 - i * 7, z = SPAWN.z - i * 5; this.addCoin(g, { x, z, h: moonHeight(x, z) }, geoS, small, 3); }
   }
   addCoin(g, p, geo, mat, value) {
     const m = new THREE.Group(), spin = new THREE.Mesh(geo, mat); spin.castShadow = true; m.add(spin);

@@ -6,6 +6,7 @@
 // its index.html; we read that, falling back to the copy in this repo (spelling/words.json). Only one week is
 // ever in the file, so only the current week's words are in the game.
 import { openModal, closeModal, toast } from './ui.js';
+import { tagActivity } from './activity.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -97,6 +98,7 @@ export function openSpellingSchool(game, station) {
   let data = null, list = null, queue = [], idx = 0, typed = '', good = [], bad = [], retried = new Set(), earned = 0, busy = false, slow = false;
 
   const card = openModal(`<div id="sp" class="spell"></div>`, { wide: true, onClose: () => { if (window.speechSynthesis) speechSynthesis.cancel(); document.removeEventListener('keydown', onKey, true); game.persist(); } });
+  tagActivity(card, 'spell');
   const box = $('#sp', card);
   const isEs = () => (list?.lang || 'en').startsWith('es');
   const muted = () => !!(game.isMuted && game.isMuted());

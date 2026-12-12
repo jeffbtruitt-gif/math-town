@@ -1,5 +1,6 @@
 // All the overlay screens: profile picker, math stations, dealership, home, parent stats.
 import { BOATS, BOAT_ORDER } from './boat.js';
+import { tagActivity } from './activity.js';
 import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, PAINTS, HOUSES, ADDONS, HOUSE_COLORS, PAYOUT, SELL_BACK, REPAIR } from './data.js';
 import { nextProblem, checkAnswer, recordResult, answerText, EQ_LEVELS, SKILLS, OTHER_SKILLS, MAX_EQ_LEVEL, G1_LEVELS, G1_SKILLS, MAX_G1_LEVEL, playerLevel, levelLabel } from './math/generator.js';
 import { EquationScale } from './math/scale.js';
@@ -129,7 +130,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 12 · build 136</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 12 · build 137</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
@@ -171,6 +172,7 @@ export function openMathStation(game, station) {
   let problem, usedHint, answered, scale;
 
   const card = openModal(`<div id="ms"></div>`, { wide: true, onClose: () => game.persist() });
+  tagActivity(card, 'math');
   const box = $('#ms', card);
 
   const header = () => `
@@ -294,6 +296,7 @@ export function openFishing(game, spot) {
   const F = save.fishing;
   let timer = null, problem = null, answered = false, bait = null;
   const card = openModal(`<div id="ms"></div>`, { wide: true, onClose: () => { if (timer) clearTimeout(timer); timer = null; game.persist(); } });
+  tagActivity(card, 'fish');
   const box = $('#ms', card);
   const header = () => `
     <div class="ms-head" style="--sc:${spot.color}">
