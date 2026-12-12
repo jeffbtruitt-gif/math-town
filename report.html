@@ -72,6 +72,19 @@
   .mini-btn { font-size: 12px; padding: 3px 9px; border-radius: 7px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; font-weight: 600; margin-left: 4px; }
   .mini-btn:hover { background: #e0e7ff; }
   .flash { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 12px; z-index: 99; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+  .seg button { background: transparent; color: var(--ink); border-radius: 0; padding: 6px 12px; font-weight: 600; font-size: 13px; border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: 0; } .seg button.on { background: var(--accent); color: #fff; }
+  .lghead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; } .lghead h3 { margin: 0; }
+  .tiles.small { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 12px; } .tiles.small .v { font-size: 22px; }
+  .mix.big { width: 100%; height: 8px; }
+  .lglist { max-height: 420px; overflow: auto; border-top: 1px solid var(--line); }
+  .lgday { font-weight: 700; font-size: 13px; margin: 12px 0 4px; position: sticky; top: 0; background: #fff; padding: 4px 0; }
+  .lg { display: flex; gap: 10px; align-items: baseline; font-size: 14px; padding: 4px 0; }
+  .lg .ln { width: 4px; align-self: stretch; border-radius: 2px; background: #fde68a; flex: none; } .lg .ln.hw { background: #2563eb; }
+  .lg.between { color: #6b7280; font-size: 13px; padding-left: 30px; } .lg.between .ln { background: repeating-linear-gradient(#fbbf24 0 3px, transparent 3px 6px); }
+  .lg .tm { width: 140px; flex: none; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
   footer { color: var(--muted); font-size: 12px; text-align: center; padding: 10px 24px 30px; }
 </style>
 </head>
@@ -98,6 +111,17 @@ const fresh = (iso) => { const h = (Date.now() - new Date(iso)) / 3.6e6; return 
 const hrs = (sec) => sec >= 3600 ? (sec / 3600).toFixed(1) + ' h' : Math.round(sec / 60) + ' min';
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
 let data = null, sortKey = 'updated_at', sortAsc = false, filter = '';
+const RANGES = [['h1', 'Last hour', 3600e3], ['d1', 'Last day', 864e5], ['w1', 'Last week', 7 * 864e5], ['m1', 'Last month', 30 * 864e5]];
+let range = (() => { try { return localStorage.getItem('mt.report.range') || 'd1'; } catch { return 'd1'; } })();
+const rangeLabel = () => RANGES.find((r) => r[0] === range)[1].toLowerCase();
+const rangePicker = (id) => `<div class="seg" id="${id}">${RANGES.map(([k, l]) => `<button class="${k === range ? 'on' : ''}" data-r="${k}">${l}</button>`).join('')}</div>`;
+function setRange(k) { range = k; try { localStorage.setItem('mt.report.range', k); } catch {} }
+// homework in the chosen window for the players table: measured time, plus an estimate from the math answer log
+// for anything answered before detailed tracking started
+function rangeHw(p) {
+  const r = (p.hw || {})[range] || {}, preQ = Math.max(0, (r.mq || 0) - (r.q || 0)), est = preQ * (p.sec_per_q || 25);
+  return { sec: (r.hw || 0) + est, q: Math.max(r.mq || 0, r.q || 0), c: Math.max(r.mc || 0, r.c || 0), w: r.w || 0, play: r.play || 0, approx: est > 0 };
+}
 
 async function load(pw, fn = 'mt_admin_report', args = {}) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_pw: pw, ...args }) });
@@ -112,11 +136,11 @@ function login(err) {
 }
 const COLS = [
   ['name', 'Player'], ['family', 'Family code'], ['grade', 'Grade', 1], ['level', 'Level', 1], ['updated_at', 'Last played'],
-  ['play_seconds', 'Time played', 1], ['hw_pct', 'Homework share', 1], ['moon_ready', 'Moon rocket'], ['questions', 'Math answered', 1], ['accuracy', 'Math right', 1], ['math_7d', 'Math · 7 days', 1], ['math_24h', 'Math · 24 h', 1],
+  ['play_seconds', 'Time played', 1], ['hw_pct', 'Homework share', 1], ['r_hw', 'Homework in range', 1], ['moon_ready', 'Moon rocket'], ['questions', 'Math answered', 1], ['accuracy', 'Math right', 1], ['math_7d', 'Math · 7 days', 1], ['math_24h', 'Math · 24 h', 1],
   ['spell_correct', 'Spelling right', 1], ['spell_words', 'Spelling words', 1], ['coins', 'Coins now', 1], ['earned', 'Coins earned', 1], ['moon_trips', 'Moon trips', 1], ['house', 'House'], ['cars', 'Cars', 1], ['created_at', 'Joined'],
 ];
 function rows() {
-  return data.players.map((p) => { const sp = split(p); return { ...p, level: p.grade === 1 ? p.g1_level : p.eq_level, accuracy: pct(p.correct, p.questions), hw_pct: sp.pct, hw_sec: sp.hw, house: (HOUSES[p.house_tier] || HOUSES[0]).name }; })
+  return data.players.map((p) => { const sp = split(p); return { ...p, level: p.grade === 1 ? p.g1_level : p.eq_level, accuracy: pct(p.correct, p.questions), hw_pct: sp.pct, hw_sec: sp.hw, r_hw: rangeHw(p).sec, rh: rangeHw(p), house: (HOUSES[p.house_tier] || HOUSES[0]).name }; })
     .filter((p) => !filter || (p.name + ' ' + p.family).toLowerCase().includes(filter))
     .sort((a, b) => { const x = a[sortKey], y = b[sortKey]; const c = typeof x === 'number' || typeof y === 'number' ? (x || 0) - (y || 0) : String(x || '').localeCompare(String(y || '')); return sortAsc ? c : -c; });
 }
@@ -138,14 +162,15 @@ function render() {
       ${tile('Time played', hrs(P.reduce((a, p) => a + p.play_seconds, 0)), `${n(P.reduce((a, p) => a + p.moon_trips, 0))} trips to the Moon`)}
     </div>
     <section><h2>Players <span class="hint">click a column to sort · click a player for details</span></h2>
-      <div class="filters"><input id="q" placeholder="Filter by player or family code" value="${esc(filter)}"></div>
-      <div class="tw"><table><thead><tr>${COLS.map(([k, l, num]) => `<th data-k="${k}" class="${num ? 'num' : ''} ${sortKey === k ? 'sorted' + (sortAsc ? ' asc' : '') : ''}">${l}</th>`).join('')}</tr></thead>
+      <div class="filters"><input id="q" placeholder="Filter by player or family code" value="${esc(filter)}"><span class="hint">Homework in the:</span>${rangePicker('rangeT')}</div>
+      <div class="tw"><table><thead><tr>${COLS.map(([k, l, num]) => `<th data-k="${k}" class="${num ? 'num' : ''} ${sortKey === k ? 'sorted' + (sortAsc ? ' asc' : '') : ''}">${k === 'r_hw' ? 'Homework · ' + rangeLabel() : l}</th>`).join('')}</tr></thead>
       <tbody>${rows().map((p) => `<tr class="click" data-id="${esc(p.id)}" title="Click for ${esc(p.name)}'s details">
         <td>${esc(p.avatar || '')} <b>${esc(p.name)}</b></td><td class="code">${esc(p.family)}</td>
         <td class="num">${p.grade}</td><td class="num">${p.level ?? '—'}</td>
         <td><span class="pill ${fresh(p.updated_at)}">${ago(p.updated_at)}</span></td>
         <td class="num">${hrs(p.play_seconds)}</td>
         <td class="num" title="Homework (math station, spelling, Moon questions) vs play"><span class="mix"><i class="hw" style="width:${p.hw_pct}%"></i></span> ${p.hw_pct}%</td>
+        <td class="num" title="Homework in the ${rangeLabel()}${p.rh.approx ? ' (partly estimated from answers before tracking started)' : ''}">${p.rh.sec ? `<b>${p.rh.approx ? '~' : ''}${hrs(p.rh.sec)}</b>` : '<span class="hint">none</span>'}<div class="hint">${p.rh.q} math${p.rh.q ? ` (${pct(p.rh.c, p.rh.q)}%)` : ''}${p.rh.w ? ` · ${p.rh.w} words` : ''}</div></td>
         <td>${moonCell(p)}</td>
         <td class="num">${n(p.questions)}</td>
         <td class="num">${p.accuracy}%<span class="bar"><i style="width:${p.accuracy}%"></i></span></td>
@@ -160,6 +185,7 @@ function render() {
         <td>${f.last_active ? `<span class="pill ${fresh(f.last_active)}">${ago(f.last_active)}</span>` : '—'}</td><td>${new Date(f.created_at).toLocaleDateString()}</td></tr>`).join('')}
     </tbody></table></div></section>`;
   app.querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => { const k = th.dataset.k; if (sortKey === k) sortAsc = !sortAsc; else { sortKey = k; sortAsc = false; } render(); });
+  app.querySelectorAll('#rangeT button').forEach((b) => b.onclick = () => { setRange(b.dataset.r); render(); });
   app.querySelectorAll('tr.click').forEach((tr) => tr.onclick = (e) => { const b = e.target.closest('[data-moon]'); if (b) { e.stopPropagation(); resetMoon(b.dataset.moon, b); return; } openPlayer(tr.dataset.id); });
   const qi = $('#q'); qi.oninput = () => { filter = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; render(); const q2 = $('#q'); q2.focus(); q2.setSelectionRange(pos, pos); };
 }
@@ -199,6 +225,80 @@ function split(p) {
   const estHw = preQ * (p.sec_per_q || 25) + preW * SPELL_SEC;
   const hw = mHw + estHw, total = Math.max(p.play_seconds, hw + (mAll - mHw));
   return { hw, play: total - hw, total, pct: pct(hw, total), measured: mAll > 0, mHw, mAll, estHw };
+}
+
+
+// ---------- homework log ----------
+// Sittings of homework, newest first, with what happened in between. From the activity timeline (data.alog) once
+// the game started recording it; before that, homework sittings are rebuilt from the math answer log (answers
+// less than 2 minutes apart = one sitting) and the time in between wasn't recorded.
+const ACT = { math: '🧮 Math', spell: '🔤 Spelling', fish: '🎣 fishing', drive: '🚗 driving', shop: '🛒 shops & menus' };
+const isHw = (a) => a === 'math' || a === 'spell';
+const clockT = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const dayT = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+const mins = (ms) => { const s = Math.max(0, ms / 1000); return s < 60 ? Math.round(s) + ' s' : hrs(s); };
+function buildSittings(d, spq) {
+  const segs = (d.alog || []).slice().sort((a, b) => a.t - b.t), since = segs.length ? segs[0].t : Infinity;
+  const out = [];
+  for (const g of segs) {
+    if (!isHw(g.a)) continue;
+    const last = out[out.length - 1];
+    if (last && !last.est && g.t - last.e < 120e3) { last.e = Math.max(last.e, g.e); last.kinds.add(g.a); last.q += g.q; last.c += g.c; last.w += g.w; last.act += g.e - g.t; }
+    else out.push({ t: g.t, e: g.e, kinds: new Set([g.a]), q: g.q, c: g.c, w: g.w, act: g.e - g.t, est: false });
+  }
+  // before tracking: rebuild sittings from the math answer log
+  const old = ((d.math || {}).log || []).filter((x) => x.t < since).sort((a, b) => a.t - b.t), hist = [];
+  for (const x of old) {
+    const last = hist[hist.length - 1];
+    if (last && x.t - last.lastAns < 120e3) { last.lastAns = x.t; last.q++; last.c += x.ok ? 1 : 0; }
+    else hist.push({ t: x.t - spq * 1000, lastAns: x.t, kinds: new Set(['math']), q: 1, c: x.ok ? 1 : 0, w: 0, est: true });
+  }
+  for (const h of hist) { h.e = h.lastAns; h.act = h.e - h.t; }
+  return { sittings: hist.concat(out).sort((a, b) => a.t - b.t), segs, since };
+}
+function playBetween(segs, a, b) {
+  const by = {}; let tot = 0;
+  for (const g of segs) { if (isHw(g.a)) continue; const o = Math.min(g.e, b) - Math.max(g.t, a); if (o > 0) { by[g.a] = (by[g.a] || 0) + o; tot += o; } }
+  return { tot, by };
+}
+function renderLog(box, d, row) {
+  const spq = row.sec_per_q || 25, win = RANGES.find((r) => r[0] === range)[2], from = Date.now() - win, now = Date.now();
+  const { sittings, segs, since } = buildSittings(d, spq);
+  const inWin = sittings.filter((x) => x.e >= from);
+  const hwMs = inWin.reduce((a, x) => a + (Math.min(x.e, now) - Math.max(x.t, from)), 0);
+  const playMs = playBetween(segs, from, now).tot;
+  const q = inWin.reduce((a, x) => a + x.q, 0), c = inWin.reduce((a, x) => a + x.c, 0), w = inWin.reduce((a, x) => a + x.w, 0);
+  const anyEst = inWin.some((x) => x.est) || from < since;
+  const share = pct(hwMs, hwMs + playMs);
+  const betweenRow = (a, b, label) => {
+    const gap = b - a; if (gap < 60e3) return '';
+    if (a < since) return `<div class="lg between"><span class="ln"></span><span>${label || `${mins(gap)} until the next homework`} <span class="hint">· play time wasn't recorded before tracking started</span></span></div>`;
+    const pl = playBetween(segs, a, b), away = gap - pl.tot;
+    const parts = Object.entries(pl.by).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${ACT[k] || k} ${mins(v)}`).join(', ');
+    return `<div class="lg between"><span class="ln"></span><span>${label || `${mins(gap)} until the next homework`}: ${pl.tot >= 30e3 ? `<b>🎮 ${mins(pl.tot)} playing</b>${parts ? ` <span class="hint">(${parts})</span>` : ''}` : 'no play'}${away > 5 * 60e3 ? ` · <span class="hint">${mins(away)} away from the game</span>` : ''}</span></div>`;
+  };
+  let html = '', lastDay = '';
+  const list = inWin.slice().reverse();
+  if (list.length) html += betweenRow(list[0].e, now, 'Since the last homework');
+  list.forEach((x, i) => {
+    const day = dayT(x.t); if (day !== lastDay) { html += `<div class="lgday">${day}</div>`; lastDay = day; }
+    const what = [...x.kinds].map((k) => ACT[k]).join(' + ');
+    const bits = [x.q ? `${x.q} math question${x.q === 1 ? '' : 's'}, ${pct(x.c, x.q)}% right` : '', x.w ? `${x.w} spelling word${x.w === 1 ? '' : 's'} right` : ''].filter(Boolean).join(' · ');
+    html += `<div class="lg sit"><span class="ln hw"></span><span class="tm">${clockT(x.t)}–${clockT(x.e)}</span><span><b>📚 ${what}</b> · ${x.est ? '~' : ''}${mins(x.act)}${bits ? ` · ${bits}` : ''}${x.est ? ' <span class="hint">(estimated from answers)</span>' : ''}</span></div>`;
+    const older = list[i + 1]; if (older) html += betweenRow(older.e, x.t);
+  });
+  box.innerHTML = `
+    <div class="lghead"><h3>🗓️ Homework log</h3>${rangePicker('rangeD')}</div>
+    <div class="tiles small">
+      <div class="tile"><div class="k">Homework</div><div class="v">${anyEst && hwMs ? '~' : ''}${hwMs ? mins(hwMs) : '0'}</div><div class="s">${inWin.length} sitting${inWin.length === 1 ? '' : 's'} in the ${rangeLabel()}</div></div>
+      <div class="tile"><div class="k">Play</div><div class="v">${mins(playMs)}</div><div class="s">${from < since ? 'only counted since tracking started' : 'driving, fishing, shops'}</div></div>
+      <div class="tile"><div class="k">Homework share</div><div class="v">${hwMs + playMs ? share + '%' : '—'}</div><div class="s"><span class="mix big"><i class="hw" style="width:${share}%"></i></span></div></div>
+      <div class="tile"><div class="k">Math questions</div><div class="v">${q}</div><div class="s">${q ? pct(c, q) + '% right' : 'none'}</div></div>
+      <div class="tile"><div class="k">Spelling words right</div><div class="v">${w}</div><div class="s">${from < since ? 'counted since tracking started' : '&nbsp;'}</div></div>
+    </div>
+    <div class="lglist">${html || `<p class="hint">No homework in the ${rangeLabel()}.</p>`}</div>
+    ${since === Infinity ? `<p class="hint">Play time and spelling are recorded from the next time ${esc(row.name)} plays build 138 or later. Earlier homework is rebuilt from their last 120 math answers.</p>` : `<p class="hint">Recorded since ${dayT(since)} ${clockT(since)}. Earlier homework is rebuilt from their last 120 math answers.</p>`}`;
+  box.querySelectorAll('#rangeD button').forEach((b) => b.onclick = () => { setRange(b.dataset.r); renderLog(box, d, row); if (data) render(); });
 }
 
 // ---------- player detail ----------
@@ -244,6 +344,7 @@ async function openPlayer(id) {
         <div class="splitk"><span><b>${hrs(sp.hw)}</b> homework (${sp.pct}%)</span><span><b>${hrs(sp.play)}</b> play (${100 - sp.pct}%)</span><span class="hint">${hrs(sp.total)} in the game all-time${sp.estHw > 60 ? ' · includes an estimate for time before tracking' : ''}</span></div>
         ${measured}
       </div>
+      <div class="panel wide" id="dlog"></div>
       <div class="panel"><h3>🧮 Math</h3>
         <div class="kv"><span>Level</span><b>${esc(lvl)}</b><span>Questions answered</span><b>${n(st.questions)} · ${pct(st.correct, st.questions)}% right</b><span>Best streak</span><b>${n(m.bestStreak)} in a row</b><span>Hints used</span><b>${n((m.misses || {}).hint)}</b><span>Typical time per question</span><b>${Math.round(row.sec_per_q || 0)} s</b></div>
         <table class="mini"><thead><tr><th>Skill</th><th class="num">Tries</th><th class="num">Right</th><th class="num">Last 10</th></tr></thead><tbody>
@@ -268,6 +369,7 @@ async function openPlayer(id) {
         <span>Yen collected</span><b>${d.yen && d.yen.total ? '¥' + n(d.yen.total) : '—'}</b></div></div>
     </div></div>`;
   $('#dclose').onclick = () => dlg.close();
+  renderLog($('#dlog'), d, row);
   $('#dmoon').onclick = (e) => resetMoon(id, e.target);
 }
 function csv() {

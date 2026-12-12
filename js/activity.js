@@ -6,8 +6,12 @@
 // save.stats.time = { math, spell, fish, shop, drive }   (seconds, all-time since tracking started)
 // save.days['YYYY-MM-DD'] = { m, s, f, o, d, q, c, w, e } (seconds per bucket, questions, correct,
 //                                                         spelling words right, coins earned)
+// save.alog = [{ a, t, e, q, c, w }]  a timeline of sittings: activity, start and end (ms), questions, right,
+//                                     spelling words right. A new entry starts when the activity changes or after
+//                                     a 90 s idle gap. Kept for 35 days.
 const IDLE_MS = 90000, KEEP_DAYS = 120;
-let lastInput = performance.now(), acc = {}, base = null, baseSave = null, flushAt = 0;
+let lastInput = performance.now(), acc = {}, base = null, baseSave = null, flushAt = 0, segBase = null;
+const LOG_DAYS = 35, LOG_MAX = 2500;
 for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel', 'mousemove'])
   addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true, capture: true });
 addEventListener('gamepadconnected', () => { lastInput = performance.now(); });
@@ -30,16 +34,35 @@ export function tagActivity(card, act) { if (card) card.dataset.act = act; }
 // Call every frame with the real (unclamped) frame time.
 export function trackActivity(save, rawDt, now) {
   if (!save) return;
-  if (baseSave !== save) { baseSave = save; base = snap(save); acc = {}; }
+  if (baseSave !== save) { baseSave = save; base = snap(save); segBase = base; acc = {}; }
   const gamepadActive = navigator.getGamepads && [...navigator.getGamepads()].some((g) => g && (g.buttons.some((b) => b.pressed) || g.axes.some((a) => Math.abs(a) > 0.3)));
   if (gamepadActive) lastInput = now;
   if (rawDt > 0 && rawDt < 1 && !document.hidden && now - lastInput < IDLE_MS) {
     const b = bucket();
     acc[b] = (acc[b] || 0) + rawDt;
+    logSegment(save, b);
+  }
+  // questions answered / words spelled go on the latest timeline entry
+  const s = snap(save);
+  if (s.q !== segBase.q || s.w !== segBase.w) {
+    const log = save.alog || [], cur = log[log.length - 1];
+    if (cur) { cur.q += Math.max(0, s.q - segBase.q); cur.c += Math.max(0, s.c - segBase.c); cur.w += Math.max(0, s.w - segBase.w); }
+    segBase = s;
   }
   if (now < flushAt) return;
   flushAt = now + 10000;
   flush(save);
+}
+
+function logSegment(save, b) {
+  const log = save.alog = save.alog || [], wall = Date.now();
+  let cur = log[log.length - 1];
+  if (cur && cur.a === b && wall - cur.e < IDLE_MS) { cur.e = wall; return; }
+  // drop a blip (under 2 s, nothing answered) so menus flicking open and shut don't clutter the log
+  if (cur && cur.e - cur.t < 2000 && !cur.q && !cur.w) log.pop();
+  cur = log[log.length - 1];
+  if (cur && cur.a === b && wall - cur.e < IDLE_MS) { cur.e = wall; return; }
+  log.push({ a: b, t: wall, e: wall, q: 0, c: 0, w: 0 });
 }
 
 function flush(save) {
@@ -58,4 +81,9 @@ function flush(save) {
   base = s;
   const keys = Object.keys(save.days).sort();
   while (keys.length > KEEP_DAYS) delete save.days[keys.shift()];
+  if (save.alog) {
+    const cut = Date.now() - LOG_DAYS * 864e5;
+    let i = 0; while (i < save.alog.length && save.alog[i].e < cut) i++;
+    if (i || save.alog.length > LOG_MAX) save.alog = save.alog.slice(Math.max(i, save.alog.length - LOG_MAX));
+  }
 }
