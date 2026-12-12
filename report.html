@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Math Town · Activity report</title>
+<style>
+  :root { --ink: #1f2430; --muted: #6b7280; --line: #e5e7eb; --bg: #f6f7fb; --card: #fff; --accent: #2563eb; --good: #16a34a; --warn: #d97706; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: #0f172a; color: #fff; padding: 18px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; } header .sub { color: #cbd5e1; font-size: 13px; }
+  header .sp { flex: 1; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 9px 14px; background: var(--accent); color: #fff; cursor: pointer; font-weight: 600; }
+  button.ghost { background: transparent; color: inherit; border: 1px solid currentColor; }
+  main { max-width: 1280px; margin: 0 auto; padding: 22px; }
+  .login { max-width: 380px; margin: 60px auto; background: var(--card); border-radius: 16px; padding: 26px; box-shadow: 0 4px 24px rgba(0,0,0,.08); }
+  .login h2 { margin: 0 0 6px; } .login p { color: var(--muted); margin: 0 0 16px; }
+  .login input { width: 100%; font: inherit; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; }
+  .err { color: #dc2626; margin: 0 0 10px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 22px; }
+  .tile { background: var(--card); border-radius: 14px; padding: 14px 16px; border: 1px solid var(--line); }
+  .tile .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .v { font-size: 28px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .s { color: var(--muted); font-size: 12px; }
+  section { background: var(--card); border-radius: 14px; border: 1px solid var(--line); margin-bottom: 22px; overflow: hidden; }
+  section h2 { margin: 0; padding: 14px 16px; font-size: 16px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+  section h2 .hint { color: var(--muted); font-weight: 400; font-size: 13px; }
+  .tw { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; cursor: pointer; user-select: none; background: #fafbfc; position: sticky; top: 0; }
+  th.num, td.num { text-align: right; }
+  th.sorted::after { content: ' ▾'; } th.sorted.asc::after { content: ' ▴'; }
+  tr:hover td { background: #f8fafc; }
+  .code { font-family: ui-monospace, monospace; font-size: 13px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.today { background: #dcfce7; color: #166534; } .pill.week { background: #dbeafe; color: #1e40af; } .pill.old { background: #f3f4f6; color: #6b7280; }
+  .bar { display: inline-block; width: 60px; height: 8px; background: #eef2f7; border-radius: 6px; vertical-align: middle; margin-left: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--good); }
+  .filters { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .filters input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 220px; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 10px 0 30px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🏙️ Math Town · Activity report</h1><div class="sub" id="gen">Families, players and what they've been doing</div></div>
+  <div class="sp"></div>
+  <button class="ghost" id="refresh" hidden>↻ Refresh</button>
+  <button class="ghost" id="csv" hidden>⬇ Download CSV</button>
+  <button class="ghost" id="lock" hidden>🔒 Lock</button>
+</header>
+<main id="app"></main>
+<footer>Read-only. Counts come from each player's saved game; "math in last 7 days" uses each player's recent answer log (up to their last ~120 answers).</footer>
+<script type="module">
+import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+const $ = (s) => document.querySelector(s), app = $('#app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n = (v) => Number(v || 0).toLocaleString();
+const ago = (iso) => { if (!iso) return '—'; const s = (Date.now() - new Date(iso)) / 1000; if (s < 90) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return Math.round(s / 86400) + ' days ago'; };
+const fresh = (iso) => { const h = (Date.now() - new Date(iso)) / 3.6e6; return h < 24 ? 'today' : h < 168 ? 'week' : 'old'; };
+const hrs = (sec) => sec >= 3600 ? (sec / 3600).toFixed(1) + ' h' : Math.round(sec / 60) + ' min';
+const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
+let data = null, sortKey = 'updated_at', sortAsc = false, filter = '';
+
+async function load(pw) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/mt_admin_report`, { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_pw: pw }) });
+  if (!r.ok) { const t = await r.text(); throw new Error(/wrong password/.test(t) ? 'That password is not right.' : 'Could not load the report (' + r.status + ').'); }
+  return r.json();
+}
+function login(err) {
+  ['#refresh', '#csv', '#lock'].forEach((s) => ($(s).hidden = true));
+  app.innerHTML = `<div class="login"><h2>Grown-ups only</h2><p>Enter the parent password to see the report.</p>${err ? `<p class="err">${esc(err)}</p>` : ''}<input id="pw" type="password" placeholder="Parent password" autocomplete="current-password"><button id="go" style="width:100%">Show report</button></div>`;
+  const go = async () => { const pw = $('#pw').value.trim(); if (!pw) return; $('#go').textContent = 'Loading…'; try { data = await load(pw); sessionStorage.setItem('mt.report.pw', pw); render(); } catch (e) { login(e.message); } };
+  $('#go').onclick = go; $('#pw').onkeydown = (e) => { if (e.key === 'Enter') go(); }; $('#pw').focus();
+}
+const COLS = [
+  ['name', 'Player'], ['family', 'Family code'], ['grade', 'Grade', 1], ['level', 'Level', 1], ['updated_at', 'Last played'],
+  ['play_seconds', 'Time played', 1], ['questions', 'Math answered', 1], ['accuracy', 'Math right', 1], ['math_7d', 'Math · 7 days', 1], ['math_24h', 'Math · 24 h', 1],
+  ['spell_correct', 'Spelling right', 1], ['spell_words', 'Spelling words', 1], ['coins', 'Coins now', 1], ['earned', 'Coins earned', 1], ['moon_trips', 'Moon trips', 1], ['cars', 'Cars', 1], ['created_at', 'Joined'],
+];
+function rows() {
+  return data.players.map((p) => ({ ...p, level: p.grade === 1 ? p.g1_level : p.eq_level, accuracy: pct(p.correct, p.questions) }))
+    .filter((p) => !filter || (p.name + ' ' + p.family).toLowerCase().includes(filter))
+    .sort((a, b) => { const x = a[sortKey], y = b[sortKey]; const c = typeof x === 'number' || typeof y === 'number' ? (x || 0) - (y || 0) : String(x || '').localeCompare(String(y || '')); return sortAsc ? c : -c; });
+}
+function render() {
+  ['#refresh', '#csv', '#lock'].forEach((s) => ($(s).hidden = false));
+  $('#gen').textContent = 'Updated ' + new Date(data.generated_at).toLocaleString();
+  const P = data.players, F = data.families, wk = Date.now() - 7 * 864e5, day = Date.now() - 864e5;
+  const active7 = P.filter((p) => new Date(p.updated_at) > wk).length, active24 = P.filter((p) => new Date(p.updated_at) > day).length;
+  const famActive = F.filter((f) => f.last_active && new Date(f.last_active) > wk).length;
+  const q = P.reduce((a, p) => a + p.questions, 0), c = P.reduce((a, p) => a + p.correct, 0);
+  const tile = (k, v, s = '') => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  app.innerHTML = `
+    <div class="tiles">
+      ${tile('Family codes', n(F.length), `${famActive} active this week · ${F.filter((f) => !f.players).length} with no players yet`)}
+      ${tile('Players', n(P.length), `${active24} today · ${active7} this week`)}
+      ${tile('Math answered', n(q), `${pct(c, q)}% right · ${n(P.reduce((a, p) => a + p.math_7d, 0))} in the last 7 days`)}
+      ${tile('Spelling words right', n(P.reduce((a, p) => a + p.spell_correct, 0)), `${n(P.reduce((a, p) => a + p.spell_perfect, 0))} perfect rounds`)}
+      ${tile('Coins earned', n(P.reduce((a, p) => a + p.earned, 0)), `${n(P.reduce((a, p) => a + p.coins, 0))} in wallets now`)}
+      ${tile('Time played', hrs(P.reduce((a, p) => a + p.play_seconds, 0)), `${n(P.reduce((a, p) => a + p.moon_trips, 0))} trips to the Moon`)}
+    </div>
+    <section><h2>Players <span class="hint">click a column to sort</span></h2>
+      <div class="filters"><input id="q" placeholder="Filter by player or family code" value="${esc(filter)}"></div>
+      <div class="tw"><table><thead><tr>${COLS.map(([k, l, num]) => `<th data-k="${k}" class="${num ? 'num' : ''} ${sortKey === k ? 'sorted' + (sortAsc ? ' asc' : '') : ''}">${l}</th>`).join('')}</tr></thead>
+      <tbody>${rows().map((p) => `<tr>
+        <td>${esc(p.avatar || '')} <b>${esc(p.name)}</b></td><td class="code">${esc(p.family)}</td>
+        <td class="num">${p.grade}</td><td class="num">${p.level ?? '—'}</td>
+        <td><span class="pill ${fresh(p.updated_at)}">${ago(p.updated_at)}</span></td>
+        <td class="num">${hrs(p.play_seconds)}</td><td class="num">${n(p.questions)}</td>
+        <td class="num">${p.accuracy}%<span class="bar"><i style="width:${p.accuracy}%"></i></span></td>
+        <td class="num">${n(p.math_7d)} <span style="color:var(--muted)">(${pct(p.math_7d_right, p.math_7d)}%)</span></td><td class="num">${n(p.math_24h)}</td>
+        <td class="num">${n(p.spell_correct)}</td><td class="num">${n(p.spell_words)}</td>
+        <td class="num">${n(p.coins)}</td><td class="num">${n(p.earned)}</td><td class="num">${n(p.moon_trips)}</td><td class="num">${n(p.cars)}</td>
+        <td>${new Date(p.created_at).toLocaleDateString()}</td></tr>`).join('') || `<tr><td colspan="${COLS.length}" style="color:var(--muted)">No players match.</td></tr>`}</tbody></table></div>
+    </section>
+    <section><h2>Family codes</h2><div class="tw"><table><thead><tr><th>Code</th><th class="num">Players</th><th>Players' names</th><th>Last active</th><th>Created</th></tr></thead><tbody>
+      ${F.slice().sort((a, b) => new Date(b.last_active || 0) - new Date(a.last_active || 0)).map((f) => `<tr><td class="code">${esc(f.code)}</td><td class="num">${f.players}</td>
+        <td>${esc(P.filter((p) => p.family === f.code).map((p) => p.name).join(', ') || '—')}</td>
+        <td>${f.last_active ? `<span class="pill ${fresh(f.last_active)}">${ago(f.last_active)}</span>` : '—'}</td><td>${new Date(f.created_at).toLocaleDateString()}</td></tr>`).join('')}
+    </tbody></table></div></section>`;
+  app.querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => { const k = th.dataset.k; if (sortKey === k) sortAsc = !sortAsc; else { sortKey = k; sortAsc = false; } render(); });
+  const qi = $('#q'); qi.oninput = () => { filter = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; render(); const q2 = $('#q'); q2.focus(); q2.setSelectionRange(pos, pos); };
+}
+function csv() {
+  const head = COLS.map((c) => c[1]), body = rows().map((p) => COLS.map(([k]) => (k === 'updated_at' || k === 'created_at') ? new Date(p[k]).toISOString() : p[k] ?? ''));
+  const text = [head, ...body].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = `math-town-report-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+}
+$('#refresh').onclick = async () => { const pw = sessionStorage.getItem('mt.report.pw'); if (!pw) return login(); try { data = await load(pw); render(); } catch (e) { login(e.message); } };
+$('#csv').onclick = csv;
+$('#lock').onclick = () => { sessionStorage.removeItem('mt.report.pw'); data = null; login(); };
+const saved = sessionStorage.getItem('mt.report.pw');
+if (saved) load(saved).then((d) => { data = d; render(); }).catch((e) => login(e.message)); else login();
+</script>
+</body>
+</html>
