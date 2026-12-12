@@ -314,6 +314,30 @@ const SNOW_COVER = `
   float snowAmt = clamp(uSnow * 1.3 - 0.25 * sBig - 0.08 * sN, 0.0, 1.0) * smoothstep(${(RIVER.water + 0.05).toFixed(2)}, ${(RIVER.water + 0.35).toFixed(2)}, vGW.y);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98) * (0.93 + 0.07 * sN), snowAmt);
 }`;
+// Snow on everything else that faces up (roofs, sidewalks, cars, trees, benches…), but not the roads.
+const SNOW_TOP = `
+{
+  float sUp = smoothstep(0.45, 0.8, vSnowN.y);
+  float sN2 = fract(sin(dot(floor(vSnowP.xz * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
+  float sAmt = clamp(uSnowTop * 1.25 - 0.1 * sN2, 0.0, 1.0) * sUp;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98) * (0.94 + 0.06 * sN2), sAmt);
+}`;
+const noSnow = (m) => { m.userData.noSnow = true; return m; }; // road paint stays clear with the road
+export function snowMaterial(m) {
+  if (!m || m.userData.snowy || m.userData.noSnow || m.transparent || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return;
+  m.userData.snowy = true;
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    sh.uniforms.uSnowTop = SNOW_LEVEL;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSnowN;\nvarying vec3 vSnowP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 sn = objectNormal; vec4 sp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n sn = mat3(instanceMatrix) * sn; sp = instanceMatrix * sp;\n#endif\n vSnowN = normalize(mat3(modelMatrix) * sn); vSnowP = (modelMatrix * sp).xyz; }');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnowTop;\nvarying vec3 vSnowN;\nvarying vec3 vSnowP;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + SNOW_TOP);
+  };
+  m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|snowTop'; };
+  m.needsUpdate = true;
+}
 function addGrassVariation(sh, withSnow = true) {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGW;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -325,7 +349,8 @@ function texMat(name, repeatX, repeatY = repeatX, extra = {}) {
   const base = tex(name);
   const t = base.clone(); t.repeat.set(repeatX, repeatY); // clones share the image, so they update when it loads
   const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0, ...extra });
-  if (name === 'grass') { m.onBeforeCompile = addGrassVariation; m.customProgramCacheKey = () => 'grassVar'; }
+  if (name === 'grass') { m.onBeforeCompile = addGrassVariation; m.customProgramCacheKey = () => 'grassVar'; m.userData.noSnow = true; } // (grass has its own snow)
+  if (name.startsWith('road')) m.userData.noSnow = true; // roads stay clear
   return m;
 }
 
@@ -514,13 +539,13 @@ class Batcher {
   }
 }
 const M = {
-  sidewalk: () => pbrMat('concrete_pavers_02', 18, 18, { color: '#e8e4dc' }), curb: () => pbrMat('brushed_concrete', 12, 0.4, { color: '#d9d6cf', roughness: 0.95 }), white: () => mat('#f4f4f4'), dash: () => mat('#f5d042'),
+  sidewalk: () => pbrMat('concrete_pavers_02', 18, 18, { color: '#e8e4dc' }), curb: () => pbrMat('brushed_concrete', 12, 0.4, { color: '#d9d6cf', roughness: 0.95 }), white: () => noSnow(mat('#f4f4f4')), dash: () => noSnow(mat('#f5d042')),
   pole: () => mat('#3c4047'), lamp: () => mat('#fff3c4', { emissive: '#c9a84a' }), hydrant: () => mat('#d62828'),
   win: () => new THREE.MeshStandardMaterial({ color: '#557ea8', roughness: 0.1, metalness: 0.45 }), winLit: () => mat('#ffe8a3', { emissive: '#5c4a10' }), door: () => mat('#5d4037'),
   frame: () => mat('#e9e4da'), roofGrey: () => mat('#6d6d6d'), ac: () => mat('#b0b7bf'), wood: () => mat('#8d6e4f'),
   fence: () => mat('#f2efe8'), path: () => mat('#d9c7a1'), bench: () => mat('#8a5a3b'), metal: () => mat('#505860'),
   water: () => new THREE.MeshStandardMaterial({ color: '#4fc3f7', roughness: 0.1, metalness: 0.2 }), stone: () => mat('#cfcac0'), dirt: () => mat('#b08a5a'),
-  edge: () => mat('#f4f4f4'), bush: () => mat('#3f8f45', { flatShading: true }), bin: () => mat('#2e5e4e'), glassP: () => new THREE.MeshStandardMaterial({ color: '#a8d8f0', transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.3 }),
+  edge: () => noSnow(mat('#f4f4f4')), bush: () => mat('#3f8f45', { flatShading: true }), bin: () => mat('#2e5e4e'), glassP: () => new THREE.MeshStandardMaterial({ color: '#a8d8f0', transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.3 }),
   red: () => mat('#d32f2f'), yellowM: () => mat('#fbc02d'), blueM: () => mat('#1e88e5'), sand: () => mat('#e8d39a'),
   tire: () => mat('#222222'), mail: () => mat('#2f5f9e'),
   shingle: () => pbrMat('clay_roof_tiles_02', 0.4, 0.4), shingle2: () => pbrMat('grey_roof_tiles', 0.4, 0.4), shingle3: () => pbrMat('clay_roof_tiles_02', 0.4, 0.4, { color: '#e0a080' }),

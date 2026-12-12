@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DOCKS } from './world.js';
 import { Wake, BOATS } from './boat.js';
-import { buildWorld, WATER_TIME, WATER_DETAIL, onSand, sandY, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad, SNOW_LEVEL, surfaceLift, terrainY } from './world.js';
+import { buildWorld, WATER_TIME, WATER_DETAIL, onSand, sandY, buildPickups, STATIONS, ROAD_HALF, WORLD_HALF, heightAt, RIVER, BRIDGE, isRoad, SNOW_LEVEL, surfaceLift, terrainY, snowMaterial } from './world.js';
 import { GX, GZ, GRID_WEST, HROADS, HROAD_HALF, BULB_R, CAMPUS, SOUTH, CITY, SROADS } from './terrain.js';
 import { Car } from './car.js';
 import { buildHouse, buildParkedCars, stallSpots } from './house.js';
@@ -47,7 +47,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 11 · build 134'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 11 · build 135'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -1014,6 +1014,11 @@ function frame(now) {
       car.snow = SNOW_LEVEL.value;
       if (SNOW_LEVEL.value < 0.3 && snowTracks.mesh.count) { snowTracks.mesh.count = 0; snowTracks.i = 0; }
       snowTracks.update(car);
+      if (SNOW_LEVEL.value > 0 && (snowTracks.scanT = (snowTracks.scanT || 0) - dt) <= 0) { // snow on roofs, sidewalks, trees… (new things get it as they load)
+        snowTracks.scanT = 3;
+        if (car.mesh) car.mesh.group.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (!m.userData.snowy) m.userData.noSnow = true; });
+        scene.traverse((o) => { if ((o.isMesh || o.isInstancedMesh) && o.material) for (const m of [].concat(o.material)) snowMaterial(m); });
+      }
     });
     safe('quick fix', () => {
       const spot = quickFix.update(dt, car);

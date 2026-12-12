@@ -51,6 +51,7 @@ export function buildSouthCity(scene, colliders, beacons) {
     root.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true;
+      for (const m of [].concat(o.material)) if (/^Wall_3\.056_4$/.test(m.name)) m.userData.noSnow = true; // the city's streets stay clear
       for (const m of [].concat(o.material)) { if (m.map) m.map.anisotropy = 4; if (m.transparent && !m.alphaMap) { m.alphaTest = Math.max(m.alphaTest, 0.4); } }
     });
     root.scale.setScalar(S);
