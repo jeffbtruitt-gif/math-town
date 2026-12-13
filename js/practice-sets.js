@@ -17,5 +17,12 @@ export const PRACTICE_SETS = [
       "let's": 'let + us', "you're": 'you + are', "wasn't": 'was + not', "they'll": 'they + will', "could've": 'could + have',
     },
   },
+  // quizzes (js/wordwork.js) from Mr. Luhmann's and Ms. McHugh's notes, Dec 2026
+  { id: 'pos', kid: 'Parts of speech', grade: 3, type: 'quiz', quiz: 'pos', title: 'Nouns, verbs, adjectives and adverbs', note: "Cooper's class, Dec 2026",
+    intro: 'Tap the right kind of word in each sentence. Noun = person, place or thing. Verb = action. Adjective = describes a noun. Adverb = how, when or where.' },
+  { id: 'factop', kid: 'Fact or opinion', grade: 3, type: 'quiz', quiz: 'factop', title: 'Fact or opinion?', note: "Cooper's class, Dec 2026",
+    intro: 'A fact can be checked and proven. An opinion is what someone thinks or feels.' },
+  { id: 'textfeat', kid: 'Text features', grade: 3, type: 'quiz', quiz: 'textfeat', title: 'Nonfiction text features', note: "Ms. McHugh's English class, Dec 2026",
+    intro: 'Headings, captions, labels, diagrams, maps, bold words and more: the parts of a nonfiction book that help you find facts.' },
 ];
-for (const s of PRACTICE_SETS) if (s.parts && !s.words) s.words = Object.keys(s.parts);
+for (const s of PRACTICE_SETS) if (!s.words) s.words = s.parts ? Object.keys(s.parts) : [];

@@ -8,6 +8,7 @@
 import { openModal, closeModal, toast } from './ui.js';
 import { tagActivity } from './activity.js';
 import { PRACTICE_SETS } from './practice-sets.js';
+import { openWordQuiz, WORD_PAY } from './wordwork.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -153,14 +154,14 @@ export function openSpellingSchool(game, station) {
         ${tabs}
         <div class="skill-tag">${esc(list.type ? 'Practice' + (list.note ? ' · ' + list.note : '') : list.kid ? `${list.kid}'s words` : 'Spelling words')}${list.test ? ` · test ${esc(list.test)}` : ''}</div>
         <h2>${esc(list.title || 'Spelling words')}</h2>
-        ${isC ? `<p>${n} contractions. You'll see two words, like <b>do + not</b>. Squish them into one word and type it: <b>don't</b>. Don't forget the apostrophe <b class="sp-apos">'</b> where letters were taken out!</p>`
+        ${list.type === 'quiz' ? `<p>${esc(list.intro || '')}</p><p class="sp-pay">10 questions. Each right answer earns ${coins(WORD_PAY.right)}, and a perfect round adds ${coins(WORD_PAY.perfect)}.</p>` : isC ? `<p>${n} contractions. You'll see two words, like <b>do + not</b>. Squish them into one word and type it: <b>don't</b>. Don't forget the apostrophe <b class="sp-apos">'</b> where letters were taken out!</p>`
           : `<p>${n} word${n === 1 ? '' : 's'}${isEs() ? ' en español' : ''}. Tap <b>🔊</b> to hear each word, then type it.</p>`}
         ${!data.lists.length ? '<p class="sp-pay">This week\'s spelling words aren\'t out yet. They come from the weekly school newsletter.</p>' : ''}
-        <p class="sp-pay">Each word right earns ${coins(SPELL_PAY.first)} the first time today (${coins(SPELL_PAY.repeat)} after that), and a perfect round adds ${coins(SPELL_PAY.perfect)}.</p>
-        <div class="next-row"><button class="btn big" id="go">Start spelling ➜</button>${list.bonus && list.bonus.length ? `<button class="btn ghost" id="bonus">Bonus words (${list.bonus.length})</button>` : ''}</div>
+        ${list.type === 'quiz' ? '' : `<p class="sp-pay">Each word right earns ${coins(SPELL_PAY.first)} the first time today (${coins(SPELL_PAY.repeat)} after that), and a perfect round adds ${coins(SPELL_PAY.perfect)}.</p>`}
+        <div class="next-row"><button class="btn big" id="go">${list.type === 'quiz' ? "Let's go ➜" : 'Start spelling ➜'}</button>${list.bonus && list.bonus.length ? `<button class="btn ghost" id="bonus">Bonus words (${list.bonus.length})</button>` : ''}</div>
       </div>`;
     box.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => { list = allLists[+b.dataset.l]; showStart(); });
-    $('#go', box).onclick = () => start(list.words);
+    $('#go', box).onclick = () => (list.type === 'quiz' ? openWordQuiz(game, box, list, { header, onBack: showStart }) : start(list.words));
     const bb = $('#bonus', box); if (bb) bb.onclick = () => start(list.bonus);
     setTimeout(() => $('#go', box)?.focus(), 30);
   }

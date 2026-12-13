@@ -49,18 +49,18 @@ export const MAX_G1_LEVEL = 6;
 Object.assign(SKILLS, {
   g1count: { name: 'Counting' }, g1add: { name: 'Adding' }, g1sub: { name: 'Taking away' }, g1miss: { name: 'Missing number' },
   g1comp: { name: 'Bigger or smaller' }, g1tens: { name: 'Tens and ones' }, g1skip: { name: 'Skip counting' }, g1word: { name: 'Story problems' },
-  g1coins: { name: 'Counting coins' }, g1coinword: { name: 'Coin clues' }, g1make: { name: 'Make the amount' }, g1least: { name: 'Fewest coins' }, g1expand: { name: 'Expanded form' },
+  g1coins: { name: 'Counting coins' }, g1coinword: { name: 'Coin clues' }, g1make: { name: 'Make the amount' }, g1least: { name: 'Fewest coins' }, g1expand: { name: 'Expanded form' }, g1measure: { name: 'Measuring' },
 });
-export const G1_SKILLS = ['g1count', 'g1add', 'g1sub', 'g1miss', 'g1comp', 'g1tens', 'g1skip', 'g1word', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand'];
+export const G1_SKILLS = ['g1count', 'g1add', 'g1sub', 'g1miss', 'g1comp', 'g1tens', 'g1skip', 'g1word', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand', 'g1measure'];
 // which kinds of questions each level uses
 const G1_MIX = {
   1: ['g1count', 'g1count', 'g1add'],
-  2: ['g1count', 'g1add', 'g1add', 'g1sub', 'g1word'],
-  3: ['g1add', 'g1sub', 'g1miss', 'g1word', 'g1comp', 'g1coins'],
+  2: ['g1count', 'g1add', 'g1add', 'g1sub', 'g1word', 'g1measure'],
+  3: ['g1add', 'g1sub', 'g1miss', 'g1word', 'g1comp', 'g1coins', 'g1measure'],
   // money and place value, like Tucker's class worksheets, come up a lot from level 4
-  4: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1expand'],
-  5: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1expand', 'g1expand'],
-  6: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand', 'g1expand'],
+  4: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1expand', 'g1measure'],
+  5: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1expand', 'g1expand', 'g1measure'],
+  6: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand', 'g1expand', 'g1measure', 'g1measure'],
 };
 const EMO = ['🚗', '🍎', '⭐', '🐶', '🎈', '🪙', '🌮', '🦖', '⚽', '🍪'];
 const row = (e, n) => Array(n).fill(e).join('');
@@ -190,7 +190,37 @@ function g1Expand(L) {
   const hide = pick(parts.length > 1 ? parts.slice(0, parts.length) : parts), shown = [h, t, o].filter(Boolean).map((p) => (p === hide ? '?' : p)).join(' + ');
   return { skill: 'g1expand', prompt: `${n} = ${shown}`, answerType: 'number', answer: hide, explain: [`${n} = ${exp}`, `The missing part is ${hide}`] };
 }
-const G1_GEN = { g1coins: g1Coins, g1coinword: g1CoinWord, g1make: g1Make, g1least: g1Least, g1expand: g1Expand, g1count: g1Count, g1add: g1Add, g1sub: g1Sub, g1miss: g1Miss, g1comp: g1Comp, g1tens: g1Tens, g1skip: g1Skip, g1word: g1Word };
+
+// Measurement (Tucker's class, Dec 2026): longer/shorter, measuring with cubes, how much longer, ordering.
+// The objects are drawn as bars (problem.bars), with unit cubes under them when the question is about cubes.
+const MEASURE_THINGS = [['pencil', '✏️', '#f9a825'], ['crayon', '🖍️', '#e53935'], ['snake', '🐍', '#43a047'], ['worm', '🪱', '#d81b60'],
+  ['train', '🚂', '#1e88e5'], ['ribbon', '🎀', '#ec407a'], ['bus', '🚌', '#fdd835'], ['carrot', '🥕', '#fb8c00'], ['ruler', '📏', '#8d6e63'], ['eel', '🐟', '#26a69a']];
+function g1Measure(L) {
+  const things = shuffle(MEASURE_THINGS.slice()), max = L <= 2 ? 8 : L <= 4 ? 12 : 15;
+  const kind = pick(L <= 2 ? ['longer', 'measure', 'measure'] : L <= 3 ? ['longer', 'measure', 'diff', 'order'] : ['measure', 'diff', 'diff', 'order', 'longer']);
+  const bar = (t, n, cubes) => ({ name: t[0], emoji: t[1], color: t[2], n, cubes });
+  if (kind === 'measure') {
+    const t = things[0], n = rand(2, max);
+    return { skill: 'g1measure', prompt: `How many cubes long is the ${t[0]}?`, answerType: 'number', answer: n, bars: [bar(t, n, true)],
+      explain: [`Count the cubes from one end of the ${t[0]} to the other`, `It is ${n} cubes long`] };
+  }
+  if (kind === 'diff') {
+    const a = rand(4, max), b = rand(2, a - 1), A = things[0], B = things[1];
+    return { skill: 'g1measure', prompt: `How many cubes longer is the ${A[0]} than the ${B[0]}?`, answerType: 'number', answer: a - b,
+      bars: [bar(A, a, true), bar(B, b, true)], explain: [`The ${A[0]} is ${a} cubes. The ${B[0]} is ${b} cubes.`, `${a} − ${b} = ${a - b}`] };
+  }
+  if (kind === 'order') {
+    const ns = shuffle([rand(2, 4), rand(5, 8), rand(9, max)]), ts = things.slice(0, 3), want = pick(['shortest', 'longest']);
+    const idx = want === 'shortest' ? ns.indexOf(Math.min(...ns)) : ns.indexOf(Math.max(...ns));
+    return { skill: 'g1measure', prompt: `Which one is the ${want}?`, answerType: 'choice', choices: ts.map((t) => t[0]), answer: ts[idx][0],
+      bars: ts.map((t, i) => bar(t, ns[i], L >= 4)), explain: [`Line them up at the start and look at where each one ends`, `The ${ts[idx][0]} is the ${want}`] };
+  }
+  const a = rand(3, max), b = pick([rand(2, a - 1), rand(a + 1, max + 2)]), A = things[0], B = things[1], want = pick(['longer', 'shorter']);
+  const ans = (want === 'longer') === (a > b) ? A[0] : B[0];
+  return { skill: 'g1measure', prompt: `Which is ${want}, the ${A[0]} or the ${B[0]}?`, answerType: 'choice', choices: [A[0], B[0]], answer: ans,
+    bars: [bar(A, a, false), bar(B, b, false)], explain: [`Both start at the same line`, `The ${ans} is ${want}`] };
+}
+const G1_GEN = { g1measure: g1Measure, g1coins: g1Coins, g1coinword: g1CoinWord, g1make: g1Make, g1least: g1Least, g1expand: g1Expand, g1count: g1Count, g1add: g1Add, g1sub: g1Sub, g1miss: g1Miss, g1comp: g1Comp, g1tens: g1Tens, g1skip: g1Skip, g1word: g1Word };
 function genG1(L) {
   const lvl = L > 1 && Math.random() < 0.2 ? rand(1, L - 1) : L; // sometimes review an earlier level
   const p = G1_GEN[pick(G1_MIX[lvl])](lvl); p.g1 = true; p.level = lvl; return p;

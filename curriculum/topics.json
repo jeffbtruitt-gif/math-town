@@ -2,14 +2,103 @@
   "about": "What the kids are learning at school, and whether Math Town covers it. The weekly school newsletter task adds new topics here as \"suggested\" (with where they came from); Jeff picks which ones get built. Statuses: in-game, suggested, building, skipped.",
   "updated": "2026-12-12",
   "topics": [
-    { "id": "g1-money-coins", "kid": "Tucker", "grade": 1, "subject": "math", "topic": "Counting coins, making amounts, expanded form", "source": "Ms. Morales, Coin and Unit 3 homework (Dec 2026)", "status": "in-game", "where": "Math stations, 1st-grade levels" },
-    { "id": "g1-rocket-math", "kid": "Tucker", "grade": 1, "subject": "math", "topic": "Rocket Math: 1-minute addition & subtraction fact sprints, levels A–Z, 21 right to advance", "source": "Ms. Morales email, Dec 11 2026", "status": "in-game", "where": "🚀 Rocket Math button in every math station (Add & Subtract track)", "added": "2026-12-12" },
-    { "id": "g1-measurement", "kid": "Tucker", "grade": 1, "subject": "math", "topic": "Measurement (comparing lengths, measuring in units)", "source": "Ms. Morales email, Dec 4 2026", "status": "suggested" },
-    { "id": "g3-money-stories", "kid": "Cooper", "grade": 3, "subject": "math", "topic": "Subtraction number stories with money and making change (regrouping)", "source": "Mr. Luhmann newsletters, weeks of Dec 7 and Dec 14 2026", "status": "in-game", "where": "Math stations: 'Money story problems' and 'Making change' skills", "added": "2026-12-12" },
-    { "id": "g3-mult-facts", "kid": "Cooper", "grade": 3, "subject": "math", "topic": "Multiplication & division facts", "source": "3rd grade curriculum; his weakest skill in the report", "status": "in-game", "where": "🚀 Rocket Math, Times & Divide track", "added": "2026-12-12" },
-    { "id": "g3-contractions", "kid": "Cooper", "grade": 3, "subject": "english", "topic": "Contractions (do + not = don't)", "source": "Ms. McHugh homework, assigned Dec 11, due Dec 18 2026", "status": "in-game", "where": "Spelling School: ✍️ Contractions practice set", "added": "2026-12-12" },
-    { "id": "g3-parts-of-speech", "kid": "Cooper", "grade": 3, "subject": "english", "topic": "Nouns, verbs, adjectives, adverbs", "source": "Mr. Luhmann newsletters, Dec 2026", "status": "suggested" },
-    { "id": "g3-fact-opinion", "kid": "Cooper", "grade": 3, "subject": "english", "topic": "Fact vs. opinion", "source": "Mr. Luhmann newsletters, Dec 2026", "status": "suggested" },
-    { "id": "g3-nonfiction-features", "kid": "Cooper", "grade": 3, "subject": "english", "topic": "Nonfiction text features (headings, captions, labels, diagrams, maps, bold words)", "source": "Ms. McHugh Literacy Links, Dec 11 2026", "status": "suggested" }
+    {
+      "id": "g1-money-coins",
+      "kid": "Tucker",
+      "grade": 1,
+      "subject": "math",
+      "topic": "Counting coins, making amounts, expanded form",
+      "source": "Ms. Morales, Coin and Unit 3 homework (Dec 2026)",
+      "status": "in-game",
+      "where": "Math stations, 1st-grade levels"
+    },
+    {
+      "id": "g1-rocket-math",
+      "kid": "Tucker",
+      "grade": 1,
+      "subject": "math",
+      "topic": "Rocket Math: 1-minute addition & subtraction fact sprints, levels A–Z, 21 right to advance",
+      "source": "Ms. Morales email, Dec 11 2026",
+      "status": "in-game",
+      "where": "🚀 Rocket Math button in every math station (Add & Subtract track)",
+      "added": "2026-12-12"
+    },
+    {
+      "id": "g1-measurement",
+      "kid": "Tucker",
+      "grade": 1,
+      "subject": "math",
+      "topic": "Measurement (comparing lengths, measuring in units)",
+      "source": "Ms. Morales email, Dec 4 2026",
+      "status": "in-game",
+      "where": "Math stations: 'Measuring' (1st grade): longer/shorter, count the cubes, how much longer, shortest/longest",
+      "added": "2026-12-12"
+    },
+    {
+      "id": "g3-money-stories",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "math",
+      "topic": "Subtraction number stories with money and making change (regrouping)",
+      "source": "Mr. Luhmann newsletters, weeks of Dec 7 and Dec 14 2026",
+      "status": "in-game",
+      "where": "Math stations: 'Money story problems' and 'Making change' skills",
+      "added": "2026-12-12"
+    },
+    {
+      "id": "g3-mult-facts",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "math",
+      "topic": "Multiplication & division facts",
+      "source": "3rd grade curriculum; his weakest skill in the report",
+      "status": "in-game",
+      "where": "🚀 Rocket Math, Times & Divide track",
+      "added": "2026-12-12"
+    },
+    {
+      "id": "g3-contractions",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "english",
+      "topic": "Contractions (do + not = don't)",
+      "source": "Ms. McHugh homework, assigned Dec 11, due Dec 18 2026",
+      "status": "in-game",
+      "where": "Spelling School: ✍️ Contractions practice set",
+      "added": "2026-12-12"
+    },
+    {
+      "id": "g3-parts-of-speech",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "english",
+      "topic": "Nouns, verbs, adjectives, adverbs",
+      "source": "Mr. Luhmann newsletters, Dec 2026",
+      "status": "in-game",
+      "where": "Spelling School: Parts of speech quiz (tap the noun/verb/adjective/adverb)",
+      "added": "2026-12-12"
+    },
+    {
+      "id": "g3-fact-opinion",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "english",
+      "topic": "Fact vs. opinion",
+      "source": "Mr. Luhmann newsletters, Dec 2026",
+      "status": "in-game",
+      "where": "Spelling School: Fact or opinion quiz",
+      "added": "2026-12-12"
+    },
+    {
+      "id": "g3-nonfiction-features",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "english",
+      "topic": "Nonfiction text features (headings, captions, labels, diagrams, maps, bold words)",
+      "source": "Ms. McHugh Literacy Links, Dec 11 2026",
+      "status": "in-game",
+      "where": "Spelling School: Text features quiz (with a mock nonfiction page)",
+      "added": "2026-12-12"
+    }
   ]
 }

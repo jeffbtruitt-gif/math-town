@@ -12,9 +12,17 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const coins = (n) => `<span class="coin-ico">●</span>${n.toLocaleString()}`;
 
+// Measuring pictures: each object is a bar that starts at the same line; cubes underneath when we count them.
+function measureHTML(problem) {
+  const unit = 30;
+  return `<div class="mbars">${problem.bars.map((b) => `<div class="mbar-row"><span class="mbar-name">${b.emoji} ${b.name}</span>
+    <div class="mbar-wrap"><div class="mbar" style="width:${b.n * unit}px;background:${b.color}"><span>${b.emoji}</span></div>
+    ${b.cubes ? `<div class="mcubes">${'<i></i>'.repeat(b.n)}</div>` : ''}</div></div>`).join('')}</div>`;
+}
 // Coins drawn to scale-ish (a dime is the smallest!) for the 1st-grade money questions
 const COIN_FACE = { b: ['$1', 'bill'], q: ['25¢', 'quarter'], d: ['10¢', 'dime'], n: ['5¢', 'nickel'], p: ['1¢', 'penny'] };
 export function coinRowHTML(problem) {
+  if (problem.bars) return measureHTML(problem);
   if (!problem.coins) return '';
   return `<div class="coinrow">${problem.coins.map((k) => `<span class="mcoin ${k}" title="${COIN_FACE[k][1]}"><b>${COIN_FACE[k][0]}</b><i>${COIN_FACE[k][1]}</i></span>`).join('')}</div>`;
 }
@@ -131,7 +139,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 12 · build 140</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 12 · build 141</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
