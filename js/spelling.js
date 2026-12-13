@@ -46,6 +46,35 @@ function pickList(data, game) {
   return data.lists.find((l) => Number(l.grade) === grade) || data.lists[0];
 }
 
+
+// ---------- Study first: 3rd grade must practice the week's spelling words before the Moon (Jeff, Dec 13 2026) ----------
+// A whole round of this week's list, with at least half the words right, counts as studying that day. Until the player has studied on 3 different days
+// in the week, the Moon Mission is locked each day until that day's round is done; after 3 days it stays open.
+// Only when this week's words are out (the newsletter's week, from the Friday before through that Sunday).
+export const STUDY_DAYS = 3;
+const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function studyDays(S, weekOf) {
+  S.study = S.study && S.study.week === weekOf ? S.study : { week: weekOf, days: [] };
+  return S.study.days;
+}
+const isGated = (game) => (game.save?.math?.grade ?? 3) !== 1; // 3rd grade (Cooper); 1st grade isn't gated
+export async function spellingGate(game) {
+  const open = { locked: false };
+  if (!isGated(game)) return open;
+  const data = await loadSpellingWords();
+  if (!data || !data.weekOf) return open;
+  const name = String(game.profile?.name || '').trim().toLowerCase();
+  const list = data.lists.find((l) => l.kid && name && name.startsWith(l.kid.toLowerCase())) || data.lists.find((l) => Number(l.grade) === 3);
+  if (!list) return open; // no 3rd-grade words this week
+  const mon = new Date(data.weekOf + 'T12:00'), now = new Date();
+  const from = new Date(mon.getTime() - 3 * 864e5), to = new Date(mon.getTime() + 7 * 864e5);
+  if (now < from || now >= to) return open; // words are for another week (a break, or no newsletter yet)
+  const S = game.save.spelling = game.save.spelling || { correct: 0, perfect: 0, paid: {} };
+  const days = studyDays(S, data.weekOf), today = isoDay();
+  const studiedToday = days.includes(today), done = days.length;
+  return { locked: done < STUDY_DAYS && !studiedToday, done, studiedToday, need: STUDY_DAYS, label: data.label || '' };
+}
+
 // ---------- speech ----------
 // Voices: the browser's built-in ones vary a lot by device. Rank the natural-sounding ones first, skip the
 // novelty voices, and let the player pick (remembered per language on this device).
@@ -166,7 +195,9 @@ export function openSpellingSchool(game, station) {
     setTimeout(() => $('#go', box)?.focus(), 30);
   }
 
+  let fullRound = false;
   function start(words) {
+    fullRound = !list.type && words === list.words; // a whole round of this week's list counts as studying today
     queue = shuffle(words.slice()); idx = 0; good = []; bad = []; retried = new Set(); earned = 0; results.length = 0;
     document.removeEventListener('keydown', onKey, true);
     document.addEventListener('keydown', onKey, true);
@@ -285,6 +316,11 @@ export function openSpellingSchool(game, station) {
     for (const w of good) if (!missed.has(w)) firstTry.add(w);
     const unique = new Set(queue).size, perfect = missed.size === 0;
     if (perfect) { earned += SPELL_PAY.perfect; game.addCoins(SPELL_PAY.perfect); S.perfect = (S.perfect || 0) + 1; game.sfx('win'); toast(`🏆 Perfect spelling! +${SPELL_PAY.perfect} coins`, 'gold'); }
+    if (fullRound && new Set(good).size >= unique / 2) { // counts as studying if at least half the words came out right (no button-mashing)
+      const days = studyDays(S, data.weekOf), was = days.length, today = isoDay();
+      if (!days.includes(today)) days.push(today);
+      if (days.length > was && isGated(game)) toast(days.length >= STUDY_DAYS ? `📚 ${STUDY_DAYS} study days this week! The Moon is open all week. 🚀` : `📚 Spelling done for today (${days.length} of ${STUDY_DAYS} days). The Moon is unlocked for today! 🚀`, 'gold');
+    }
     game.persist();
     box.innerHTML = `${header()}
       <div class="ms-body sp-done">

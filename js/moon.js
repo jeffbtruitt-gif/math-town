@@ -9,6 +9,8 @@ import { MOON, moonHeight, setMoonHeights, isMoon } from './terrain.js';
 import { CREDITS } from './models.js';
 import { nextProblem, checkAnswer, answerText, MAX_EQ_LEVEL, MAX_G1_LEVEL } from './math/generator.js';
 import * as UI from './ui.js';
+import { spellingGate, openSpellingSchool } from './spelling.js';
+import { STATIONS } from './world.js';
 import { coinGeometry, glowTexture, coinMaterial } from './world.js';
 
 export const PAD = { x: -60, z: -250, r: 15 }; // the launch pad (west lawn of South City)
@@ -147,7 +149,26 @@ export class MoonMission {
     if (!this.near()) return false;
     const wait = this.save.readyAt - Date.now();
     if (wait > 0) { UI.toast(`⛽ The rocket is still refueling. Ready in ${fmtMin(wait)}.`); return true; }
-    this.openMissionControl(); return true;
+    this.car.vx = this.car.vz = 0;
+    spellingGate(this.game).then((g) => (g.locked ? this.showStudyFirst(g) : this.openMissionControl())).catch(() => this.openMissionControl());
+    return true;
+  }
+  // 3rd grade: study the week's spelling words first (see spellingGate)
+  showStudyFirst(g) {
+    const card = UI.openModal(`<div class="moonmc"><div class="ms-head" style="--sc:#1a237e"><div><span class="ms-icon">🚀</span> <b>Mission Control</b></div><div class="ms-meta">Launch locked</div></div>
+      <div class="ms-body sp-start" style="text-align:center">
+        <div style="font-size:64px">📚</div>
+        <h2>Spelling first, astronaut!</h2>
+        <p>Practice this week's spelling words to unlock the Moon for today.</p>
+        <p class="study-days">${Array.from({ length: g.need }, (_, i) => (i < g.done ? '✅' : '⬜')).join(' ')}<br><small>${g.done} of ${g.need} study days this week. After ${g.need} days, the Moon stays open all week.</small></p>
+        <div class="next-row"><button class="btn big" id="toSpell">📝 Go to Spelling School</button><button class="btn ghost" id="notNow">Not now</button></div>
+      </div></div>`, { wide: true });
+    card.querySelector('#notNow').onclick = () => UI.closeModal();
+    card.querySelector('#toSpell').onclick = () => {
+      UI.closeModal();
+      const st = STATIONS.find((s) => s.type === 'spell');
+      if (st) { this.car.place(st.pad.x, st.pad.z, 0); setTimeout(() => openSpellingSchool(this.game, st), 150); }
+    };
   }
 
   // ---------- Mission Control (ticket + countdown quiz) ----------

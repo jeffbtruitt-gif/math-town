@@ -624,7 +624,7 @@ export class Car {
     if (!dt || this.y === undefined) { this.air = false; this.vy = 0; this.rampVy = 0; }
     else if (this.air) {
       this.prevGv = undefined; // (start the hill check fresh after landing)
-      this.vy -= G * dt; y = this.y + this.vy * dt; this.airTime += dt;
+      this.vy -= G * (this.x > MOON.x0 ? 0.7 : 1) * dt; y = this.y + this.vy * dt; this.airTime += dt; // a little floatier in the air on the Moon
       if (y <= ground) {
         const hitV = -this.vy; y = ground;
         if (hitV > 9 && !this.bounced) { this.vy = hitV * 0.2; this.bounced = true; y = ground + 0.01; }
@@ -649,9 +649,12 @@ export class Car {
         // the beach, anywhere the road drops away), it takes off with the up/down speed it had.
         const prev = this.prevGv ?? gv, sp = Math.hypot(this.vx, this.vz), T = 0.22, DROP = 0.08;
         const ahead = heightAt(this.x + this.vx * T, this.z + this.vz * T), flight = ground + prev * T - 0.25 * G * T * T;
-        if (sp > 11 && ahead < flight - DROP && this.x < MOON.x0) { // (not on the Moon's bumpy ground: it would hop all the time)
+        // On the Moon the ground is bumpy everywhere, so it takes more: a real hill (the ground was rising), more
+        // speed and a bigger drop-away, so you get air off the crater hills without hopping over every little bump.
+        const moon = this.x > MOON.x0;
+        if (moon ? (sp > 13 && prev > 0.5 && ahead < flight - 0.25) : (sp > 11 && ahead < flight - DROP)) {
           this.air = true; this.vy = prev; this.airTime = 0; this.bounced = false; this.spinAcc = 0; this.flip = null;
-          this.launchRamp = null; this.airPitch = this.pitch || 0;
+          this.launchRamp = null; this.airPitch = this.pitch || 0; this.hillAirs = (this.hillAirs || 0) + 1;
         }
         this.prevGv = gv; this.rampVy = 0;
       } else { this.rampVy = 0; this.prevGv = 0; }
