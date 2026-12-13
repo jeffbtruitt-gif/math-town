@@ -163,12 +163,14 @@ function g1CoinWord(L) {
 }
 function g1Make(L) {
   // Which coins make this amount? (one right, the others are a little off)
-  const c = coinHandful(Math.min(L, 5)), v = valueOf(c), right = setText(c), opts = new Set([right]);
+  const c = coinHandful(Math.min(L, 5)), v = valueOf(c), right = setText(c), opts = new Set([right]), choiceCoins = { [right]: c };
   for (let t = 0; opts.size < 3 && t < 50; t++) {
     const w = { ...c }, k = pick(['q', 'd', 'n', 'p'].filter((x) => L >= 4 || x !== 'q'));
-    w[k] = Math.max(0, w[k] + pick([-1, 1, 2])); if (valueOf(w) !== v && valueOf(w) > 0) opts.add(setText(w));
+    w[k] = Math.max(0, w[k] + pick([-1, 1, 2]));
+    if (valueOf(w) !== v && valueOf(w) > 0 && !opts.has(setText(w))) { opts.add(setText(w)); choiceCoins[setText(w)] = w; }
   }
-  return { skill: 'g1make', prompt: `Which coins make ${v}¢?`, answerType: 'choice', choices: shuffle([...opts]), answer: right,
+  // choiceCoins lets the game draw each choice as coins, like the class worksheets
+  return { skill: 'g1make', prompt: `Which coins make ${v}¢?`, answerType: 'choice', choices: shuffle([...opts]), answer: right, choiceCoins,
     explain: [`Count it up: ${countUp(c).join(', ')}`, `${right} make ${v}¢`] };
 }
 function g1Least() {

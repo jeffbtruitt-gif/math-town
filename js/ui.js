@@ -12,6 +12,17 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const coins = (n) => `<span class="coin-ico">●</span>${n.toLocaleString()}`;
 
+// Choice buttons. Short answers (<, =, >) are small squares; longer answers get a wide button that wraps;
+// coin answers are drawn as little coins with the words underneath, like the class worksheets.
+const COIN_ORDER = ['b', 'q', 'd', 'n', 'p'];
+function choicesHTML(problem) {
+  const long = problem.choices.some((c) => String(c).length > 3);
+  return `<div class="choices${long ? ' wide' : ''}${problem.choiceCoins ? ' coins' : ''}">${problem.choices.map((c) => {
+    const cc = problem.choiceCoins && problem.choiceCoins[c];
+    const pic = cc ? `<span class="coinrow mini">${COIN_ORDER.flatMap((k) => Array(cc[k] || 0).fill(k)).map((k) => `<span class="mcoin ${k}"><b>${COIN_FACE[k][0]}</b></span>`).join('')}</span>` : '';
+    return `<button class="btn choice" data-v="${esc(c)}">${pic}<span class="ctext">${esc(c)}</span></button>`;
+  }).join('')}</div>`;
+}
 // Measuring pictures: each object is a bar that starts at the same line; cubes underneath when we count them.
 function measureHTML(problem) {
   const unit = 30;
@@ -139,7 +150,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 12 · build 141</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 13 · build 142</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
@@ -198,7 +209,7 @@ export function openMathStation(game, station) {
 
   function inputHTML() {
     switch (problem.answerType) {
-      case 'choice': return `<div class="choices">${problem.choices.map((c) => `<button class="btn choice" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+      case 'choice': return choicesHTML(problem);
       case 'remainder': return `<div class="ans-row"><input class="ans" id="ansQ" inputmode="numeric" placeholder="?" /><span class="rlabel">R</span><input class="ans small" id="ansR" inputmode="numeric" placeholder="?" /><button class="btn" id="submit">Check answer</button></div>`;
       case 'money': return `<div class="ans-row"><span class="rlabel">$</span><input class="ans" id="ans" inputmode="decimal" placeholder="0.00" /><button class="btn" id="submit">Check answer</button></div>`;
       default: return `<div class="ans-row">${problem.skill === 'eq' ? '<span class="rlabel">x =</span>' : ''}<input class="ans" id="ans" inputmode="numeric" placeholder="?" /><button class="btn" id="submit">Check answer</button></div>`;
@@ -259,6 +270,7 @@ export function openMathStation(game, station) {
     math.log.push({ t: Date.now(), s: problem.skill, l: problem.level || 0, ok });
     if (math.log.length > 120) math.log.shift();
     box.querySelectorAll('input, .choice, #submit, #hintBtn').forEach((n) => n.disabled = true);
+    if (problem.answerType === 'choice') box.querySelectorAll('.choice').forEach((n) => { if (n.dataset.v === String(problem.answer)) n.classList.add('right'); });
     const fb = $('#feedback', box);
     if (ok) {
       save.stats.correct++;
@@ -407,7 +419,7 @@ export function openFishing(game, spot) {
 // Shared answer box for a problem (used by fishing): calls done(value) on submit.
 export function answerInputHTML(problem) {
   switch (problem.answerType) {
-    case 'choice': return `<div class="choices">${problem.choices.map((c) => `<button class="btn choice" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+    case 'choice': return choicesHTML(problem);
     case 'remainder': return `<div class="ans-row"><input class="ans" id="ansQ" inputmode="numeric" placeholder="?" /><span class="rlabel">R</span><input class="ans small" id="ansR" inputmode="numeric" placeholder="?" /><button class="btn" id="submit">Reel it in!</button></div>`;
     case 'money': return `<div class="ans-row"><span class="rlabel">$</span><input class="ans" id="ans" inputmode="decimal" placeholder="0.00" /><button class="btn" id="submit">Reel it in!</button></div>`;
     default: return `<div class="ans-row">${problem.skill === 'eq' ? '<span class="rlabel">x =</span>' : ''}<input class="ans" id="ans" inputmode="numeric" placeholder="?" /><button class="btn" id="submit">Reel it in!</button></div>`;
