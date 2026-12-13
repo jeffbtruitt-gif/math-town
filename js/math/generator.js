@@ -29,8 +29,10 @@ export const SKILLS = {
   frac:   { name: 'Fractions' },
   area:   { name: 'Area and perimeter' },
   change: { name: 'Making change' },
+  mstory: { name: 'Money story problems' },
+  rocket: { name: 'Rocket Math facts' },
 };
-export const OTHER_SKILLS = ['word', 'mult', 'div', 'frac', 'area', 'change'];
+export const OTHER_SKILLS = ['word', 'mult', 'div', 'frac', 'area', 'change', 'mstory'];
 
 // ---------- First grade ----------
 // Six levels; each one adds new kinds of questions and keeps the earlier ones for practice.
@@ -451,7 +453,36 @@ function genChange(tier) {
     explain: [`$${paid}.00 − ${money(price)}`, `Count up from ${money(price)} to $${paid}.00`, `Change: ${money(change)}`] };
 }
 
-const OTHER_GEN = { word: genWord, mult: genMult, div: genDiv, frac: genFrac, area: genArea, change: genChange };
+
+// Money story problems with subtraction and regrouping (3rd grade, Dec 2026: "number stories that involve money").
+// Amounts are picked so you have to borrow, often across a zero ($5.00 − $2.37).
+function genMoneyStory(tier) {
+  const money = (c) => '$' + (c / 100).toFixed(2);
+  const name = pick(NAMES);
+  let have, cost, cost2 = 0;
+  const borrows = (a, b) => (a % 10) < (b % 10) || (Math.floor(a / 10) % 10) < (Math.floor(b / 10) % 10);
+  do {
+    have = tier === 1 ? rand(3, 9) * 100 + pick([0, 0, 50, 25]) : tier === 2 ? rand(5, 20) * 100 + pick([0, 0, 5, 10, 25, 50]) : rand(1000, 5000);
+    cost = rand(Math.floor(have * 0.2), Math.floor(have * 0.7));
+    if (tier === 3) cost2 = rand(50, Math.floor((have - cost) * 0.6));
+  } while (!borrows(have, cost) || have - cost - cost2 <= 0);
+  const left = have - cost - cost2;
+  const things = ['a model rocket kit', 'a book about sharks', 'a soccer ball', 'a puzzle', 'a toy race car', 'a kite', 'a sketchbook', 'a sled'];
+  const t1 = pick(things), t2 = pick(things.filter((x) => x !== t1));
+  const templates = cost2 ? [
+    `${name} has ${money(have)} saved. ${name} buys ${t1} for ${money(cost)} and ${t2} for ${money(cost2)}. How much money is left?`,
+  ] : [
+    `${name} has ${money(have)}. ${name} buys ${t1} for ${money(cost)}. How much money does ${name} have left?`,
+    ...(have % 100 === 0 ? [`${t1[0].toUpperCase() + t1.slice(1)} costs ${money(cost)}. ${name} pays with ${money(have)}. How much change should ${name} get back?`] : []),
+    `${name} had ${money(have)} in a piggy bank and spent ${money(cost)} at the fair. How much is still in the bank?`,
+  ];
+  const explain = cost2
+    ? [`First: ${money(have)} − ${money(cost)} = ${money(have - cost)}`, `Then: ${money(have - cost)} − ${money(cost2)} = ${money(left)}`, `Line up the dots and borrow when the top digit is smaller`]
+    : [`${money(have)} − ${money(cost)}`, `Line up the decimal points. When the top digit is smaller, borrow from the next place${have % 100 === 0 ? ' (borrow across the zeros: $' + (have / 100) + '.00 = $' + (have / 100 - 1) + ' + 100¢)' : ''}`, `Answer: ${money(left)}`];
+  return { skill: 'mstory', prompt: pick(templates), answerType: 'money', answer: left, explain };
+}
+
+const OTHER_GEN = { word: genWord, mult: genMult, div: genDiv, frac: genFrac, area: genArea, change: genChange, mstory: genMoneyStory };
 
 export function tierFor(eqLevel) { return eqLevel <= 2 ? 1 : eqLevel <= 4 ? 2 : 3; }
 

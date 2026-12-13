@@ -1,6 +1,7 @@
 // All the overlay screens: profile picker, math stations, dealership, home, parent stats.
 import { BOATS, BOAT_ORDER } from './boat.js';
 import { tagActivity } from './activity.js';
+import { openRocketMath } from './rocketmath.js';
 import { CARS, CAR_ORDER, UPGRADES, UPGRADE_ORDER, PAINTS, HOUSES, ADDONS, HOUSE_COLORS, PAYOUT, SELL_BACK, REPAIR } from './data.js';
 import { nextProblem, checkAnswer, recordResult, answerText, EQ_LEVELS, SKILLS, OTHER_SKILLS, MAX_EQ_LEVEL, G1_LEVELS, G1_SKILLS, MAX_G1_LEVEL, playerLevel, levelLabel } from './math/generator.js';
 import { EquationScale } from './math/scale.js';
@@ -130,7 +131,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 12 · build 139</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 12 · build 140</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
@@ -179,6 +180,7 @@ export function openMathStation(game, station) {
     <div class="ms-head" style="--sc:${station.color}">
       <div><span class="ms-icon">${station.icon}</span> <b>${esc(station.name)}</b></div>
       <div class="ms-meta" id="msMeta">${metaHTML()}</div>
+      <button class="btn rm-open" id="rmOpen" title="One-minute math fact sprint">🚀 Rocket Math</button>
     </div>`;
   const metaHTML = () => `${levelLabel(math)}
         · Streak <b>${math.streak}</b>🔥 · Wallet ${coins(save.coins)}`;
@@ -214,6 +216,7 @@ export function openMathStation(game, station) {
     const hintBtn = $('#hintBtn', box);
     if (hintBtn) hintBtn.onclick = () => { usedHint = true; math.misses.hint++; hintBtn.remove(); mountScale(); };
     wireAnswer();
+    $('#rmOpen', box).onclick = () => openRocketMath(game, box, { onBack: showProblem });
     const first = $('input.ans', box); if (first) setTimeout(() => { first.value = ''; first.focus(); }, 60);
   }
 
