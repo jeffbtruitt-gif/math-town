@@ -455,3 +455,7 @@ kbd { background: #fff; border: 1px solid #bbb; border-bottom-width: 3px; border
 .pv td { padding: 6px 22px; text-align: center; border: 2px solid #90caf9; min-width: 70px; background: #fff; }
 .pv-box { color: #ef6c00; } .pv-note { color: #555; font-size: 15px; }
 .moonmc .explain { text-align: left; max-width: 560px; margin-left: auto; margin-right: auto; }
+.moonmc .mc-load { max-width: 360px; margin: 10px auto 4px; }
+.moonmc .mc-load-bar { height: 14px; border-radius: 8px; background: #e8eaf6; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,.15); }
+.moonmc .mc-load-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff7043, #ffca28); transition: width .25s; }
+.moonmc .mc-load-txt { margin-top: 6px; color: #555; font-size: 15px; }

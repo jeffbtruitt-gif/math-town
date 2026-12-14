@@ -48,7 +48,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 14 · build 146'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 14 · build 147'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -344,8 +344,8 @@ function updateHomeDoor(dt) {
 const keys = {};
 const input = { up: false, down: false, left: false, right: false, brake: false, boost: false };
 let camMode = 0;
-const moon = safe('build moon mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay }));
-const mars = safe('build mars mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay, kind: 'mars' }));
+const moon = safe('build moon mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay, renderer, camera }));
+const mars = safe('build mars mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay, renderer, camera, kind: 'mars' }));
 const inSpace = () => !!((moon && moon.inSpace) || (mars && mars.inSpace));
 colliders = baseColliders.slice(); // (now with the launch pad and the Moon's edges)
 window.__mtMoon = moon; window.__mtMars = mars; // for tests

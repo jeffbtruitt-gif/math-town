@@ -104,8 +104,8 @@ function earthTexture() {
 }
 
 export class MoonMission {
-  constructor({ scene, game, car, sun, hemi, dayNight, colliders, sfx, getTime, kind = 'moon' }) {
-    Object.assign(this, { scene, game, car, sun, hemi, dayNight, sfx, getTime });
+  constructor({ scene, game, car, sun, hemi, dayNight, colliders, sfx, getTime, renderer, camera, kind = 'moon' }) {
+    Object.assign(this, { scene, game, car, sun, hemi, dayNight, sfx, getTime, renderer, camera });
     const cfg = this.cfg = MISSIONS[kind], PAD = this.PAD = cfg.pad, first = !MoonMission.all.length;
     MoonMission.all.push(this);
     this.state = 'idle'; // idle | launching | moon | returning
@@ -198,6 +198,7 @@ export class MoonMission {
     const game = this.game, save = game.save, C = this.cfg, TICKET = C.ticket, QUESTIONS = C.questions, PAD = this.PAD;
     const count = Array.from({ length: QUESTIONS }, (_, k) => QUESTIONS - k);
     this.car.vx = this.car.vz = 0;
+    this.buildMoon(); // start loading the far-away world now, while the questions are on screen
     const card = UI.openModal(`<div id="mm" class="moonmc"></div>`, { wide: true, onClose: () => { if (this.quizState === 'quiz') this.scrub(null, true); game.persist(); } });
     tagActivity(card, 'math');
     const box = card.querySelector('#mm');
@@ -241,9 +242,19 @@ export class MoonMission {
         this.sfx('hop');
         if (i + 1 < QUESTIONS) { box.querySelector('#feedback').innerHTML = `<div class="good">✅ Engine ${i + 1} is go!</div>`; setTimeout(() => ask(i + 1), 650); return; }
         this.quizState = 'over';
-        box.innerHTML = `${head('All systems go!')}<div class="ms-body mc-go"><div class="mc-count">${count.map((n) => `<span class="lit">${n}</span>`).join('')}</div><h1>🚀 LIFTOFF!</h1></div>`;
+        box.innerHTML = `${head('All systems go!')}<div class="ms-body mc-go"><div class="mc-count">${count.map((n) => `<span class="lit">${n}</span>`).join('')}</div><h1>🚀 LIFTOFF!</h1>
+          <div class="mc-load"><div class="mc-load-bar"><i id="mcLoad"></i></div><div class="mc-load-txt" id="mcLoadTxt">Fueling the rocket…</div></div></div>`;
         this.sfx('win');
-        setTimeout(() => { UI.closeModal(); this.launch(); }, 1200);
+        // wait (with a progress bar) until the far-away world is loaded and ready to draw, then lift off
+        const t0 = performance.now(), bar = box.querySelector('#mcLoad'), txt = box.querySelector('#mcLoadTxt');
+        const tick = () => {
+          if (!box.isConnected) return;
+          const p = this.loadProgress || 0, minDone = performance.now() - t0 > 1200;
+          bar.style.width = `${Math.round(Math.min(p, minDone ? 1 : 0.95) * 100)}%`;
+          txt.textContent = p < 0.9 ? 'Fueling the rocket…' : p < 1 ? 'Checking the engines…' : 'Ready!';
+          if (p >= 1 && minDone) { UI.closeModal(); this.launch(); } else requestAnimationFrame(tick);
+        };
+        tick();
       });
     };
   }
@@ -288,6 +299,13 @@ export class MoonMission {
     if (car.mesh) car.mesh.group.visible = false; // you're inside the rocket now
     this.rocket.userData.flame.visible = true; this.rumble(6);
     UI.toast('🔥 Ignition! 3… 2… 1…', 'gold');
+  }
+  // compile the new world's shaders ahead of time (otherwise the first frame there freezes for a moment)
+  async precompile() {
+    if (!this.renderer || !this.renderer.compileAsync) return;
+    const g = this.moon; g.visible = true;
+    try { await Promise.race([this.renderer.compileAsync(g, this.camera, this.scene), new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* fine: it compiles on first use */ }
+    if (!this.inSpace) g.visible = false;
   }
   enterMoon() {
     const car = this.car, C = this.cfg;
@@ -337,9 +355,11 @@ export class MoonMission {
   buildMoon() {
     if (this.moon) return;
     const g = new THREE.Group(); g.visible = false; this.scene.add(g); this.moon = g;
-    // the crater model (looks); its baked height grid is what you drive on
+    this.loadProgress = 0.02;
+    // the crater model (looks); its baked height grid is what you drive on. loadProgress (0..1) drives the
+    // liftoff loading bar: downloading is most of it, then the shaders are compiled so the landing doesn't stutter.
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.loadAsync('models/moon/petavius.glb').then((m) => {
+    loader.loadAsync('models/moon/petavius.glb', (e) => { if (e.total) this.loadProgress = Math.max(this.loadProgress, 0.85 * e.loaded / e.total); }).then((m) => {
       const root = m.scene; const S = 359.72; // the same scale the height grid was baked at
       root.scale.setScalar(S); root.position.set(MOON.x, 0.10645 * S - 9.5 - 0.15, MOON.z);
       const tint = this.cfg.tint && new THREE.Color(this.cfg.tint);
@@ -349,7 +369,9 @@ export class MoonMission {
         for (const mm of [].concat(o.material)) { mm.roughness = 1; mm.metalness = 0; if (mm.color) { if (tint) mm.color.copy(tint).multiplyScalar(1.15); else mm.color.multiplyScalar(1.1); } }
       } });
       g.add(root);
-    }).catch((e) => console.warn('moon model', e.message));
+      this.loadProgress = 0.9;
+      return this.precompile();
+    }).catch((e) => console.warn('moon model', e.message)).finally(() => { this.loadProgress = 1; });
     // a dusty plain all around the crater, out to the horizon
     const plain = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: this.cfg.ground, roughness: 1 }));
     plain.position.set(MOON.x, -1, MOON.z); g.add(plain);
