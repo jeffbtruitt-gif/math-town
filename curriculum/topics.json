@@ -1,6 +1,6 @@
 {
   "about": "What the kids are learning at school, and whether Math Town covers it. The weekly school newsletter task adds new topics here as \"suggested\" (with where they came from); Jeff picks which ones get built. Statuses: in-game, suggested, building, skipped.",
-  "updated": "2026-12-12",
+  "updated": "2026-12-14",
   "topics": [
     {
       "id": "g1-money-coins",
@@ -99,6 +99,28 @@
       "status": "in-game",
       "where": "Spelling School: Text features quiz (with a mock nonfiction page)",
       "added": "2026-12-12"
+    },
+    {
+      "id": "g1-telling-time",
+      "kid": "Tucker",
+      "grade": 1,
+      "subject": "math",
+      "topic": "Telling time (hour and half hour on an analog clock)",
+      "source": "Ms. Morales newsletter, week of Dec 14 2026 (Math Unit 4)",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-14"
+    },
+    {
+      "id": "g1-place-value-compare",
+      "kid": "Tucker",
+      "grade": 1,
+      "subject": "math",
+      "topic": "Place value (tens and ones) and comparing numbers (>, <, =)",
+      "source": "Ms. Morales newsletter, week of Dec 14 2026 (Math Unit 4, Home Links 4.9–4.11)",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-14"
     }
   ]
 }
