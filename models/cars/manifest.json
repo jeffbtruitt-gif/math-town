@@ -140,7 +140,7 @@
     "paintMaterial": "^maybachv6_body$",
     "credit": {
       "title": "Mercedes-Maybach Vision 6",
-      "author": "S\u00c4NTI CUSTOMS (TEDIORE)",
+      "author": "SÄNTI CUSTOMS (TEDIORE)",
       "url": "https://sketchfab.com/3d-models/mercedes-maybach-vision-6-8445af9c07694f9b93f94b3f6c0ccd87",
       "license": "CC BY-NC 4.0"
     },
@@ -187,5 +187,62 @@
       "license": "CC BY-NC-SA 4.0 (reduced to 150k triangles and 1024px textures)"
     },
     "tire": "Tyre"
+  },
+  "corvette": {
+    "file": "corvette.glb",
+    "merge": true,
+    "lazy": true,
+    "paintMaterial": "M_2020_Chevy_Corvette_C8_Convertible_Paint",
+    "credit": {
+      "title": "2020 Chevrolet Corvette C8 Stingray Convertible",
+      "author": "Ddiaz Design",
+      "url": "https://sketchfab.com/3d-models/2020-chevrolet-corvette-c8-stingray-convertible-01d63aa7013347acbfa62bc00e0b2df6",
+      "license": "CC BY 4.0 (simplified, textures reduced)"
+    }
+  },
+  "wrangler": {
+    "file": "wrangler.glb",
+    "merge": true,
+    "lazy": true,
+    "credit": {
+      "title": "2013 Equipped Jeep Wrangler Unlimited Rubicon",
+      "author": "Ddiaz Design",
+      "url": "https://sketchfab.com/3d-models/2013-equipped-jeep-wrangler-unlimited-rubicon-e3ecbf7d1fda464cb84d4bf41925d383",
+      "license": "CC BY-NC-SA 4.0 (simplified, textures reduced)"
+    }
+  },
+  "r8": {
+    "file": "r8.glb",
+    "merge": true,
+    "lazy": true,
+    "credit": {
+      "title": "2010 Audi R8 V10 5.2 FSI quattro",
+      "author": "Ddiaz Design",
+      "url": "https://sketchfab.com/3d-models/2010-audi-r8-v10-52-fsi-quattro-a5bd24c3c1334dda91e570eb4f6c2500",
+      "license": "CC BY-NC-SA 4.0 (simplified, textures reduced)"
+    }
+  },
+  "caspita": {
+    "file": "caspita.glb",
+    "merge": true,
+    "lazy": true,
+    "credit": {
+      "title": "Jiotto Caspita F1 Road Car 1989",
+      "author": "Alex.Ka.",
+      "url": "https://sketchfab.com/3d-models/jiotto-caspita-f1-road-car-1989-by-alexka-828c84b390624f0389287bd036d7dbf5",
+      "license": "CC BY-NC 4.0 (simplified, textures reduced)"
+    }
+  },
+  "db12": {
+    "file": "db12.glb",
+    "merge": true,
+    "lazy": true,
+    "paintMaterial": "DB12AstonMartin_DB12_2023Paint_Material1",
+    "credit": {
+      "title": "2024 Aston Martin DB12",
+      "author": "Ddiaz Design",
+      "url": "https://sketchfab.com/3d-models/2024-aston-martin-db12-8c4ca9512b5344b394df814642be2f3d",
+      "license": "CC BY-NC-SA 4.0 (simplified, textures reduced)"
+    }
   }
 }

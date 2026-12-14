@@ -3,10 +3,11 @@
 // Any car without a model keeps its built-in shape.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Target length (meters along the car) so every model matches the physics size.
-const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.03, monster: 5.6, supercar: 4.5, diablo: 4.5, yukon: 7.2, velar: 4.8, stradale: 4.0, humvee: 4.9, vision: 5.3, countach: 4.87, chiron: 4.54 };
+const LENGTH = { compact: 4.1, pickup: 5.3, muscle: 5.03, monster: 5.6, supercar: 4.5, diablo: 4.5, yukon: 7.2, velar: 4.8, stradale: 4.0, humvee: 4.9, vision: 5.3, countach: 4.87, chiron: 4.54, corvette: 4.63, wrangler: 4.75, r8: 4.44, caspita: 4.47, db12: 4.73 };
 
 export const MODELS = {};   // key -> { scene, credit, paintable }
 export const CREDITS = [];  // [{ car, title, author, url, license }]
@@ -21,7 +22,7 @@ export async function loadCarModels(base = 'models/cars/') {
     if (!res.ok) return;
     MANIFEST = await res.json();
   } catch (e) { return; }
-  LOADER = new GLTFLoader();
+  LOADER = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // compressed car models (Dec 14)
   await Promise.all(Object.keys(MANIFEST).filter((k) => !MANIFEST[k].lazy).map((k) => loadOne(k)));
   for (const [k, e] of Object.entries(MANIFEST)) if (e.lazy && e.credit) CREDITS.push({ car: k, ...e.credit });
 }

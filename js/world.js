@@ -46,6 +46,7 @@ export const DOCKS = [
   { id: 'south', name: 'South Beach', land: { x: 150, z: -207 - SOUTH.ext, h: 0 }, water: { x: 150, z: -252 - SOUTH.ext, h: Math.PI }, jetty: true },
   { id: 'pi', name: 'Pi Island', land: { x: 358, z: 30, h: Math.PI / 2 }, water: { x: 322, z: 30, h: -Math.PI / 2 }, jetty: true },
   { id: 'frac', name: 'Fraction Isle', land: { x: 297, z: -298, h: Math.PI * 0.75 }, water: { x: 272, z: -273, h: -Math.PI * 0.25 }, jetty: true },
+  { id: 'mars', name: 'Red Rock Isle', land: { x: 539, z: 330, h: Math.PI / 2 }, water: { x: 503, z: 330, h: -Math.PI / 2 }, jetty: true },
 ];
 
 const PARKS = [[0, 0], [-60, 0]]; // the fountain park, then the playground (they moved when the school campus took their blocks)

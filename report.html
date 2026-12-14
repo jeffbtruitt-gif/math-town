@@ -200,13 +200,13 @@ function moonCell(p) {
   const w = moonWait(p.moon_ready);
   return `${w ? `<span class="pill old" title="Refuelling">⛽ ${w}</span>` : '<span class="pill today">🚀 ready</span>'} <button class="mini-btn" data-moon="${esc(p.id)}" title="Let ${esc(p.name)} fly to the Moon again right away">Reset</button>`;
 }
-async function resetMoon(id, btn) {
+async function resetMoon(id, btn, which = 'moon') {
   const p = data.players.find((x) => x.id === id); if (!p) return;
-  if (!confirm(`Reset ${p.name}'s Moon rocket so they can fly again right away?\n\nIf ${p.name} has the game open right now, close it and open it again afterwards.`)) return;
+  if (!confirm(`Reset ${p.name}'s ${which === 'mars' ? 'Mars' : 'Moon'} rocket so they can fly again right away?\n\nIf ${p.name} has the game open right now, close it and open it again afterwards.`)) return;
   if (btn) { btn.disabled = true; btn.textContent = '…'; }
   try {
     const pw = sessionStorage.getItem('mt.report.pw');
-    await load(pw, 'mt_admin_reset_moon', { p_id: id });
+    await load(pw, 'mt_admin_reset_moon', { p_id: id, p_which: which });
     p.moon_ready = 0;
     data = await load(pw); render();
     if ($('#detail').open) openPlayer(id);
@@ -368,12 +368,14 @@ async function openPlayer(id) {
         <span>Stunts done</span><b>${stunts} of ${STUNTS.length}</b><span>Secret places found</span><b>${finds}</b>
         <span>Moon trips</span><b>${n((d.moon || {}).trips)}${(d.moon || {}).best ? ` · best haul ${n(d.moon.best)} coins` : ''}</b>
         <span>Moon rocket</span><b>${moonWait((d.moon || {}).readyAt) ? `⛽ refuelling, ready in ${moonWait(d.moon.readyAt)}` : '🚀 ready to fly'} <button class="mini-btn" id="dmoon">Reset Moon access</button></b>
+        <span>Mars trips</span><b>${n((d.mars || {}).trips)}${(d.mars || {}).best ? ` · best haul ${n(d.mars.best)} coins` : ''} <button class="mini-btn" id="dmars">Reset Mars access</button></b>
         <span>Race</span><b>${d.race && d.race.best ? `best ${d.race.best} s · ${d.race.finishes} finish${d.race.finishes === 1 ? '' : 'es'}` : 'Not yet'}</b>
         <span>Yen collected</span><b>${d.yen && d.yen.total ? '¥' + n(d.yen.total) : '—'}</b></div></div>
     </div></div>`;
   $('#dclose').onclick = () => dlg.close();
   renderLog($('#dlog'), d, row);
   $('#dmoon').onclick = (e) => resetMoon(id, e.target);
+  $('#dmars').onclick = (e) => resetMoon(id, e.target, 'mars');
 }
 function csv() {
   const head = COLS.map((c) => c[1]), body = rows().map((p) => COLS.map(([k]) => (k === 'updated_at' || k === 'created_at') ? new Date(p[k]).toISOString() : p[k] ?? ''));

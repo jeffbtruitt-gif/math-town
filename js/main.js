@@ -48,7 +48,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 13 · build 143'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 14 · build 144'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -345,8 +345,10 @@ const keys = {};
 const input = { up: false, down: false, left: false, right: false, brake: false, boost: false };
 let camMode = 0;
 const moon = safe('build moon mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay }));
+const mars = safe('build mars mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay, kind: 'mars' }));
+const inSpace = () => !!((moon && moon.inSpace) || (mars && mars.inSpace));
 colliders = baseColliders.slice(); // (now with the launch pad and the Moon's edges)
-window.__mtMoon = moon; // for tests
+window.__mtMoon = moon; window.__mtMars = mars; // for tests
 const yen = safe('build yen', () => new Yen(scene, game, heightAt));
 window.__mtYen = yen; // for tests
 window.addEventListener('keydown', (e) => {
@@ -544,6 +546,7 @@ for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
   }
   c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const d of DOCKS) { const [x, y] = toMM(d.land.x, d.land.z); c.fillText('⛵', x, y); }
+  for (const [px, pz] of [[-60, -250], [585, 322]]) { const [x, y] = toMM(px, pz); c.fillText('🚀', x, y); } // Moon and Mars rockets
 }
 MV = VIEW_TOWN; MS = MV.s;
 function drawMinimap() {
@@ -592,6 +595,7 @@ function useDock() {
 function enterStation() {
   if (UI.modalOpen()) return;
   if (moon && moon.useKey()) return;
+  if (mars && mars.useKey()) return;
   if (useDock()) return;
   if (nearFish) { if (race.state === 'racing') race.stop(); car.vx = car.vz = 0; UI.openFishing(game, nearFish); return; }
   if (!nearStation) return;
@@ -614,7 +618,7 @@ function openMenu() {
       <button class="btn ghost" data-m="help">How to play</button>
       <button class="btn ghost" data-m="quality">🖥️ Graphics: ${quality[0].toUpperCase() + quality.slice(1)} (click to change)</button>
       <button class="btn ghost" data-m="time">Time of day: ${TIME_LABEL[timeOfDay]} (click to change)</button>
-      <button class="btn ghost" data-m="refuel">🚀 Parents: refuel the moon rocket now</button>
+      <button class="btn ghost" data-m="refuel">🚀 Parents: refuel the rockets now</button>
       <button class="btn ghost" data-m="grade">🎓 Math level: ${game.save.math.grade === 1 ? '1st grade' : '3rd grade'} (click to change)</button>
       <button class="btn ghost" data-m="weather">Weather: ${weather === 'snow' ? '❄️ Snow' : '☀️ Clear'} (click to change)</button>
       <button class="btn ghost" data-m="mute">${muted ? '🔊 Turn sound on' : '🔇 Mute all sound'}</button>
@@ -665,8 +669,9 @@ function openMenu() {
     if (m === 'refuel') { // parents only: skips the rocket's refuel wait (the database checks the password)
       const pw = prompt('Parent password:'); if (!pw) return;
       if (!(await checkParentPassword(pw))) { UI.toast('🔒 That password is not right.'); return; }
-      game.save.moon = game.save.moon || { readyAt: 0, trips: 0, best: 0, scrubs: 0 }; game.save.moon.readyAt = 0; game.persist();
-      UI.closeModal(); UI.toast('🚀 The moon rocket is refueled and ready to launch!', 'gold');
+      for (const k of ['moon', 'mars']) { game.save[k] = game.save[k] || { readyAt: 0, trips: 0, best: 0, scrubs: 0 }; game.save[k].readyAt = 0; }
+      game.persist();
+      UI.closeModal(); UI.toast('🚀 The Moon and Mars rockets are refueled and ready to launch!', 'gold');
       return;
     }
     if (m === 'home') { UI.closeModal(); if (race.state === 'racing') race.stop(); car.place(home.pad.x, home.pad.z, 0); } // facing the street
@@ -963,7 +968,7 @@ function frame(now) {
     }
     safe('wake', () => { wake.update(dt, car); });
     const prompt = $('#prompt');
-    const moonPrompt = moon && moon.promptHTML();
+    const moonPrompt = (moon && moon.promptHTML()) || (mars && mars.promptHTML());
     if (moonPrompt && !UI.modalOpen()) { prompt.innerHTML = moonPrompt; prompt.classList.add('show'); }
     else if (nearDock && !UI.modalOpen()) {
       prompt.innerHTML = car.boat ? `⛵ <b>${nearDock.name} dock</b>: press <kbd>E</kbd> to ${car.boatKind && car.boatKind !== 'ferry' ? 'get back in your car' : 'drive off the boat'}` : (game.save.boats && game.save.boats.use && game.save.boats.use !== 'ferry' ? `${BOATS[game.save.boats.use].icon} <b>Boat dock</b>: press <kbd>E</kbd> to take your ${BOATS[game.save.boats.use].name}` : `⛵ <b>Boat dock</b>: press <kbd>E</kbd> to drive onto the boat`);
@@ -991,9 +996,10 @@ function frame(now) {
     safe('downtown', () => world.updateDowntown(camera, now / 1000));
     safe('hydrants', () => world.geysers.update(dt));
     safe('treasure', () => world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); }));
-    if (!(moon && moon.inSpace)) safe('mood', () => mood.update(dt, car.x, car.z));
-    if (!(moon && moon.inSpace)) safe('day/night', () => dayNight.update(dt, car));
+    if (!inSpace()) safe('mood', () => mood.update(dt, car.x, car.z));
+    if (!inSpace()) safe('day/night', () => dayNight.update(dt, car));
     safe('moon', () => moon && moon.update(dt, now));
+    safe('mars', () => mars && mars.update(dt, now));
     safe('yen', () => yen && yen.update(dt, car, now));
     safe('fireworks', () => fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 }));
     safe('sky life', () => skyLife.update(dt, now / 1000));
@@ -1011,7 +1017,7 @@ function frame(now) {
     safe('tracks', () => tracks.update(car));
     safe('snow', () => snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) }));
     safe('snow cover', () => { // settles over about a minute, melts in about half a minute
-      const target = (weather === 'snow' || snow.wantSnow) && !(moon && moon.inSpace) ? 1 : 0; // (not snow.on: the AO pass hides the flakes for a moment each frame)
+      const target = (weather === 'snow' || snow.wantSnow) && !inSpace() ? 1 : 0; // (not snow.on: the AO pass hides the flakes for a moment each frame)
       SNOW_LEVEL.value = target > SNOW_LEVEL.value ? Math.min(1, SNOW_LEVEL.value + dt / 50) : Math.max(0, SNOW_LEVEL.value - dt / 25);
       car.snow = SNOW_LEVEL.value;
       if (SNOW_LEVEL.value < 0.3 && snowTracks.mesh.count) { snowTracks.mesh.count = 0; snowTracks.i = 0; }
@@ -1065,7 +1071,7 @@ function frame(now) {
     safe('trees', () => world.foliage.update(dt, camera, now));
     safe('downtown', () => world.updateDowntown(camera, now / 1000));
     safe('hydrants', () => world.geysers.update(dt));
-    if (!(moon && moon.inSpace)) safe('mood', () => mood.update(dt, car.x, car.z));
+    if (!inSpace()) safe('mood', () => mood.update(dt, car.x, car.z));
     safe('knockables', () => world.knock.update(dt));
     // idle orbit behind the start screen
     const t = now / 9000;

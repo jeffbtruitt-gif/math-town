@@ -26,6 +26,7 @@ export const HILL = { x: 120, z: -120, half: 20 };
 export const ISLES = [
   { id: 'pi', name: 'Pi Island', x: 400, z: 30, r: 52 },
   { id: 'frac', name: 'Fraction Isle', x: 330, z: -330, r: 50 },
+  { id: 'mars', name: 'Red Rock Isle', x: 585, z: 330, r: 58 }, // the far island with the Mars rocket (Dec 14 2026)
 ];
 export function isleY(x, z) {
   let y = -99;

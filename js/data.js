@@ -80,8 +80,38 @@ export const CARS = {
     stats: { speed: 10, accel: 10, handling: 9, offroad: 1 },
     color: '#1f6fd1', topBonus: 5,
   },
+  wrangler: {
+    name: 'Canyon Rubicon 4x4', brand: 'Canyon', price: 4000, unlockLevel: 4, shape: 'pickup',
+    strength: 'A rugged trail rig: climbs anything, splashes through mud',
+    stats: { speed: 5, accel: 5, handling: 5, offroad: 10 },
+    color: '#c62828',
+  },
+  corvette: {
+    name: 'Sting C8 Convertible', brand: 'Sting', price: 9500, unlockLevel: 6, shape: 'supercar',
+    strength: 'A mid-engine convertible: top down and fast',
+    stats: { speed: 9, accel: 9, handling: 9, offroad: 1 },
+    color: '#c9a227', topBonus: 1,
+  },
+  r8: {
+    name: 'Ringmaster V10', brand: 'Ringmaster', price: 12000, unlockLevel: 6, shape: 'supercar',
+    strength: 'All-wheel-drive grip: corners like it is on rails',
+    stats: { speed: 9, accel: 9, handling: 10, offroad: 2 },
+    color: '#e8e8e8', topBonus: 2,
+  },
+  db12: {
+    name: 'Royal GT12', brand: 'Royal', price: 14000, unlockLevel: 6, shape: 'supercar',
+    strength: 'A grand tourer: fast, smooth and very fancy',
+    stats: { speed: 10, accel: 9, handling: 9, offroad: 1 },
+    color: '#1d5c4a', topBonus: 2,
+  },
+  caspita: {
+    name: "Caspita F1 '89", brand: 'Caspita', price: 16500, unlockLevel: 6, shape: 'supercar',
+    strength: 'A race car for the road: only a couple were ever built',
+    stats: { speed: 10, accel: 10, handling: 10, offroad: 1 },
+    color: '#d32f2f', topBonus: 3,
+  },
 };
-export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'yukon', 'monster', 'humvee', 'velar', 'supercar', 'stradale', 'vision', 'diablo', 'countach', 'chiron'];
+export const CAR_ORDER = ['compact', 'pickup', 'muscle', 'yukon', 'monster', 'wrangler', 'humvee', 'velar', 'supercar', 'corvette', 'stradale', 'r8', 'vision', 'db12', 'diablo', 'caspita', 'countach', 'chiron'];
 
 // Each upgrade has 3 stages: cost and minimum equation level for each stage.
 export const UPGRADES = {
@@ -130,7 +160,7 @@ export const SELL_BACK = 0.5;
 
 // Repairs: coins per 1% of damage, and real seconds in the shop per 1% of damage.
 export const REPAIR = {
-  coinsPerPct: { compact: 0.05, pickup: 0.1, muscle: 0.15, yukon: 0.165, monster: 0.2, humvee: 0.235, velar: 0.265, supercar: 0.3, stradale: 0.365, vision: 0.385, diablo: 0.4, countach: 0.415, chiron: 0.45 }, // Dec 11: halved again (a full repair is now 5-45 coins)
+  coinsPerPct: { compact: 0.05, pickup: 0.1, muscle: 0.15, yukon: 0.165, monster: 0.2, humvee: 0.235, velar: 0.265, supercar: 0.3, stradale: 0.365, vision: 0.385, diablo: 0.4, countach: 0.415, chiron: 0.45, wrangler: 0.22, corvette: 0.33, r8: 0.37, db12: 0.39, caspita: 0.41 }, // Dec 11: halved again (a full repair is now 5-45 coins)
   secondsPerPct: 0.6,   // 100% damage = 1 minute in the shop
   tow: 10,
 };
