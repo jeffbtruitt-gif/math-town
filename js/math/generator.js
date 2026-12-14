@@ -103,12 +103,19 @@ function g1Comp(L) {
   return { skill: 'g1comp', prompt: `Which sign goes in the box?\n${a}  ☐  ${b}`, answerType: 'choice', choices: ['<', '=', '>'], answer: ans,
     explain: [`The open mouth of > or < eats the bigger number`, `${a} ${ans} ${b}`] };
 }
+// Tens and ones as fill-in-the-blanks ("75 = ☐ tens and 5 ones"), with a Tens | Ones chart. (Dec 14: "How many ones
+// are in 75?" read like 75 ÷ 1, so the question now shows the whole sentence with the box where the answer goes.)
 function g1Tens(L) {
   const n = rand(11, L >= 5 ? 99 : 59), t = Math.floor(n / 10), o = n % 10;
   const kind = pick(['tens', 'ones', 'make']);
-  if (kind === 'tens') return { skill: 'g1tens', prompt: `How many tens are in ${n}?`, answerType: 'number', answer: t, explain: [`${n} = ${t} tens and ${o} ones`, `${t} tens`] };
-  if (kind === 'ones') return { skill: 'g1tens', prompt: `How many ones are in ${n}?`, answerType: 'number', answer: o, explain: [`${n} = ${t} tens and ${o} ones`, `${o} ones`] };
-  return { skill: 'g1tens', prompt: `${t} tens and ${o} ones make what number?`, answerType: 'number', answer: n, explain: [`${t} tens = ${t * 10}`, `${t * 10} + ${o} = ${n}`] };
+  const pv = { n, hide: kind };
+  const ten = (k) => `${k} ${k === 1 ? 'ten' : 'tens'}`, one = (k) => `${k} ${k === 1 ? 'one' : 'ones'}`;
+  if (kind === 'tens') return { skill: 'g1tens', prompt: `Fill in the box:\n${n} = ☐ tens and ${one(o)}`, placeValue: pv, answerType: 'number', answer: t,
+    explain: [`The tens digit is the first digit of ${n}`, `${n} = ${ten(t)} and ${one(o)}`, `The box is ${t}`] };
+  if (kind === 'ones') return { skill: 'g1tens', prompt: `Fill in the box:\n${n} = ${ten(t)} and ☐ ones`, placeValue: pv, answerType: 'number', answer: o,
+    explain: [`The ones digit is the last digit of ${n}`, `${n} = ${ten(t)} and ${one(o)}`, `The box is ${o}`] };
+  return { skill: 'g1tens', prompt: `Fill in the box:\n${ten(t)} and ${one(o)} = ☐`, placeValue: { n, hide: 'make' }, answerType: 'number', answer: n,
+    explain: [`${ten(t)} = ${t * 10}`, `${t * 10} + ${o} = ${n}`] };
 }
 function g1Skip(L) {
   const by = pick(L >= 5 ? [2, 5, 10] : [2, 5, 10, 10]), start = by * rand(0, 4), seq = [0, 1, 2, 3, 4].map((i) => start + by * i), hole = rand(2, 4);
@@ -151,7 +158,7 @@ const coinList = (c) => ['b', 'q', 'd', 'n', 'p'].flatMap((k) => Array(c[k]).fil
 const countUp = (c) => { let t = 0; return coinList(c).map((k) => (t += COIN[k])); };
 function g1Coins(L) {
   const c = coinHandful(L), v = valueOf(c), steps = countUp(c);
-  return { skill: 'g1coins', prompt: `How much money is this?${v >= 100 ? ' (in cents)' : ''}`, coins: coinList(c), answerType: 'number', answer: v,
+  return { skill: 'g1coins', prompt: `How many cents is this?${v >= 100 ? ' (a dollar is 100¢)' : ''}`, coins: coinList(c), answerType: 'number', answer: v,
     explain: [`Start with the biggest and count on: ${steps.join(', ')}`, `That's ${v}¢${v >= 100 ? ' = ' + cents(v) : ''}`] };
 }
 function g1CoinWord(L) {
@@ -175,14 +182,16 @@ function g1Make(L) {
 }
 function g1Least() {
   const v = rand(31, 99), f = fewest(v), n = f.q + f.d + f.n + f.p;
-  return { skill: 'g1least', prompt: `What is the fewest number of coins that make ${v}¢?`, answerType: 'number', answer: n,
+  return { skill: 'g1least', prompt: `Make ${v}¢ with as few coins as you can.\nHow many coins do you need?`, answerType: 'number', answer: n,
     explain: [`Use the biggest coins first`, `${setText(f)} = ${v}¢`, `That's ${n} coins`] };
 }
 function g1Expand(L) {
   const n = L <= 4 ? rand(21, 99) : rand(101, L >= 6 ? 999 : 199), h = Math.floor(n / 100) * 100, t = Math.floor((n % 100) / 10) * 10, o = n % 10;
   const parts = [h, t, o].filter(Boolean), exp = parts.join(' + ');
+  // (a number with only one part, like 50, has nothing to expand: use the picture-free 'join' form only when there are 2+ parts)
+  if (parts.length < 2) return g1Expand(L);
   const kind = pick(['missing', 'join', L >= 5 ? 'pick' : 'missing']);
-  if (kind === 'join') return { skill: 'g1expand', prompt: `${exp} = ?`, answerType: 'number', answer: n, explain: [`${parts.map((p) => p >= 100 ? `${p / 100} hundred` : p >= 10 ? `${p / 10} tens` : `${p} ones`).join(', ')}`, `${exp} = ${n}`] };
+  if (kind === 'join') return { skill: 'g1expand', prompt: `${exp} = ☐`, answerType: 'number', answer: n, explain: [`${parts.map((p) => p >= 100 ? `${p / 100} hundred` : p >= 10 ? `${p / 10} tens` : `${p} ones`).join(', ')}`, `${exp} = ${n}`] };
   if (kind === 'pick') {
     const wrong = new Set(); const fake = (a) => a.filter(Boolean).join(' + ');
     wrong.add(fake([h, o * 10, t / 10])); wrong.add(fake([h / 10, t, o])); wrong.add(fake([h + 100, t, o]));
@@ -190,7 +199,7 @@ function g1Expand(L) {
     return { skill: 'g1expand', prompt: `Which one is ${n} in expanded form?`, answerType: 'choice', choices, answer: exp, explain: [`${n} = ${h / 100} hundred, ${t / 10} ${t === 10 ? 'ten' : 'tens'}, ${o} ${o === 1 ? 'one' : 'ones'}`, `${n} = ${exp}`] };
   }
   const hide = pick(parts.length > 1 ? parts.slice(0, parts.length) : parts), shown = [h, t, o].filter(Boolean).map((p) => (p === hide ? '?' : p)).join(' + ');
-  return { skill: 'g1expand', prompt: `${n} = ${shown}`, answerType: 'number', answer: hide, explain: [`${n} = ${exp}`, `The missing part is ${hide}`] };
+  return { skill: 'g1expand', prompt: `Fill in the box:\n${n} = ${shown.replace('?', '☐')}`, answerType: 'number', answer: hide, explain: [`${n} = ${exp}`, `The missing part is ${hide}`] };
 }
 
 // Measurement (Tucker's class, Dec 2026): longer/shorter, measuring with cubes, how much longer, ordering.
@@ -259,7 +268,7 @@ function g1Blocks(L) {
   }
   if (kind === 'tens') {
     const ask = pick(['tens', 'ones']);
-    return { skill: 'g1blocks', prompt: `How many ${ask} are there?`, answerType: 'number', answer: ask === 'tens' ? t : o, blocks: [{ n }],
+    return { skill: 'g1blocks', prompt: ask === 'tens' ? 'Count the long blue rods. Each rod is 1 ten.\nHow many tens?' : 'Count the little orange cubes. Each cube is 1 one.\nHow many ones?', answerType: 'number', answer: ask === 'tens' ? t : o, blocks: [{ n }],
       explain: [`Each long rod is 1 ten. Each little cube is 1 one.`, `${t} tens and ${o} ones = ${n}`] };
   }
   return { skill: 'g1blocks', prompt: 'What number do the blocks show?', answerType: 'number', answer: n, blocks: [{ n }],

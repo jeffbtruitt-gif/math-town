@@ -23,6 +23,12 @@ function choicesHTML(problem) {
     return `<button class="btn choice" data-v="${esc(c)}">${pic}<span class="ctext">${esc(c)}</span></button>`;
   }).join('')}</div>`;
 }
+// A Tens | Ones chart for the tens-and-ones fill-ins; the box marks the part the question asks for.
+function placeValueHTML({ n, hide }) {
+  const t = Math.floor(n / 10), o = n % 10, box = '<span class="pv-box">☐</span>';
+  return `<div class="pv"><table><tr><th>Tens</th><th>Ones</th></tr><tr><td>${hide === 'tens' ? box : t}</td><td>${hide === 'ones' ? box : o}</td></tr></table>
+    <div class="pv-note">${hide === 'make' ? `${t} tens and ${o} ones make the number ${box}` : `The <b>tens</b> digit is on the left, the <b>ones</b> digit is on the right.`}</div></div>`;
+}
 // A round clock face with numbers and two hands (hour and half-hour questions).
 function clockHTML({ h, m }) {
   const R = 90, nums = Array.from({ length: 12 }, (_, i) => { const a = (i + 1) / 12 * Math.PI * 2; return `<text x="${(Math.sin(a) * 70).toFixed(1)}" y="${(-Math.cos(a) * 70 + 8).toFixed(1)}">${i + 1}</text>`; }).join('');
@@ -51,6 +57,7 @@ function measureHTML(problem) {
 const COIN_FACE = { b: ['$1', 'bill'], q: ['25¢', 'quarter'], d: ['10¢', 'dime'], n: ['5¢', 'nickel'], p: ['1¢', 'penny'] };
 export function coinRowHTML(problem) {
   if (problem.bars) return measureHTML(problem);
+  if (problem.placeValue) return placeValueHTML(problem.placeValue);
   if (problem.clock) return clockHTML(problem.clock);
   if (problem.blocks) return blocksHTML(problem.blocks);
   if (!problem.coins) return '';
@@ -169,7 +176,7 @@ export function showProfilePicker(profiles, { onPick, onCreate, onChangeFamily, 
           </button>`).join('')}
         <button class="profile add" id="addP"><span class="av">＋</span><span class="nm">New player</span></button>
       </div>
-      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 14 · build 145</p>
+      <p class="sub">${online ? '☁️ Saving to the cloud' : '💾 Saving on this computer'} · <button class="link inline" id="chFam">${online ? 'Change family code' : 'Use a family code'}</button>${online ? ` · <button class="link inline" id="cpFam">🔗 Copy our family link</button>` : ''} · Version: Dec 14 · build 146</p>
     </div>`;
   el.classList.add('open');
   el.querySelectorAll('.profile[data-id]').forEach((b) => b.onclick = () => onPick(profiles.find((p) => String(p.id) === b.dataset.id)));
