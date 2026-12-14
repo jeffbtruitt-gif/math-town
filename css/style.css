@@ -437,3 +437,15 @@ kbd { background: #fff; border: 1px solid #bbb; border-bottom-width: 3px; border
 .coinrow.mini .mcoin { transform: scale(.78); margin: -5px -3px; }
 .coinrow.mini .mcoin i { display: none; }
 .choices .choice.right:disabled { opacity: 1; }
+/* clock faces and base-ten blocks (1st grade) */
+.clockface { display: flex; justify-content: center; margin: 4px 0 12px; }
+.clockface .cnum text { font: 700 17px system-ui; text-anchor: middle; fill: #263238; }
+.blocks { display: flex; gap: 26px; justify-content: center; flex-wrap: wrap; margin: 6px 0 14px; }
+.bgroup { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 12px; background: #f5f9ff; border: 2px solid #d6e4f5; }
+.blocks.two .bgroup { min-width: 180px; }
+.blabel { font-size: 22px; color: #1565c0; }
+.b10 { display: flex; align-items: flex-end; gap: 5px; }
+.b10 .rod { display: flex; flex-direction: column-reverse; gap: 1px; padding: 2px; background: #1565c0; border-radius: 3px; }
+.b10 .rod i, .b10 .ones i { display: block; width: 14px; height: 14px; background: #64b5f6; border-radius: 2px; }
+.b10 .ones { display: grid; grid-template-columns: repeat(2, 14px); gap: 3px; margin-left: 8px; align-self: flex-end; }
+.b10 .ones i { background: #ffb74d; border: 1px solid #e65100; }

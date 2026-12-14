@@ -49,18 +49,18 @@ export const MAX_G1_LEVEL = 6;
 Object.assign(SKILLS, {
   g1count: { name: 'Counting' }, g1add: { name: 'Adding' }, g1sub: { name: 'Taking away' }, g1miss: { name: 'Missing number' },
   g1comp: { name: 'Bigger or smaller' }, g1tens: { name: 'Tens and ones' }, g1skip: { name: 'Skip counting' }, g1word: { name: 'Story problems' },
-  g1coins: { name: 'Counting coins' }, g1coinword: { name: 'Coin clues' }, g1make: { name: 'Make the amount' }, g1least: { name: 'Fewest coins' }, g1expand: { name: 'Expanded form' }, g1measure: { name: 'Measuring' },
+  g1coins: { name: 'Counting coins' }, g1coinword: { name: 'Coin clues' }, g1make: { name: 'Make the amount' }, g1least: { name: 'Fewest coins' }, g1expand: { name: 'Expanded form' }, g1measure: { name: 'Measuring' }, g1time: { name: 'Telling time' }, g1blocks: { name: 'Base-ten blocks' },
 });
-export const G1_SKILLS = ['g1count', 'g1add', 'g1sub', 'g1miss', 'g1comp', 'g1tens', 'g1skip', 'g1word', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand', 'g1measure'];
+export const G1_SKILLS = ['g1count', 'g1add', 'g1sub', 'g1miss', 'g1comp', 'g1tens', 'g1skip', 'g1word', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand', 'g1measure', 'g1time', 'g1blocks'];
 // which kinds of questions each level uses
 const G1_MIX = {
   1: ['g1count', 'g1count', 'g1add'],
   2: ['g1count', 'g1add', 'g1add', 'g1sub', 'g1word', 'g1measure'],
-  3: ['g1add', 'g1sub', 'g1miss', 'g1word', 'g1comp', 'g1coins', 'g1measure'],
+  3: ['g1add', 'g1sub', 'g1miss', 'g1word', 'g1comp', 'g1coins', 'g1measure', 'g1time'],
   // money and place value, like Tucker's class worksheets, come up a lot from level 4
-  4: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1expand', 'g1measure'],
-  5: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1expand', 'g1expand', 'g1measure'],
-  6: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand', 'g1expand', 'g1measure', 'g1measure'],
+  4: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1expand', 'g1measure', 'g1time', 'g1blocks'],
+  5: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1expand', 'g1expand', 'g1measure', 'g1time', 'g1blocks'],
+  6: ['g1add', 'g1sub', 'g1miss', 'g1tens', 'g1comp', 'g1skip', 'g1word', 'g1coins', 'g1coins', 'g1coinword', 'g1make', 'g1least', 'g1expand', 'g1expand', 'g1measure', 'g1measure', 'g1time', 'g1time', 'g1blocks', 'g1blocks', 'g1comp'],
 };
 const EMO = ['🚗', '🍎', '⭐', '🐶', '🎈', '🪙', '🌮', '🦖', '⚽', '🍪'];
 const row = (e, n) => Array(n).fill(e).join('');
@@ -222,7 +222,50 @@ function g1Measure(L) {
   return { skill: 'g1measure', prompt: `Which is ${want}, the ${A[0]} or the ${B[0]}?`, answerType: 'choice', choices: [A[0], B[0]], answer: ans,
     bars: [bar(A, a, false), bar(B, b, false)], explain: [`Both start at the same line`, `The ${ans} is ${want}`] };
 }
-const G1_GEN = { g1measure: g1Measure, g1coins: g1Coins, g1coinword: g1CoinWord, g1make: g1Make, g1least: g1Least, g1expand: g1Expand, g1count: g1Count, g1add: g1Add, g1sub: g1Sub, g1miss: g1Miss, g1comp: g1Comp, g1tens: g1Tens, g1skip: g1Skip, g1word: g1Word };
+
+// Telling time to the hour and half hour on a clock face (Tucker's Math Unit 4, Dec 2026). problem.clock draws it.
+const timeText = (h, m) => `${h}:${m ? '30' : '00'}`;
+function g1Time(L) {
+  const h = rand(1, 12), m = L <= 3 ? 0 : pick([0, 30, 30]);
+  const kind = pick(L <= 4 ? ['read', 'read', 'words'] : ['read', 'words', 'later']);
+  const opts = (right, wrongs) => shuffle([...new Set([right, ...wrongs])].slice(0, 4));
+  const next = (x) => (x % 12) + 1, prev = (x) => ((x + 10) % 12) + 1;
+  if (kind === 'later') {
+    const t2 = next(h);
+    return { skill: 'g1time', prompt: 'What time will it be in 1 hour?', answerType: 'choice', clock: { h, m },
+      choices: opts(timeText(t2, m), [timeText(h, m), timeText(next(t2), m), timeText(t2, m ? 0 : 30)]), answer: timeText(t2, m),
+      explain: [`The clock says ${timeText(h, m)}`, `One hour later the hour hand moves to the next number: ${timeText(t2, m)}`] };
+  }
+  if (kind === 'words') {
+    const say = m ? `half past ${h}` : `${h} o'clock`, wrong = [m ? `${next(h)} o'clock` : `half past ${h}`, m ? `half past ${prev(h)}` : `${next(h)} o'clock`, m ? `${h} o'clock` : `half past ${prev(h)}`];
+    return { skill: 'g1time', prompt: 'What time does the clock show?', answerType: 'choice', clock: { h, m }, choices: opts(say, wrong), answer: say,
+      explain: m ? ['The long minute hand points to the 6: that means half past', `The short hour hand is just past the ${h}: half past ${h}`] : ['The long minute hand points straight up to the 12: that means o\'clock', `The short hour hand points to the ${h}: ${h} o'clock`] };
+  }
+  const right = timeText(h, m);
+  const om = m ? 0 : 30, wrongs = [timeText(next(h), m), timeText(h, om), timeText(prev(h), m), timeText(next(h), om)]; // (a classic mix-up: reading the hands the wrong way round)
+  return { skill: 'g1time', prompt: 'What time is it?', answerType: 'choice', clock: { h, m }, choices: opts(right, wrongs), answer: right,
+    explain: m ? ['Long hand on the 6 = 30 minutes (half past)', `Short hand between ${h} and ${next(h)}: ${right}`] : ['Long hand on the 12 = :00', `Short hand on the ${h}: ${right}`] };
+}
+
+// Base-ten blocks: tens rods and ones cubes (Tucker's class, Dec 2026). problem.blocks draws them.
+function g1Blocks(L) {
+  const max = L >= 5 ? 99 : 59, kind = pick(['count', 'count', 'compare', 'tens']);
+  const n = rand(11, max), t = Math.floor(n / 10), o = n % 10;
+  if (kind === 'compare') {
+    let b = rand(11, max); if (Math.random() < 0.2) b = n; else if (Math.random() < 0.4) b = Math.floor(b / 10) * 10 + o; // same ones: look at the tens
+    const ans = n > b ? '>' : n < b ? '<' : '=';
+    return { skill: 'g1blocks', prompt: 'Which sign goes in the box?\nA  ☐  B', answerType: 'choice', choices: ['<', '=', '>'], answer: ans, blocks: [{ n, label: 'A' }, { n: b, label: 'B' }],
+      explain: [`A is ${t} tens and ${o} ones = ${n}. B is ${Math.floor(b / 10)} tens and ${b % 10} ones = ${b}.`, 'Compare the tens first; if they match, compare the ones', `${n} ${ans} ${b}`] };
+  }
+  if (kind === 'tens') {
+    const ask = pick(['tens', 'ones']);
+    return { skill: 'g1blocks', prompt: `How many ${ask} are there?`, answerType: 'number', answer: ask === 'tens' ? t : o, blocks: [{ n }],
+      explain: [`Each long rod is 1 ten. Each little cube is 1 one.`, `${t} tens and ${o} ones = ${n}`] };
+  }
+  return { skill: 'g1blocks', prompt: 'What number do the blocks show?', answerType: 'number', answer: n, blocks: [{ n }],
+    explain: [`Count the tens: ${Array.from({ length: t }, (_, i) => (i + 1) * 10).join(', ')}`, `Then the ones: ${t * 10} + ${o} = ${n}`] };
+}
+const G1_GEN = { g1time: g1Time, g1blocks: g1Blocks, g1measure: g1Measure, g1coins: g1Coins, g1coinword: g1CoinWord, g1make: g1Make, g1least: g1Least, g1expand: g1Expand, g1count: g1Count, g1add: g1Add, g1sub: g1Sub, g1miss: g1Miss, g1comp: g1Comp, g1tens: g1Tens, g1skip: g1Skip, g1word: g1Word };
 function genG1(L) {
   const lvl = L > 1 && Math.random() < 0.2 ? rand(1, L - 1) : L; // sometimes review an earlier level
   const p = G1_GEN[pick(G1_MIX[lvl])](lvl); p.g1 = true; p.level = lvl; return p;
