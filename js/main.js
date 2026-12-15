@@ -48,7 +48,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 14 · build 147'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 15 · build 148'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -297,16 +297,29 @@ const game = {
 function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
 let saving = false;
 async function doSave() {
-  if (!game.profile || !game.save || saving) return;
+  if (!game.profile || !game.save || saving || game.stale) return;
   saving = true;
   game.profile.data = game.save;
   const where = await store.save(game.family, game.profile);
   saving = false;
+  if (where === 'stale') { staleCopy(); return; }
   const s = $('#saveState');
   if (s) { s.textContent = where === 'cloud' ? '☁️ Saved' : '💾 Saved here'; s.classList.add('flash'); setTimeout(() => s.classList.remove('flash'), 800); }
 }
+// This tab's copy is older than the cloud's (the game was played somewhere else since this tab loaded).
+// Stop saving from this tab and reload, so the newer save is never overwritten.
+let staleShown = false;
+function staleCopy() {
+  if (staleShown) return; staleShown = true;
+  game.stale = true;
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,20,40,.85);color:#fff;font:600 22px system-ui;text-align:center;padding:24px';
+  d.innerHTML = '<div>☁️ This game was played on another computer or tab.<br>Loading the newest save…</div>';
+  document.body.appendChild(d);
+  setTimeout(() => location.reload(), 2500);
+}
 window.__mtSaveNow = () => doSave();
-window.addEventListener('beforeunload', () => { if (game.profile) { game.profile.data = game.save; store.save(game.family, game.profile); } });
+window.addEventListener('beforeunload', () => { if (game.profile && !game.stale) { game.profile.data = game.save; store.save(game.family, game.profile); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) doSave(); });
 
 // ---------- Home: house + parked cars ----------

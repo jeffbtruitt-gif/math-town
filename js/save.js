@@ -65,6 +65,14 @@ export function migrate(data) {
   return d;
 }
 
+// Old-copy check (the database does the same check on every save): a copy is ahead only if none of
+// these ever-growing numbers is behind and at least one is ahead.
+const progress = (d) => [d?.adminRev || 0, d?.stats?.playSeconds || 0, d?.totalEarned || 0];
+export function isAhead(mine, theirs) {
+  const a = progress(mine), b = progress(theirs);
+  return a.every((v, i) => v >= b[i]) && a.some((v, i) => v > b[i]);
+}
+
 export const store = {
   online: true,
   async listProfiles(code) {
@@ -96,10 +104,10 @@ export const store = {
       try {
         const row = await rpc('mt_load_profile', { p_code: code, p_id: id });
         if (row) {
-          // Prefer whichever copy is newer (a save may not have reached the cloud).
-          // ...unless a parent fix was applied in the cloud (adminRev), which always wins.
-          const fixed = (row.data?.adminRev || 0) > (cached?.data?.adminRev || 0);
-          if (!fixed && cached && cached.savedAt && cached.savedAt > Date.parse(row.updated_at)) {
+          // Use this computer's copy only if it is truly further along (a save that never reached
+          // the cloud). Judged by numbers that only go up, never by clock time: a forgotten tab can
+          // write an old copy here with a fresh time stamp. A parent fix (adminRev) always wins.
+          if (cached && isAhead(cached.data, row.data)) {
             return { ...row, data: migrate(cached.data) };
           }
           return { ...row, data: migrate(row.data) };
@@ -125,6 +133,8 @@ export const store = {
       this.online = true;
       return 'cloud';
     } catch (e) {
+      // The cloud has a newer copy (played on another computer or tab, or a parent fix): this copy is old.
+      if (/stale save/.test(e.message)) { localStorage.removeItem(LS_PROFILE(profile.id)); return 'stale'; }
       this.online = false;
       return 'local';
     }
