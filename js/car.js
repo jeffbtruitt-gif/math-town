@@ -294,6 +294,8 @@ function buildFromModel(key, paint) {
 }
 
 // Turn a car's stats and upgrades into physics numbers.
+const CAR_ROOF = 1.35; // how high a monster truck rides when it's on top of a car
+
 export function carTuning(key, up) {
   const s = CARS[key].stats;
   const bonus = CARS[key].topBonus || 0;
@@ -511,12 +513,33 @@ export class Car {
   }
 
   collide(colliders, smalls, now, movers = []) {
+    // Monster truck: its giant wheels roll right up and over parked cars and traffic instead of bumping into them.
+    // carLiftTarget is how high it should ride (on a car's roof); syncMesh eases it up and down.
+    const climber = this.tune.crusher && !this.boat;
+    this.carLiftTarget = 0;
+    if (climber) {
+      const R = 1.6; // how far past a car's edge the wheels start climbing
+      for (const b of colliders) {
+        if (!b.car || this.x < b.minX - R || this.x > b.maxX + R || this.z < b.minZ - R || this.z > b.maxZ + R) continue;
+        const out = Math.max(b.minX - this.x, this.x - b.maxX, b.minZ - this.z, this.z - b.maxZ, 0); // 0 = right over it
+        this.carLiftTarget = Math.max(this.carLiftTarget, CAR_ROOF * (1 - out / R));
+      }
+      for (const m of movers) {
+        const dx = this.x - m.x, dz = this.z - m.z;
+        if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
+        const fx = Math.sin(m.heading || 0), fz = Math.cos(m.heading || 0);
+        const along = Math.abs(dx * fx + dz * fz) - ((m.r || 2) >= 2.4 ? 2.6 : 2.2), side = Math.abs(dx * fz - dz * fx) - 0.95;
+        const out = Math.max(along, side, 0);
+        if (out < R) this.carLiftTarget = Math.max(this.carLiftTarget, CAR_ROOF * (1 - out / R));
+      }
+    }
     if (this.air && this.y - heightAt(this.x, this.z) > 1.1) { smalls = []; movers = []; } // jumping over traffic and lamp posts
     const flying = this.air && this.y - heightAt(this.x, this.z) > 0.4;
     for (const b of colliders) {
       if (flying && b.river) continue; // sail over the river bank
       if (b.top !== undefined && this.y > b.top) continue; // high enough to clear it: fly right over (buildings, parked cars)
       if (b.water && this.tune.crusher) continue; // monster trucks splash through ponds
+      if (b.car && climber) continue; // ...and climb over parked cars
       // quick skip: nowhere near this box
       const reach = this.foot ? this.foot.hl + 0.5 : 4;
       if (this.x < b.minX - reach || this.x > b.maxX + reach || this.z < b.minZ - reach || this.z > b.maxZ + reach) continue;
@@ -562,6 +585,7 @@ export class Car {
       }
       this.bump(best.nx, best.nz, best.depth, 0.3);
     }
+    if (climber) movers = []; // drives over traffic too
     for (const m of movers) {
       if (Math.abs(this.x - m.x) > 9 || Math.abs(this.z - m.z) > 9) continue;
       // traffic cars are long and narrow too
@@ -618,7 +642,10 @@ export class Car {
       return;
     }
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-    const ground = heightAt(this.x, this.z);
+    // riding up over a car (monster truck): ease up onto the roof and back down
+    this.carLift = (this.carLift || 0) + ((this.carLiftTarget || 0) - (this.carLift || 0)) * Math.min(1, (dt || 0) * 9);
+    if (this.carLift < 0.01) this.carLift = 0;
+    const ground = heightAt(this.x, this.z) + this.carLift;
     const G = 18; // a bit stronger than real gravity: snappy, cartoon jumps
     let y = ground;
     if (!dt || this.y === undefined) { this.air = false; this.vy = 0; this.rampVy = 0; }
@@ -648,7 +675,7 @@ export class Car {
         // the car down, it can't stay stuck to it: over a crest, or tipping fast onto a downhill (the slope down to
         // the beach, anywhere the road drops away), it takes off with the up/down speed it had.
         const prev = this.prevGv ?? gv, sp = Math.hypot(this.vx, this.vz), T = 0.22, DROP = 0.08;
-        const ahead = heightAt(this.x + this.vx * T, this.z + this.vz * T), flight = ground + prev * T - 0.25 * G * T * T;
+        const ahead = heightAt(this.x + this.vx * T, this.z + this.vz * T), flight = ground - this.carLift + prev * T - 0.25 * G * T * T; // (measured from the road, not a car roof)
         // On the Moon the ground is bumpy everywhere, so it takes more: a real hill (the ground was rising), more
         // speed and a bigger drop-away, so you get air off the crater hills without hopping over every little bump.
         const moon = this.x > MOON.x0;

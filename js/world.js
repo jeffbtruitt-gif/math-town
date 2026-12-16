@@ -1757,7 +1757,7 @@ export function buildWorld(scene, renderer) {
             B.bake(car.group);
           }
           const hw = 1.1, hl = 2.5;
-          colliders.push(along === 'x' ? { minX: x - hl, maxX: x + hl, minZ: z - hw, maxZ: z + hw, top: 1.8 } : { minX: x - hw, maxX: x + hw, minZ: z - hl, maxZ: z + hl, top: 1.8 });
+          colliders.push(along === 'x' ? { minX: x - hl, maxX: x + hl, minZ: z - hw, maxZ: z + hw, top: 1.8, car: true } : { minX: x - hw, maxX: x + hw, minZ: z - hl, maxZ: z + hl, top: 1.8, car: true });
         }
       }
     }
