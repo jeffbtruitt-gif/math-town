@@ -162,6 +162,20 @@ export const MP_FEATURES = [
   feat('kick', 281, -140, 0, { L: 7, H: 2.0, back: 2.2, w: 10, size: 'medium' }),
   feat('kick', 281, -118, 0, { L: 5, H: 1.2, back: 1.6, w: 9, size: 'small' }),
 ];
+// The up-slope of a dirt jump's face, like rampAt for the town's ramps: driving up it gives the car upward speed,
+// and it keeps that speed off the lip, so it gets air at ordinary speeds (a plain hill only launches you when fast).
+export function mparkLip(x, z) {
+  if (!inMpark(x, z)) return null;
+  for (const f of MP_FEATURES) {
+    if (f.kind === 'whoops' || f.size === 'landing') continue;
+    const u = (x - f.x0) * f.s + (z - f.z0) * f.c, v = (x - f.x0) * f.c - (z - f.z0) * f.s;
+    const lip = f.kind === 'table' ? 1.2 : 0; // a tabletop's flat top: keep the face's upward speed across the lip so it still launches
+    if (u <= 0.3 || u >= f.L + lip || Math.abs(v) > f.w / 2 - 0.5) continue;
+    const dh = u >= f.L ? 0 : f.H * 1.6 * Math.pow(u / f.L, 0.6) / f.L;
+    return { gx: dh * f.s, gz: dh * f.c, ramp: f };
+  }
+  return null;
+}
 export const MP_HILL = { x: 320, z: -126, r: 15, h: 5.5 };
 // Height of the course's dirt above the flat ground (0 outside the fence).
 export function mparkY(x, z) {
@@ -173,7 +187,7 @@ export function mparkY(x, z) {
     if (u <= 0 || u >= f.len || Math.abs(v) > f.w / 2 + 2) continue;
     let y;
     if (f.kind === 'kick') y = u < f.L ? f.H * Math.pow(u / f.L, 1.6) : f.H * (1 - (u - f.L) / f.back);
-    else if (f.kind === 'table') y = u < f.L ? f.H * smooth(0, f.L, u) : u < f.L + f.T ? f.H : f.H * (1 - smooth(f.L + f.T, f.len, u));
+    else if (f.kind === 'table') y = u < f.L ? (f.size === 'landing' ? f.H * smooth(0, f.L, u) : f.H * Math.pow(u / f.L, 1.6)) : u < f.L + f.T ? f.H : f.H * (1 - smooth(f.L + f.T, f.len, u));
     else y = f.H * (0.5 - 0.5 * Math.cos((2 * Math.PI * u) / f.wave)) * smooth(0, 2, u) * smooth(f.len, f.len - 2, u);
     y *= smooth(f.w / 2 + 2, f.w / 2 - 0.5, Math.abs(v)); // rounded dirt shoulders
     h = Math.max(h, y);

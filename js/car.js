@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND, surfaceLift } from './world.js';
 import { deepSea, wading, waterDepth, MOON } from './terrain.js';
-import { rampAt, RIVER as RV } from './terrain.js';
+import { rampAt, RIVER as RV, mparkLip, MPARK } from './terrain.js';
 import { buildBoatMesh, boatUpdate, boatModel } from './boat.js';
 import { inLake } from './terrain.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
@@ -665,7 +665,7 @@ export class Car {
       y = this.y + this.vy * dt; this.airPitch = this.pitch;
     }
     if (!this.air) {
-      const rp = rampAt(this.x, this.z);
+      const rp = rampAt(this.x, this.z) || (this.x > MPARK.fx0 ? mparkLip(this.x, this.z) : null); // (and the Monster Truck Park's dirt jumps)
       // keep the climbing speed from the up-slope while crossing the lip, so a fast car still takes off
       if (rp) { const v = rp.gx * this.vx + rp.gz * this.vz; if (v > 0 || this.rampVy <= 0) this.rampVy = v; this.prevGv = undefined; }
       else if (dt && !this.air) {
