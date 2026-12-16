@@ -41,6 +41,8 @@ import { Mood } from './mood.js';
 import { store, getFamilyCode, setFamilyCode, newSave, createFamilyCode, checkParentPassword } from './save.js';
 import * as UI from './ui.js';
 import { MoonMission } from './moon.js';
+import { DirtPark } from './dirtpark.js';
+import { MPARK, MP_HILL } from './terrain.js';
 import { Yen } from './yen.js';
 import { trackActivity } from './activity.js';
 import { MOON } from './terrain.js';
@@ -48,7 +50,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 15 · build 150'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 15 · build 151'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -359,6 +361,7 @@ const input = { up: false, down: false, left: false, right: false, brake: false,
 let camMode = 0;
 const moon = safe('build moon mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay, renderer, camera }));
 const mars = safe('build mars mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay, renderer, camera, kind: 'mars' }));
+const dirtPark = safe('build monster truck park', () => new DirtPark({ scene, game, car, colliders: world.colliders, sfx }));
 const inSpace = () => !!((moon && moon.inSpace) || (mars && mars.inSpace));
 colliders = baseColliders.slice(); // (now with the launch pad and the Moon's edges)
 window.__mtMoon = moon; window.__mtMars = mars; // for tests
@@ -500,7 +503,7 @@ const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 const mm = $('#minimap'); const mctx = mm.getContext('2d');
 const MM = 180;
 const mapView = (x0, x1, z0, z1) => ({ s: MM / Math.max(x1 - x0, z1 - z0), xc: (x0 + x1) / 2, zc: (z0 + z1) / 2 });
-const VIEW_TOWN = mapView(-255, 296, -391, 275), VIEW_SEA = mapView(-260, 470, -455, 280); // the sea view shows the islands too
+const VIEW_TOWN = mapView(-255, 400, -391, 275), VIEW_SEA = mapView(-260, 470, -455, 280); // the sea view shows the islands too
 let MV = VIEW_TOWN, MS = MV.s;
 const toMM = (x, z) => [MM / 2 - (x - MV.xc) * MV.s, MM / 2 - (z - MV.zc) * MV.s]; // flipped so "forward" matches the chase view from home
 // The roads never change, so draw them once.
@@ -557,6 +560,17 @@ for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
     c.fillStyle = 'rgba(230,206,150,0.97)'; c.beginPath(); c.arc(x, y, I.r * MS, 0, 7); c.fill();
     c.fillStyle = 'rgba(124,195,106,0.97)'; c.beginPath(); c.arc(x, y, (I.r - 14) * MS, 0, 7); c.fill();
   }
+  { // the Monster Truck Park: its land, the causeway and the dirt course (Dec 15 2026)
+    const R = MPARK.road; c.fillStyle = 'rgba(230,206,150,0.97)';
+    { const [a, b] = toMM(MPARK.x + MPARK.half, MPARK.z + MPARK.half), [d, e] = toMM(MPARK.x - MPARK.half, MPARK.z - MPARK.half); c.fillRect(a, b, d - a, e - b); }
+    c.fillStyle = 'rgba(124,195,106,0.97)';
+    { const [a, b] = toMM(MPARK.x + MPARK.half - 10, MPARK.z + MPARK.half - 10), [d, e] = toMM(MPARK.x - MPARK.half + 10, MPARK.z - MPARK.half + 10); c.fillRect(a, b, d - a, e - b); }
+    c.fillStyle = '#a0703f';
+    { const [a, b] = toMM(MPARK.fx1, MPARK.fz1), [d, e] = toMM(MPARK.fx0, MPARK.fz0); c.fillRect(a, b, d - a, e - b); }
+    c.fillStyle = '#4a4f57';
+    { const [a, b] = toMM(R.x1, R.z + R.half), [d, e] = toMM(R.x0, R.z - R.half); c.fillRect(a, b, d - a, e - b); }
+    const [tx, ty] = toMM(MP_HILL.x, MP_HILL.z); c.font = '13px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🛻', tx, ty);
+  }
   c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const d of DOCKS) { const [x, y] = toMM(d.land.x, d.land.z); c.fillText('⛵', x, y); }
   for (const [px, pz] of [[-60, -250], [585, 322]]) { const [x, y] = toMM(px, pz); c.fillText('🚀', x, y); } // Moon and Mars rockets
@@ -609,6 +623,7 @@ function enterStation() {
   if (UI.modalOpen()) return;
   if (moon && moon.useKey()) return;
   if (mars && mars.useKey()) return;
+  if (dirtPark && dirtPark.useKey()) return;
   if (useDock()) return;
   if (nearFish) { if (race.state === 'racing') race.stop(); car.vx = car.vz = 0; UI.openFishing(game, nearFish); return; }
   if (!nearStation) return;
@@ -981,7 +996,7 @@ function frame(now) {
     }
     safe('wake', () => { wake.update(dt, car); });
     const prompt = $('#prompt');
-    const moonPrompt = (moon && moon.promptHTML()) || (mars && mars.promptHTML());
+    const moonPrompt = (moon && moon.promptHTML()) || (mars && mars.promptHTML()) || (dirtPark && dirtPark.promptHTML());
     if (moonPrompt && !UI.modalOpen()) { prompt.innerHTML = moonPrompt; prompt.classList.add('show'); }
     else if (nearDock && !UI.modalOpen()) {
       prompt.innerHTML = car.boat ? `⛵ <b>${nearDock.name} dock</b>: press <kbd>E</kbd> to ${car.boatKind && car.boatKind !== 'ferry' ? 'get back in your car' : 'drive off the boat'}` : (game.save.boats && game.save.boats.use && game.save.boats.use !== 'ferry' ? `${BOATS[game.save.boats.use].icon} <b>Boat dock</b>: press <kbd>E</kbd> to take your ${BOATS[game.save.boats.use].name}` : `⛵ <b>Boat dock</b>: press <kbd>E</kbd> to drive onto the boat`);
@@ -1013,6 +1028,7 @@ function frame(now) {
     if (!inSpace()) safe('day/night', () => dayNight.update(dt, car));
     safe('moon', () => moon && moon.update(dt, now));
     safe('mars', () => mars && mars.update(dt, now));
+    safe('monster truck park', () => dirtPark && dirtPark.update(dt));
     safe('yen', () => yen && yen.update(dt, car, now));
     safe('fireworks', () => fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 }));
     safe('sky life', () => skyLife.update(dt, now / 1000));

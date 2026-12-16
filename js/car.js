@@ -536,6 +536,7 @@ export class Car {
     if (this.air && this.y - heightAt(this.x, this.z) > 1.1) { smalls = []; movers = []; } // jumping over traffic and lamp posts
     const flying = this.air && this.y - heightAt(this.x, this.z) > 0.4;
     for (const b of colliders) {
+      if (b.off) continue; // switched off (an open gate)
       if (flying && b.river) continue; // sail over the river bank
       if (b.top !== undefined && this.y > b.top) continue; // high enough to clear it: fly right over (buildings, parked cars)
       if (b.water && this.tune.crusher) continue; // monster trucks splash through ponds

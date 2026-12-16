@@ -17,7 +17,7 @@ import { makePortal } from './portal.js';
 
 import { CAMPUS, inCampus, campusBlock } from './terrain.js';
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS, CLOSED_STUB, MOON } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS, CLOSED_STUB, MOON, onCauseway, inMpark, MPARK } from './terrain.js';
 import { buildSouthCity } from './southcity.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
@@ -86,6 +86,7 @@ export function isRoad(x, z) {
   if (rampAt(x, z) || onRunway(x, z)) return true; // full grip and speed on the jumps
   if (x > PIER.x0 && pierAt(x, z) !== null) return true; // the pier's boardwalk
   if (x > LOOP.x - 45 && x < LOOP.x + 25 && Math.abs(z - LOOP.z) < LOOP.w) return true; // the loop's paved run-up
+  if (onCauseway(x, z)) return true; // the causeway out to the Monster Truck Park
   const lim = WORLD_HALF + ROAD_HALF + SIDEWALK;
   const edge = ROAD_HALF + SIDEWALK;
   if (x < GRID_WEST - SIDEWALK) return highRoadDist(x, z) < 6.5 || isHomeLot(x, z);
@@ -553,7 +554,7 @@ const M = {
 };
 const flower = (c) => () => mat(c);
 
-function labelSprite(text, bg = '#ffffff', fg = '#1b1b1b', scale = 1) {
+export function labelSprite(text, bg = '#ffffff', fg = '#1b1b1b', scale = 1) {
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d');
   ctx.font = 'bold 56px system-ui, sans-serif';
@@ -1451,7 +1452,8 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
-  foliage.skip = (x, z) => inRampLane(x, z) || QUICK_FIX.some((q) => { const f = (x - q.x) * q.fx + (z - q.z) * q.fz, sd = Math.abs((x - q.x) * q.fz - (z - q.z) * q.fx); return sd < 8 && f > -20 && f < 4; }) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14);
+  foliage.skip = (x, z) => inRampLane(x, z) || QUICK_FIX.some((q) => { const f = (x - q.x) * q.fx + (z - q.z) * q.fz, sd = Math.abs((x - q.x) * q.fz - (z - q.z) * q.fx); return sd < 8 && f > -20 && f < 4; }) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14)
+    || inMpark(x, z, 8) || (x > MPARK.road.x0 - 4 && x < MPARK.road.x1 && Math.abs(z - MPARK.road.z) < MPARK.road.half + 5); // the Monster Truck Park and its causeway
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
   STREET = new NearInstances(100);
@@ -2455,7 +2457,8 @@ export function buildWorld(scene, renderer) {
   // edge: true = the water's edge. It stops the car with a splash but never does crash damage.
   const ES = E + SOUTH.ext; // the south shore is further out since the island grew
   colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -ES - 5, maxZ: E + 5, edge: true });
-  colliders.push({ minX: E, maxX: E + 5, minZ: -ES - 5, maxZ: PIER.plat.z0, edge: true }, { minX: E, maxX: E + 5, minZ: PIER.plat.z1, maxZ: E + 5, edge: true }); // a gap for the pier
+  const mpGap = [MPARK.z - MPARK.half - 14, MPARK.z + MPARK.half + 14]; // a gap for the causeway out to the Monster Truck Park (the deep-water check guards the sea there)
+  colliders.push({ minX: E, maxX: E + 5, minZ: -ES - 5, maxZ: mpGap[0], edge: true }, { minX: E, maxX: E + 5, minZ: mpGap[1], maxZ: PIER.plat.z0, edge: true }, { minX: E, maxX: E + 5, minZ: PIER.plat.z1, maxZ: E + 5, edge: true }); // a gap for the pier
   colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -ES - 5, maxZ: -ES, edge: true });
   colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5, edge: true }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5, edge: true }); // the forest mountain stays open
 
