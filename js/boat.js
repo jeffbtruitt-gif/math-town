@@ -241,7 +241,7 @@ export function boatUpdate(car, dt, input) {
   const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
   const nx = car.x + fx * v * dt, nz = car.z + fz * v * dt;
   // stay in deep enough water (the front of the boat checks ahead too)
-  const ok = (x, z) => terrainY(x, z) < -1.4 && Math.abs(x) < 680 && Math.abs(z) < 680 && !(x > PIER.x0 && pierAt(x, z) !== null);
+  const ok = (x, z) => terrainY(x, z) < -1.4 && x > -680 && x < 860 && Math.abs(z) < 680 && !(x > PIER.x0 && pierAt(x, z) !== null);
   let hit = 0;
   if (ok(nx, nz) && ok(nx + fx * 5 * Math.sign(v || 1), nz + fz * 5 * Math.sign(v || 1))) { car.x = nx; car.z = nz; }
   else { hit = Math.abs(v); v = -v * 0.25; }

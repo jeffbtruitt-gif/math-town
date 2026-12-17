@@ -16,6 +16,7 @@ import { Knockables } from './knockables.js';
 import { makePortal } from './portal.js';
 
 import { CAMPUS, inCampus, campusBlock } from './terrain.js';
+import { trackAt, trackDist } from './mpark.js';
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
   smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS, CLOSED_STUB, MOON, onCauseway, inMpark, MPARK, openSea } from './terrain.js';
 import { buildSouthCity } from './southcity.js';
@@ -1453,7 +1454,7 @@ const faceFor = (oz) => (oz >= 0 ? 1 : -1); // buildings face the nearest road
 export function buildWorld(scene, renderer) {
   const foliage = new Foliage(scene, renderer);
   foliage.skip = (x, z) => inRampLane(x, z) || QUICK_FIX.some((q) => { const f = (x - q.x) * q.fx + (z - q.z) * q.fz, sd = Math.abs((x - q.x) * q.fz - (z - q.z) * q.fx); return sd < 8 && f > -20 && f < 4; }) || (x > 184 && Math.abs(z - PIER.z) < PIER.half + 3) || (Math.abs(x - WASH.x) < 9 && Math.abs(z - WASH.z) < WASH.len / 2 + 14) || (Math.abs(x - LOOP.x) < 50 && Math.abs(z - LOOP.z) < 14)
-    || inMpark(x, z, 8) || (x > MPARK.road.x0 - 4 && x < MPARK.road.x1 && Math.abs(z - MPARK.road.z) < MPARK.road.half + 5); // the Monster Truck Park and its causeway
+    || !!trackAt(x, z) || (x > MPARK.road.x0 - 4 && x < MPARK.road.x1 && Math.abs(z - MPARK.road.z) < MPARK.road.half + 5); // the Monster Truck Park and its causeway
   FOLIAGE = foliage;
   DT = kitReady() ? new Downtown() : null;
   STREET = new NearInstances(100);
@@ -1559,7 +1560,7 @@ export function buildWorld(scene, renderer) {
   {
     const hz = seeded(5150), haze = new THREE.Color('#9fb6c8');
     const isleMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
-    const spots = [[-0.35, 1000, 120, 70], [0.25, 1060, 80, 46], [1.05, 980, 150, 88], [2.3, 1040, 110, 60], [3.0, 1000, 70, 38], [4.0, 1080, 130, 75], [5.2, 1020, 90, 52]];
+    const spots = [[-0.35, 1230, 120, 80], [0.25, 1060, 80, 46], [1.05, 980, 150, 88], [2.3, 1040, 110, 60], [3.0, 1000, 70, 38], [4.0, 1080, 130, 75], [5.2, 1020, 90, 52]];
     for (const [ang, dist, rad, h] of spots) {
       const geo = new THREE.SphereGeometry(1, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2);
       const pos = geo.attributes.position, col = []; // a dome pulled into a ridge of peaks
@@ -2137,7 +2138,7 @@ export function buildWorld(scene, renderer) {
     const brng = seeded(7171), W = RIVER.water, picked = { coast: [], pebbles: [], shell: [], drift: [] };
     const want = { coast: [0, 16], pebbles: [0, 12], shell: [300, 4], drift: [45, 22] }; // how many, how far apart
     const clear = (x, z) => !isRoad(x, z) && !(x > 184 && Math.abs(z - PIER.z) < PIER.half + 8) && !(x < ISLAND.town && Math.abs(z - RIVER.z) < 26)
-      && !DOCKS.some((d) => Math.hypot(x - d.land.x, z - d.land.z) < 22 || Math.hypot(x - d.water.x, z - d.water.z) < 22);
+      && !DOCKS.some((d) => Math.hypot(x - d.land.x, z - d.land.z) < 22 || Math.hypot(x - d.water.x, z - d.water.z) < 22) && !(x > MPARK.fx0 - 8 && trackAt(x, z));
     const far = (list, x, z, gap) => list.every(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 > gap * gap);
     for (let i = 0; i < 60000; i++) {
       const x = (brng() - 0.5) * 1380, z = (brng() - 0.5) * 1380, y = terrainY(x, z);
@@ -2178,6 +2179,13 @@ export function buildWorld(scene, renderer) {
       const a = brng() * 6.283, r = Math.sqrt(brng()) * (I.r - 14), x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r, y = terrainY(x, z);
       if (r < 26 || y < W + 0.6 || isRoad(x, z) || inRampLane(x, z) || !clear(x, z) || sandAt(x, z, y) > 0.5) continue; // not on the bank's plaza
       grassSpots.push([x, z, y + 0.02, 0.6 + brng() * 0.6]);
+    }
+    // the Monster Truck Park: palms, bushes and grass on the land inside and around the circuit
+    for (let i = 0, trees = []; i < 1500; i++) {
+      const x = MPARK.fx0 + brng() * (MPARK.fx1 - MPARK.fx0), z = MPARK.fz0 + brng() * (MPARK.fz1 - MPARK.fz0);
+      if (!inMpark(x, z, -4) || trackAt(x, z) || (x < 305 && Math.abs(z - MPARK.gateZ) < 18)) continue;
+      grassSpots.push([x, z, 0.02, 0.6 + brng() * 0.6]);
+      if (trees.length < 130 && far(trees, x, z, 11) && trackDist(x, z) > 20) { trees.push([x, z]); const k = brng(); foliage.add(k < 0.6 ? 'palm' : k < 0.9 ? 'bush' : 'flower', x, z, 0, 0.9 + brng() * 0.5); }
     }
     // tufts of dune grass where the sand starts to turn to soil
     for (let i = 0, made = 0; i < 40000 && made < 900; i++) {
@@ -2314,7 +2322,7 @@ export function buildWorld(scene, renderer) {
     const raw = new Float32Array(SHIP_N);
     for (let i = 0; i < SHIP_N; i++) {
       const a = i / SHIP_N * Math.PI * 2, cx = Math.cos(a), sz = Math.sin(a); let last = 200;
-      for (let r = 200; r <= 650; r += 4) {
+      for (let r = 200; r <= 860; r += 4) {
         const x = cx * r, z = sz * r;
         if (ISLES.some((q) => Math.hypot(x - q.x, z - q.z) < q.r + 40)) continue; // the far islands sit well off this course
         if (terrainY(x, z) > -3.1 || pierAt(x, z) !== null) last = r; // land, sand or shallows the hull would scrape
@@ -2356,7 +2364,7 @@ export function buildWorld(scene, renderer) {
       for (const sg of [main, jib]) { const m = new THREE.Mesh(sg, sailM); m.rotation.y = 0.25; g.add(m); }
       g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       scene.add(g);
-      sails.push({ g, R: 570 + (i % 3) * 90 + i * 12, a0: i * 1.05 + 0.4, w: (i % 2 ? 1 : -1) * (0.006 + i * 0.0007) });
+      sails.push({ g, L, R: 570 + (i % 3) * 90 + i * 12, a0: i * 1.05 + 0.4, w: (i % 2 ? 1 : -1) * (0.006 + i * 0.0007) });
     }
   }
   // Dolphins: two little pods leaping out of the deep water off the islands every few seconds
@@ -2406,7 +2414,7 @@ export function buildWorld(scene, renderer) {
       D.g.rotation.y = Math.PI - a; // nose (-z) along the direction of travel
       D.g.rotation.x = Math.cos(cyc * Math.PI) * 0.75; // nose up going out, nose down diving back in
     }
-    for (const b of sails) { const a = b.a0 + t * b.w; b.g.position.set(Math.cos(a) * b.R, RIVER.water - 0.55 + Math.sin(t * 0.8 + b.a0) * 0.15, Math.sin(a) * b.R); b.g.rotation.set(Math.sin(t * 0.6 + b.a0) * 0.04, Math.atan2(-Math.sin(a) * Math.sign(b.w), Math.cos(a) * Math.sign(b.w)), 0.12 * Math.sign(b.w) + Math.sin(t * 0.7) * 0.03); }
+    for (const b of sails) { const a = b.a0 + t * b.w, [sx, sz] = shipAt(a), R = Math.max(b.R, Math.hypot(sx, sz) + 40 + b.L); b.g.position.set(Math.cos(a) * R, RIVER.water - 0.55 + Math.sin(t * 0.8 + b.a0) * 0.15, Math.sin(a) * R); b.g.rotation.set(Math.sin(t * 0.6 + b.a0) * 0.04, Math.atan2(-Math.sin(a) * Math.sign(b.w), Math.cos(a) * Math.sign(b.w)), 0.12 * Math.sign(b.w) + Math.sin(t * 0.7) * 0.03); }
     buoys.forEach((b, i) => { b.position.y = RIVER.water - 0.3 + Math.sin(t * 1.3 + i) * 0.2; b.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.12; });
     for (const d of ducks) { const [x, z, ry] = d.path(t); d.o.position.set(x, d.y + Math.sin(t * 1.7) * 0.1, z); d.o.rotation.y = ry; d.o.rotation.z = Math.sin(t * 1.1) * 0.06; }
     if (chest) {
@@ -2463,7 +2471,7 @@ export function buildWorld(scene, renderer) {
   // edge: true = the water's edge. It stops the car with a splash but never does crash damage.
   const ES = E + SOUTH.ext; // the south shore is further out since the island grew
   colliders.push({ minX: -EW - 5, maxX: -EW, minZ: -ES - 5, maxZ: E + 5, edge: true });
-  const mpGap = [MPARK.z - MPARK.half - 14, MPARK.z + MPARK.half + 14]; // a gap for the causeway out to the Monster Truck Park (the deep-water check guards the sea there)
+  const mpGap = [-205, -45]; // a gap for the causeway out to the Monster Truck Park (the deep-water check guards the sea there)
   colliders.push({ minX: E, maxX: E + 5, minZ: -ES - 5, maxZ: mpGap[0], edge: true }, { minX: E, maxX: E + 5, minZ: mpGap[1], maxZ: PIER.plat.z0, edge: true }, { minX: E, maxX: E + 5, minZ: PIER.plat.z1, maxZ: E + 5, edge: true }); // a gap for the pier
   colliders.push({ minX: -EW - 5, maxX: E + 5, minZ: -ES - 5, maxZ: -ES, edge: true });
   colliders.push({ minX: -EW - 5, maxX: FOREST.x0, minZ: E, maxZ: E + 5, edge: true }, { minX: FOREST.x1, maxX: E + 5, minZ: E, maxZ: E + 5, edge: true }); // the forest mountain stays open

@@ -42,7 +42,8 @@ import { store, getFamilyCode, setFamilyCode, newSave, createFamilyCode, checkPa
 import * as UI from './ui.js';
 import { MoonMission } from './moon.js';
 import { DirtPark } from './dirtpark.js';
-import { MPARK, MP_HILL } from './terrain.js';
+import { MPARK, inMpark } from './terrain.js';
+import { TRACK, MP_START, trackPoint, trackAt, MP_FEATURES } from './mpark.js';
 import { Yen } from './yen.js';
 import { prizeQuiz } from './prizequiz.js';
 import { trackActivity } from './activity.js';
@@ -51,7 +52,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 16 · build 155'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 16 · build 156'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -220,7 +221,7 @@ const stunts = new Stunts(scene, world.colliders);
 const snow = new Snow(scene);
 const finds = new Finds(scene, world.colliders, world.smalls);
 // extras: if one of these ever fails to build, the game still starts without it
-const nearGrass = safe('build close-up grass', () => new NearGrass(scene, world.grassSpots || [], { isRoad })) || { update() {} };
+const nearGrass = safe('build close-up grass', () => new NearGrass(scene, world.grassSpots || [], { isRoad: (x, z) => isRoad(x, z) || (x > MPARK.fx0 && !!trackAt(x, z)) })) || { update() {} };
 const animals = safe('build animals', () => new Animals(scene)) || { update() {} };
 const fishing = safe('build fishing', () => new Fishing(scene)) || { update() {} };
 let nearFish = null;
@@ -362,12 +363,12 @@ const input = { up: false, down: false, left: false, right: false, brake: false,
 let camMode = 0;
 const moon = safe('build moon mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay, renderer, camera }));
 const mars = safe('build mars mission', () => new MoonMission({ scene, game, car, sun, hemi, dayNight, colliders: world.colliders, sfx, getTime: () => timeOfDay, renderer, camera, kind: 'mars' }));
-const dirtPark = safe('build monster truck park', () => new DirtPark({ scene, game, car, colliders: world.colliders, sfx }));
+const dirtPark = safe('build monster truck park', () => new DirtPark({ scene, game, car, colliders: world.colliders, sfx, smalls: world.smalls }));
 const inSpace = () => !!((moon && moon.inSpace) || (mars && mars.inSpace));
 colliders = baseColliders.slice(); // (now with the launch pad and the Moon's edges)
 window.__mtMoon = moon; window.__mtMars = mars; // for tests
 const yen = safe('build yen', () => new Yen(scene, game, heightAt));
-window.__mtYen = yen; // for tests
+window.__mtYen = yen; window.__mtPark = dirtPark; // for tests
 window.addEventListener('keydown', (e) => {
   if (UI.modalOpen()) {
     if (e.key === 'Escape') UI.closeModal();
@@ -504,13 +505,14 @@ const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 const mm = $('#minimap'); const mctx = mm.getContext('2d');
 const MM = 180;
 const mapView = (x0, x1, z0, z1) => ({ s: MM / Math.max(x1 - x0, z1 - z0), xc: (x0 + x1) / 2, zc: (z0 + z1) / 2 });
-const VIEW_TOWN = mapView(-255, 400, -391, 275), VIEW_SEA = mapView(-260, 470, -455, 280); // the sea view shows the islands too
+const VIEW_TOWN = mapView(-255, 400, -391, 275), VIEW_SEA = mapView(-260, 700, -455, 380), VIEW_PARK = mapView(255, 663, -411, -61); // the sea view shows the islands too; the park gets its own map of the circuit
 let MV = VIEW_TOWN, MS = MV.s;
 const toMM = (x, z) => [MM / 2 - (x - MV.xc) * MV.s, MM / 2 - (z - MV.zc) * MV.s]; // flipped so "forward" matches the chase view from home
 // The roads never change, so draw them once.
 const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = MM;
 const mmSea = document.createElement('canvas'); mmSea.width = mmSea.height = MM;
-for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
+const mmPark = document.createElement('canvas'); mmPark.width = mmPark.height = MM;
+for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA], [mmPark, VIEW_PARK]]) {
   MV = view; MS = view.s;
   const c = cv.getContext('2d');
   c.fillStyle = 'rgba(61,159,214,0.95)'; c.fillRect(0, 0, MM, MM); // the sea
@@ -561,16 +563,17 @@ for (const [cv, view] of [[mmBase, VIEW_TOWN], [mmSea, VIEW_SEA]]) {
     c.fillStyle = 'rgba(230,206,150,0.97)'; c.beginPath(); c.arc(x, y, I.r * MS, 0, 7); c.fill();
     c.fillStyle = 'rgba(124,195,106,0.97)'; c.beginPath(); c.arc(x, y, (I.r - 14) * MS, 0, 7); c.fill();
   }
-  { // the Monster Truck Park: its land, the causeway and the dirt course (Dec 15 2026)
-    const R = MPARK.road; c.fillStyle = 'rgba(230,206,150,0.97)';
-    { const [a, b] = toMM(MPARK.x + MPARK.half, MPARK.z + MPARK.half), [d, e] = toMM(MPARK.x - MPARK.half, MPARK.z - MPARK.half); c.fillRect(a, b, d - a, e - b); }
-    c.fillStyle = 'rgba(124,195,106,0.97)';
-    { const [a, b] = toMM(MPARK.x + MPARK.half - 10, MPARK.z + MPARK.half - 10), [d, e] = toMM(MPARK.x - MPARK.half + 10, MPARK.z - MPARK.half + 10); c.fillRect(a, b, d - a, e - b); }
-    c.fillStyle = '#a0703f';
-    { const [a, b] = toMM(MPARK.fx1, MPARK.fz1), [d, e] = toMM(MPARK.fx0, MPARK.fz0); c.fillRect(a, b, d - a, e - b); }
-    c.fillStyle = '#4a4f57';
-    { const [a, b] = toMM(R.x1, R.z + R.half), [d, e] = toMM(R.x0, R.z - R.half); c.fillRect(a, b, d - a, e - b); }
-    const [tx, ty] = toMM(MP_HILL.x, MP_HILL.z); c.font = '13px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🛻', tx, ty);
+  { // the Monster Truck Park: its land, the causeway and the dirt circuit
+    const R = MPARK.road, box = (x0, x1, z0, z1, col) => { const [a, b] = toMM(x1, z1), [d, e] = toMM(x0, z0); c.fillStyle = col; c.fillRect(a, b, d - a, e - b); };
+    for (const r of MPARK.rects) box(r.x0 - 16, r.x1 + 16, r.z0 - 16, r.z1 + 16, 'rgb(230,206,150)');
+    for (const r of MPARK.rects) box(r.x0 - 5, r.x1 + 5, r.z0 - 5, r.z1 + 5, 'rgb(124,195,106)');
+    box(R.x0, R.x1, R.z - R.half, R.z + R.half, '#4a4f57');
+    c.strokeStyle = '#a0703f'; c.lineWidth = Math.max(3, MPARK.W * 2 * MS); c.beginPath();
+    TRACK.pts.forEach((p, i) => { if (i % 4) return; const [x, y] = toMM(p.x, p.z); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); c.stroke();
+    if (view === VIEW_PARK) {
+      for (const f of MP_FEATURES) if (f.kind === 'kick' || f.kind === 'table') { const p = trackPoint(f.s0 + f.L), [x, y] = toMM(p.x, p.z); c.fillStyle = '#ff9800'; c.beginPath(); c.arc(x, y, f.size === 'big' ? 3.4 : 2, 0, 7); c.fill(); }
+      const p = trackPoint(MP_START), [x, y] = toMM(p.x, p.z); c.font = '13px system-ui'; c.fillText('🏁', x, y);
+    } else { const [tx, ty] = toMM(350, -150); c.font = '13px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🛻', tx, ty); }
   }
   c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const d of DOCKS) { const [x, y] = toMM(d.land.x, d.land.z); c.fillText('⛵', x, y); }
@@ -580,10 +583,10 @@ MV = VIEW_TOWN; MS = MV.s;
 function drawMinimap() {
   mm.style.visibility = car.x > MOON.x0 ? 'hidden' : '';
   if (car.x > MOON.x0) return;
-  const sea = car.boat || !!onIsle(car.x, car.z);
-  MV = sea ? VIEW_SEA : VIEW_TOWN; MS = MV.s;
+  const sea = car.boat || !!onIsle(car.x, car.z), inPark = !car.boat && inMpark(car.x, car.z, 4);
+  MV = inPark ? VIEW_PARK : sea ? VIEW_SEA : VIEW_TOWN; MS = MV.s;
   mctx.clearRect(0, 0, MM, MM);
-  mctx.drawImage(sea ? mmSea : mmBase, 0, 0);
+  mctx.drawImage(inPark ? mmPark : sea ? mmSea : mmBase, 0, 0);
   mctx.fillStyle = '#ffd23f';
   { const ng = race.nextGate(); const [gx, gy] = toMM(ng.x, ng.z); mctx.save(); mctx.fillStyle = race.state === 'racing' ? '#ffeb3b' : '#ffffff'; mctx.strokeStyle = '#111'; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(gx, gy, race.state === 'racing' ? 6 : 4.5, 0, 7); mctx.fill(); mctx.stroke(); mctx.fillStyle = '#111'; mctx.font = 'bold 8px sans-serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('🏁', gx, gy - 9); mctx.restore(); }
   for (const p of pickups) if (p.mesh.visible && p.yAbs === undefined) { const [x, y] = toMM(p.x, p.z); mctx.fillRect(x - 1, y - 1, 2, 2); }

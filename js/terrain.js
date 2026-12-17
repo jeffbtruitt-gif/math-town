@@ -2,6 +2,7 @@
 // ("the Heights") with its own winding roads, cul-de-sacs and house lots.
 // Everything here is pure math (no meshes), so cars, traffic and the world builder all agree.
 import * as THREE from 'three';
+import { MPARK, inMpark, mparkY, mparkLip, mparkSand, mparkLandY, onCauseway } from './mpark.js';
 
 export const ROAD_HALF = 7;
 export const SIDEWALK = 3;
@@ -117,87 +118,8 @@ export function islandPoint(a, rr) {
   return [x, z];
 }
 
-// ---------- Monster Truck Park (Dec 15 2026): new land east of town, reached by a causeway off the z = -150 road ----------
-// A dirt BMX-style course inside a fence: kickers of different sizes, a tabletop, a big double, a whoops section
-// (a row of bumps) and a dirt hill in the middle. The gate needs a monster truck or an SUV and two right answers.
-export const MPARK = {
-  x: 320, z: -125, half: 66,                     // the new land (a rounded square)
-  fx0: 268, fx1: 372, fz0: -178, fz1: -72,       // the fence
-  gateZ: -150, gateHalf: 7,                       // the gate, in the west fence
-  road: { z: -150, x0: 166, x1: 268, half: 7 },  // the causeway road from the east end of the z = -150 street
-};
-const proundD = (x, z) => { const p = 6; return Math.pow(Math.pow(Math.abs(x), p) + Math.pow(Math.abs(z), p), 1 / p); };
-// Height of the park's land and the causeway (-99 far away): flat ground, a sandy rim, then down into the sea.
-export function mparkLandY(x, z) {
-  if (x < 150 || x > 420 || z < -230 || z > -20) return -99;
-  const P = MPARK, d = proundD(x - P.x, z - P.z);
-  let y = d < P.half - 10 ? 0 : -0.25 * smooth(P.half - 10, P.half, d) - 3.6 * smooth(P.half, P.half + 28, d);
-  if (x > 160 && x < P.x) { const dz = Math.abs(z - P.road.z); y = Math.max(y, dz < 10 ? 0 : -0.25 * smooth(10, 14, dz) - 3.6 * smooth(14, 32, dz)); }
-  return y;
-}
-export function mparkSand(x, z) {
-  if (x < 150 || x > 420 || z < -230 || z > -20) return 0;
-  const P = MPARK, d = proundD(x - P.x, z - P.z);
-  let s = smooth(P.half - 16, P.half - 8, d); // a sandy rim round the new land
-  if (x > 160 && x < P.x - P.half + 12 && Math.abs(z - P.road.z) < 16) s = 1; // the causeway is a sand spit
-  return s;
-}
-export const onCauseway = (x, z) => x >= MPARK.road.x0 && x <= MPARK.road.x1 && Math.abs(z - MPARK.road.z) <= MPARK.road.half;
-export const inMpark = (x, z, m = 0) => x > MPARK.fx0 - m && x < MPARK.fx1 + m && z > MPARK.fz0 - m && z < MPARK.fz1 + m;
-// The course features. a = the heading you ride over it (0 = +z, PI/2 = +x).
-const feat = (kind, x0, z0, a, o) => { const f = { kind, x0, z0, a, s: Math.sin(a), c: Math.cos(a), ...o }; f.len = kind === 'table' ? f.L + f.T + f.D : kind === 'whoops' ? f.len : f.L + f.back; return f; };
-export const MP_FEATURES = [
-  // north straight, riding east: two small kickers, a medium one, then a tabletop
-  feat('kick', 283, -86, Math.PI / 2, { L: 5, H: 1.1, back: 1.6, w: 9, size: 'small' }),
-  feat('kick', 298, -86, Math.PI / 2, { L: 5.5, H: 1.4, back: 1.8, w: 9, size: 'small' }),
-  feat('kick', 314, -86, Math.PI / 2, { L: 8, H: 2.4, back: 2.4, w: 10, size: 'medium' }),
-  feat('table', 334, -86, Math.PI / 2, { L: 7, H: 2.2, T: 7, D: 7, w: 10, size: 'tabletop' }),
-  // east straight, riding south: the BIG jump and its landing hill, then a medium kicker
-  feat('kick', 358, -96, Math.PI, { L: 13, H: 4.6, back: 2.8, w: 12, size: 'big' }),
-  feat('table', 358, -128, Math.PI, { L: 3, H: 2.6, T: 2, D: 12, w: 13, size: 'landing' }),
-  feat('kick', 358, -150, Math.PI, { L: 7, H: 2.2, back: 2.2, w: 10, size: 'medium' }),
-  // south straight, riding west: the whoops (a row of bumps)
-  feat('whoops', 350, -166, -Math.PI / 2, { len: 58, wave: 5.2, H: 0.8, w: 13, size: 'bumps' }),
-  // west straight, riding north: a medium kicker and a small one
-  feat('kick', 281, -140, 0, { L: 7, H: 2.0, back: 2.2, w: 10, size: 'medium' }),
-  feat('kick', 281, -118, 0, { L: 5, H: 1.2, back: 1.6, w: 9, size: 'small' }),
-];
-// The up-slope of a dirt jump's face, like rampAt for the town's ramps: driving up it gives the car upward speed,
-// and it keeps that speed off the lip, so it gets air at ordinary speeds (a plain hill only launches you when fast).
-export function mparkLip(x, z) {
-  if (!inMpark(x, z)) return null;
-  for (const f of MP_FEATURES) {
-    if (f.kind === 'whoops' || f.size === 'landing') continue;
-    const u = (x - f.x0) * f.s + (z - f.z0) * f.c, v = (x - f.x0) * f.c - (z - f.z0) * f.s;
-    const lip = f.kind === 'table' ? 1.2 : 0; // a tabletop's flat top: keep the face's upward speed across the lip so it still launches
-    if (u <= 0.3 || u >= f.L + lip || Math.abs(v) > f.w / 2 - 0.5) continue;
-    const dh = u >= f.L ? 0 : f.H * 1.6 * Math.pow(u / f.L, 0.6) / f.L;
-    return { gx: dh * f.s, gz: dh * f.c, ramp: f };
-  }
-  return null;
-}
-export const MP_HILL = { x: 320, z: -126, r: 15, h: 5.5 };
-// Height of the course's dirt above the flat ground (0 outside the fence).
-export function mparkY(x, z) {
-  if (!inMpark(x, z)) return 0;
-  const P = MPARK;
-  let h = 0;
-  for (const f of MP_FEATURES) {
-    const u = (x - f.x0) * f.s + (z - f.z0) * f.c, v = (x - f.x0) * f.c - (z - f.z0) * f.s;
-    if (u <= 0 || u >= f.len || Math.abs(v) > f.w / 2 + 2) continue;
-    let y;
-    if (f.kind === 'kick') y = u < f.L ? f.H * Math.pow(u / f.L, 1.6) : f.H * (1 - (u - f.L) / f.back);
-    else if (f.kind === 'table') y = u < f.L ? (f.size === 'landing' ? f.H * smooth(0, f.L, u) : f.H * Math.pow(u / f.L, 1.6)) : u < f.L + f.T ? f.H : f.H * (1 - smooth(f.L + f.T, f.len, u));
-    else y = f.H * (0.5 - 0.5 * Math.cos((2 * Math.PI * u) / f.wave)) * smooth(0, 2, u) * smooth(f.len, f.len - 2, u);
-    y *= smooth(f.w / 2 + 2, f.w / 2 - 0.5, Math.abs(v)); // rounded dirt shoulders
-    h = Math.max(h, y);
-  }
-  const hd = Math.hypot(x - MP_HILL.x, z - MP_HILL.z);
-  if (hd < MP_HILL.r) h = Math.max(h, MP_HILL.h * (0.5 + 0.5 * Math.cos(Math.PI * hd / MP_HILL.r)));
-  // gentle rollers so the dirt isn't table-flat, fading out at the fence
-  h += 0.12 * (Math.sin(x * 0.31) * Math.sin(z * 0.27) + 1) * smooth(P.fx0, P.fx0 + 4, x) * smooth(P.fx1, P.fx1 - 4, x) * smooth(P.fz0, P.fz0 + 4, z) * smooth(P.fz1, P.fz1 - 4, z);
-  return h;
-}
+// ---------- Monster Truck Park: the land east of town and its race circuit are worked out in mpark.js ----------
+export { MPARK, inMpark, mparkY, mparkLip, mparkSand, mparkLandY, onCauseway };
 
 // Natural ground before roads and lots are levelled into it.
 export function baseY(x, z) {

@@ -4,6 +4,7 @@ import { CARS } from './data.js';
 import { isRoad, heightAt, terrainY, ISLAND, surfaceLift } from './world.js';
 import { deepSea, wading, waterDepth, MOON } from './terrain.js';
 import { rampAt, RIVER as RV, mparkLip, MPARK } from './terrain.js';
+import { inMud } from './mpark.js';
 import { buildBoatMesh, boatUpdate, boatModel } from './boat.js';
 import { inLake } from './terrain.js';
 import { MODELS, cloneModel, modelWheels } from './models.js';
@@ -367,6 +368,8 @@ export class Car {
     let maxF = T.maxSpeed * terrain * perf;
     let accel = T.accel * (onRoad ? 1 : 0.6 + T.offroad * 0.04) * Math.max(0.35, perf);
     if (!onRoad && (this.snow || 0) > 0.3) { maxF *= 1 - 0.2 * this.snow; accel *= 1 - 0.25 * this.snow; } // ploughing through snow
+    this.muddy = !this.air && this.x > MPARK.fx0 && this.x < MOON.x0 && inMud(this.x, this.z); // a mud hole on the truck course
+    if (this.muddy) { maxF *= 0.6; accel *= 0.85; }
     this.wading = !this.air && !this.boat && wading(this.x, this.z);
     if (this.wading) { // splashing through the shallows slows you a little, and more the deeper it gets
       const deep = Math.min(1, waterDepth(this.x, this.z) / 2.5);
