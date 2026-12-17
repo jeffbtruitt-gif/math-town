@@ -417,6 +417,17 @@ export function pierAt(x, z) {
 export const WADE_FLOOR = RIVER.water - 2.5;
 export const waterDepth = (x, z) => Math.max(0, RIVER.water - terrainY(x, z));
 export const deepSea = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town && terrainY(x, z) < WADE_FLOOR && !(x > PIER.x0 && pierAt(x, z) !== null);
+// The nearest spot to (cx, cz) where a whole circle of sea (radius R) is open deep water: no land, beach, causeway or
+// pier in it. Swimming things (dolphins) use it, so if new land is ever added on top of them they move out of its way.
+export function openSea(cx, cz, R, taken = []) {
+  const clear = (x, z) => {
+    if (taken.some((q) => Math.hypot(q.x - x, q.z - z) < q.R + R)) return false;
+    for (let r = R; r > 0; r -= 4) for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; if (!deepSea(x + Math.cos(a) * r, z + Math.sin(a) * r)) return false; }
+    return deepSea(x, z);
+  };
+  for (let d = 0; d < 400; d += 6) for (let i = 0, n = d ? Math.ceil(d / 2) : 1; i < n; i++) { const a = i / n * Math.PI * 2, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (clear(x, z)) return { x, z, R }; }
+  return null;
+}
 export const wading = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > ISLAND.town && terrainY(x, z) < RIVER.water - 0.05 && !(x > PIER.x0 && pierAt(x, z) !== null); // (not up on the pier's deck)
 // On the beach the cars used to ride on a flat y = 0 even where the sand dips below it; near the water they
 // now follow the sand down, so they roll into the shallows instead of hovering over them.

@@ -17,7 +17,7 @@ import { makePortal } from './portal.js';
 
 import { CAMPUS, inCampus, campusBlock } from './terrain.js';
 import { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, BX, BZ, GRID_WEST, RIVER, BRIDGE, HILL, ISLAND, HIGH, HOME_LOT, HOME_Y,
-  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS, CLOSED_STUB, MOON, onCauseway, inMpark, MPARK } from './terrain.js';
+  smooth, hump, hillAt, islandD, islandPoint, terrainY, heightAt, highRoadDist, HROADS, LOTS, FOREST, forestAt, LAKE, BULB_R, RAMPS, rampAt, groundAt, inRampLane, onRunway, PIER, pierAt, ISLES, isleSand, SOUTH, CITY, onCityPlate, onSouthRoad, SROADS, CLOSED_STUB, MOON, onCauseway, inMpark, MPARK, openSea } from './terrain.js';
 import { buildSouthCity } from './southcity.js';
 import { buildHeights } from './heights.js';
 export { ROAD_HALF, SIDEWALK, WORLD_HALF, GX, GZ, RIVER, BRIDGE, HILL, ISLAND, hump, hillAt, terrainY, heightAt };
@@ -2371,6 +2371,8 @@ export function buildWorld(scene, renderer) {
     const skin = mat('#6f8796', { roughness: 0.35, side: THREE.DoubleSide }), belly = mat('#d8e0e4', { roughness: 0.4 });
     const pods = [{ cx: 470, cz: 110, R: 40 }, { cx: 420, cz: -420, R: 46 }];
     pods.forEach((P, pi) => {
+      const spot = openSea(P.cx, P.cz, P.R + 4); if (!spot) return; // keep the whole circle in open water
+      P.cx = spot.x; P.cz = spot.z;
       for (let k = 0; k < 2; k++) {
         const g = new THREE.Group();
         const b = new THREE.Mesh(body, skin); g.add(b);

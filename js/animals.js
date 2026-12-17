@@ -3,7 +3,7 @@
 // close, so nobody ever gets hit. The first time you spot each kind, you get a little message.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt, FOREST, LAKE, RIVER, ISLAND, islandPoint, PIER } from './terrain.js';
+import { heightAt, FOREST, LAKE, RIVER, ISLAND, islandPoint, PIER, openSea } from './terrain.js';
 
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
 const M = {
@@ -234,7 +234,11 @@ export class Animals {
       this.add({ kind: 'duck', ...d, lane: i < 2 ? LAKE.r - 10 - i * 1.2 : LAKE.r - 11, ang: -i * (i < 2 ? 0.12 : 0.07) - (i >= 2 ? 0.3 : 0), dir: 1, x: LAKE.x, z: LAKE.z, h: 0 });
     });
     // dolphin pods out at sea, along the boat routes
-    for (const [px, pz] of [[318, 90], [300, -200], [360, -60], [215, -440], [395, -150]]) {
+    // (moved to the nearest open water if there's land in the way, e.g. the Monster Truck Park)
+    const pods = [];
+    for (const [wx, wz] of [[318, 90], [300, -200], [360, -60], [215, -440], [395, -150]]) {
+      const spot = openSea(wx, wz, 25, pods); if (!spot) continue;
+      pods.push(spot); const px = spot.x, pz = spot.z;
       for (let i = 0; i < 3; i++) {
         const d = buildDolphin();
         this.add({ kind: 'dolphin', ...d, cx: px, cz: pz, ang: rnd(0, 6.28) + i * 0.4, rad: rnd(14, 22), jumpT: rnd(0, 4), x: px, z: pz, h: 0 });
