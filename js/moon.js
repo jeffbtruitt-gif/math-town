@@ -68,6 +68,45 @@ function buildRocket(scale = 1, cfg = MISSIONS.moon) {
   g.scale.setScalar(scale);
   return g;
 }
+// Strap the player's own car to the side of the rocket: nose up, wheels on a rack against the hull, two orange straps.
+// The straps are fitted around the car's real shape, so they work for everything from the F1 car to the monster truck.
+const STRAP_Y = 13, STRAP_SIDE = 1.35; // how high up the rocket, and which side (radians from the front, on the camera's side)
+function strapCarTo(rocket, carMesh, neon) {
+  const car = carMesh.group; car.removeFromParent(); car.visible = true;
+  car.position.set(0, 0, 0); car.rotation.set(0, 0, 0); car.updateMatrixWorld(true);
+  carMesh.flame.visible = false; if (neon) neon.visible = false;
+  // the car's points, in its own space (x = sideways, y = up, z = forward)
+  const pts = [], v = new THREE.Vector3(); let z0 = Infinity, z1 = -Infinity, wide = 0.8;
+  car.traverse((o) => {
+    if (!o.isMesh || !o.geometry || o === neon) return;
+    for (let q = o; q && q !== car; q = q.parent) if (!q.visible) return;
+    const a = o.geometry.attributes.position, step = Math.max(1, Math.floor(a.count / 20000));
+    for (let i = 0; i < a.count; i += step) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); pts.push([v.x, v.y, v.z]); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); wide = Math.max(wide, Math.abs(v.x)); }
+  });
+  if (!pts.length) { z0 = -2.2; z1 = 2.2; }
+  const mid = (z0 + z1) / 2, len = z1 - z0, OUT = 2.25; // OUT: how far the wheels sit from the middle of the rocket
+  const mount = new THREE.Group(); mount.rotation.y = STRAP_SIDE; // (inside the mount, +z points away from the rocket)
+  car.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
+  car.position.set(0, STRAP_Y - mid, OUT); mount.add(car);
+  const strapM = new THREE.MeshStandardMaterial({ color: '#ff8f00', roughness: 0.7, side: THREE.DoubleSide }), rackM = new THREE.MeshStandardMaterial({ color: '#2b2f36', roughness: 0.5, metalness: 0.6 });
+  const own = [strapM, rackM];
+  for (const f of [-0.24, 0.24]) {
+    const at = mid + f * len, y = STRAP_Y + f * len, H = 0.17;
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(wide * 1.9, 0.4, 0.5), rackM); rack.position.set(0, y, OUT - 0.27); rack.castShadow = true; mount.add(rack); own.push(rack.geometry);
+    // the strap: the tightest loop around the rocket and this slice of the car (a convex hull)
+    const P = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; P.push([Math.cos(a) * 2.2, Math.sin(a) * 2.2]); }
+    for (const q of pts) if (Math.abs(q[2] - at) < 0.3) P.push([-q[0], q[1] + OUT]);
+    P.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const half = (L) => { const h = []; for (const q of L) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (q[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (q[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+    const loop = [...half(P), ...half(P.slice().reverse())], pos = [], idx = [], n = loop.length;
+    for (const [x, z] of loop) { const d = Math.hypot(x, z) || 1, k = 1 + 0.05 / d; pos.push(x * k, y - H, z * k, x * k, y + H, z * k); }
+    for (let i = 0; i < n; i++) { const a = i * 2, b = ((i + 1) % n) * 2; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const strap = new THREE.Mesh(geo, strapM); strap.castShadow = true; mount.add(strap); own.push(geo);
+  }
+  rocket.add(mount);
+  return { mount, own };
+}
 function buildTower() {
   const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: '#9aa3ad', roughness: 0.6, metalness: 0.5 });
   const beam = (w, h, d, x, y, z, rz = 0, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.set(rx, 0, rz); b.castShadow = true; g.add(b); };
@@ -296,9 +335,21 @@ export class MoonMission {
     const car = this.car, game = this.game;
     this.state = 'launching'; this.t = 0;
     car.scripted = true; car.vx = car.vz = 0;
-    if (car.mesh) car.mesh.group.visible = false; // you're inside the rocket now
+    this.strapCar(); // you're inside the rocket, and your car is strapped to the outside
     this.rocket.userData.flame.visible = true; this.rumble(6);
-    UI.toast('🔥 Ignition! 3… 2… 1…', 'gold');
+    UI.toast('🔥 Car strapped on tight! Ignition! 3… 2… 1…', 'gold');
+  }
+  // the car rides on the outside of the rocket during liftoff and landing (the kids thought it was funny that it got left behind)
+  strapCar() {
+    const car = this.car; if (!car.mesh || (this.strap && this.strap.mesh === car.mesh)) return;
+    this.unstrapCar(false);
+    car.strapped = true;
+    this.strap = { mesh: car.mesh, neon: car.neon, ...strapCarTo(this.rocket, car.mesh, car.neon) };
+  }
+  unstrapCar(sync = true) {
+    const car = this.car, s = this.strap; this.strap = null; car.strapped = false;
+    if (s) { s.mount.removeFromParent(); for (const o of s.own) o.dispose(); if (s.neon) s.neon.visible = true; if (s.mesh === car.mesh) this.scene.add(car.mesh.group); }
+    if (sync) car.syncMesh();
   }
   // compile the new world's shaders ahead of time (otherwise the first frame there freezes for a moment)
   async precompile() {
@@ -320,6 +371,7 @@ export class MoonMission {
       this.sun.intensity = 3.4; this.sun.color.set('#ffffff'); this.hemi.intensity = 0.35; this.hemi.color.set('#9aa4b8'); this.hemi.groundColor.set('#30323a');
     }
     this.moon.visible = true;
+    this.unstrapCar(false);
     car.place(SPAWN.x + 10, SPAWN.z + 6, Math.PI * 0.75); car.scripted = false; if (car.mesh) car.mesh.group.visible = true;
     this.game.freezeCam = null;
     this.state = 'moon'; this.o2 = OXYGEN; this.got = 0; this.warned = false;
@@ -344,7 +396,7 @@ export class MoonMission {
       // the rocket comes back down onto its pad
       this.rocket.position.y = 60; this.rocket.userData.flame.visible = true; this.state = 'landing'; this.t = 0;
       this.game.freezeCam = { x: PAD.x + 26, z: PAD.z + 30, h: 9, lx: PAD.x, ly: 14, lz: PAD.z - 2 };
-      this.car.scripted = true;
+      this.car.scripted = true; this.strapCar();
       this.fade(false, 700);
       this.game.persist();
       const N = this.cfg.key === 'moon' ? 'the Moon' : this.cfg.name;
@@ -425,13 +477,16 @@ export class MoonMission {
     const fl = this.rocket.userData.flame;
     if (fl.visible) { fl.scale.set(1 + Math.sin(now * 0.05) * 0.08, 1 + Math.random() * 0.25, 1 + Math.sin(now * 0.05) * 0.08); fl.userData.glow.intensity = 60 + Math.random() * 30; }
     const PAD = this.PAD;
+    if (this.strap && this.car.mesh !== this.strap.mesh) this.strapCar(); // (the car's model was swapped, e.g. it just finished loading)
     if (this.state === 'launching') {
       this.t += dt; const t = this.t;
       const lift = t < 1.2 ? 0 : 0.5 * 9 * (t - 1.2) ** 2; this.rocket.position.y = 0.45 + lift;
       if (t < 1.2) this.rocket.position.x = Math.sin(now * 0.08) * 0.05; // shaking on the pad
       if (Math.random() < dt * 30) this.puff(1, t < 1.5 ? 1.2 : 0.5, new THREE.Vector3(PAD.x, Math.max(1, this.rocket.position.y - 2), PAD.z - 2));
       const ry = this.rocket.position.y + 14;
-      this.game.freezeCam = { x: PAD.x + 34, z: PAD.z + 40, h: 6 + Math.min(lift * 0.25, 30), lx: PAD.x, ly: Math.min(ry, 90), lz: PAD.z - 2 };
+      // start close up so you can see your car strapped on, then pull back as the rocket climbs
+      const u = Math.min(1, Math.max(0, (t - 1.1) / 1.3)), k = u * u * (3 - 2 * u), mix = (a, b) => a + (b - a) * k;
+      this.game.freezeCam = { x: PAD.x + mix(18, 34), z: PAD.z + mix(14, 40), h: mix(15, 6 + Math.min(lift * 0.25, 30)), lx: PAD.x, ly: Math.min(ry, 90), lz: PAD.z - 2 };
       if (t > 5.2 && !this.faded) { this.faded = true; this.fade(true, 800, '#fff'); }
       if (t > 6.2) { this.faded = false; fl.visible = false; this.rocket.position.set(0, 0.45, -2); this.rocket.visible = false; this.enterMoon(); }
       return;
@@ -441,7 +496,7 @@ export class MoonMission {
       this.rocket.position.y = Math.max(0.45, 60 - 60 * Math.min(1, t / 3.2) * (2 - Math.min(1, t / 3.2)));
       if (Math.random() < dt * 20) this.puff(1, 0.8);
       if (t > 3.4) {
-        fl.visible = false; this.state = 'idle'; this.car.scripted = false; this.game.freezeCam = null; this.puff(16, 1);
+        fl.visible = false; this.state = 'idle'; this.unstrapCar(); this.car.scripted = false; this.game.freezeCam = null; this.puff(16, 1);
         if (this.homeMsg) { UI.toast(this.homeMsg, 'gold'); this.sfx('win'); this.homeMsg = null; }
       }
       return;

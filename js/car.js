@@ -325,7 +325,7 @@ export class Car {
   }
 
   setModel(key, paint, upgrades, opts) {
-    if (this.mesh) this.scene.remove(this.mesh.group);
+    if (this.mesh) this.mesh.group.removeFromParent();
     this.key = key;
     this.mesh = buildCarMesh(key, paint, opts);
     this.scene.add(this.mesh.group);
@@ -604,7 +604,7 @@ export class Car {
   }
 
   syncMesh(dt = 0, vF = 0) {
-    if (!this.mesh) return;
+    if (!this.mesh || this.strapped) return; // (strapped to the rocket: it moves with the rocket, see moon.js)
     const g = this.mesh.group;
     if (this.boat && this.boatKind && this.boatKind !== 'ferry') { // your own boat: it takes the car's place while you're at sea
       const m = boatModel(this.boatKind);

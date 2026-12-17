@@ -50,7 +50,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 16 · build 152'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 16 · build 153'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -815,7 +815,7 @@ function updateCamera(dt, snap) {
   sun.target.position.copy(shadowP);
   // on Low (no real shadows) a soft dark patch under the car keeps it from looking like it floats
   if (blobShadow) {
-    blobShadow.visible = !QUALITY[quality].shadows && !car.boat;
+    blobShadow.visible = !QUALITY[quality].shadows && !car.boat && !car.strapped;
     if (blobShadow.visible) { const f = car.footprint ? car.footprint() : { hw: 1, hl: 2.3 }; blobShadow.scale.set(f.hw * 2.6, 1, f.hl * 2.4); blobShadow.position.set(car.x, heightAt(car.x, car.z) + 0.06, car.z); blobShadow.rotation.y = car.heading; }
   }
 }
