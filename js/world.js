@@ -2413,7 +2413,11 @@ export function buildWorld(scene, renderer) {
       if (!chest.visible && now > treasure.next) { treasure.i++; placeChest(); }
       const cd = Math.hypot(car.x - treasure.x, car.z - treasure.z);
       for (const ch of chest.children) ch.visible = cd < 140; // 95k triangles: only draw it when you're near
-      if (chest.visible && cd < 3.2) { chest.visible = false; treasure.next = now + 5 * 60000; onTreasure && onTreasure(); }
+      if (cd > 8) treasure.asked = false;
+      if (chest.visible && cd < 3.2 && !treasure.asked && onTreasure) { // the chest stays until it's opened (a right answer calls take)
+        treasure.asked = true;
+        onTreasure(() => { chest.visible = false; treasure.next = performance.now() + 5 * 60000; });
+      }
     }
   };
   B.flush(scene);

@@ -44,13 +44,14 @@ import { MoonMission } from './moon.js';
 import { DirtPark } from './dirtpark.js';
 import { MPARK, MP_HILL } from './terrain.js';
 import { Yen } from './yen.js';
+import { prizeQuiz } from './prizequiz.js';
 import { trackActivity } from './activity.js';
 import { MOON } from './terrain.js';
 import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 16 · build 154'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 16 · build 155'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -1023,7 +1024,7 @@ function frame(now) {
     safe('trees', () => world.foliage.update(dt, camera, now));
     safe('downtown', () => world.updateDowntown(camera, now / 1000));
     safe('hydrants', () => world.geysers.update(dt));
-    safe('treasure', () => world.fun(dt, now, car, () => { game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); }));
+    safe('treasure', () => world.fun(dt, now, car, (take) => prizeQuiz(game, car, { icon: '🏴‍☠️', title: 'You found a treasure chest!', button: '🔑 Unlock it!', onWin: () => { take(); game.addCoins(25); sfx('buy'); UI.toast('🏴‍☠️ You found buried treasure! +25 coins. Another chest will wash up somewhere on the beach…'); award('treasure'); game.persist(); } })));
     if (!inSpace()) safe('mood', () => mood.update(dt, car.x, car.z));
     if (!inSpace()) safe('day/night', () => dayNight.update(dt, car));
     safe('moon', () => moon && moon.update(dt, now));

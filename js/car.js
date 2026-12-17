@@ -444,8 +444,9 @@ export class Car {
     if (!this.air && deepSea(this.x, this.z)) { // too deep: the car just can't go further (it's crawling by now anyway)
       this.x = ox; this.z = oz; this.vx *= 0.2; this.vz *= 0.2;
     }
-    // the side of a jump ramp is a wall when you're on the ground
-    if (!this.air && rampAt(this.x, this.z) && heightAt(this.x, this.z) - this.y > 0.9) { this.x = ox; this.z = oz; this.impact(this.speed, 0.4); this.vx *= -0.3; this.vz *= -0.3; }
+    // the side of a jump ramp is a wall when you're on the ground. (Not if you were already driving on the ramp: with
+    // nitro and a boost pad together, one step up a steep ramp can rise over 0.9 m, and that used to bounce you back.)
+    if (!this.air && rampAt(this.x, this.z) && !rampAt(ox, oz) && heightAt(this.x, this.z) - this.y > 0.9) { this.x = ox; this.z = oz; this.impact(this.speed, 0.4); this.vx *= -0.3; this.vz *= -0.3; }
     if (inLake(this.x, this.z)) { this.x = ox; this.z = oz; this.vx *= -0.3; this.vz *= -0.3; } // the forest lake
 
     this.collide(colliders, smalls, now, movers);

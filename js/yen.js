@@ -3,6 +3,7 @@
 // a ¥100 coin is worth well under one coin, so the leftover cents are saved up until they make a whole coin.
 import * as THREE from 'three';
 import * as UI from './ui.js';
+import { prizeQuiz } from './prizequiz.js';
 
 const FALLBACK_YEN_PER_DOLLAR = 157; // used if the live rate can't be fetched
 const RESPAWN = 90000;
@@ -12,7 +13,7 @@ const KINDS = [ // value in yen, how often, look
   { yen: 100, w: 6, label: '¥100', kind: 'coin', color: '#d9dde2', size: 1 },
   { yen: 500, w: 3, label: '¥500', kind: 'coin', color: '#e6c25a', size: 1.2 },
   { yen: 1000, w: 2, label: '¥1000', kind: 'note', color: '#8fb7d9' },
-  { yen: 5000, w: 1, label: '¥5000', kind: 'note', color: '#c9a3c9' },
+  { yen: 5000, w: 1, label: '¥5000', kind: 'note', color: '#c9a3c9', quiz: true }, // worth about 30 coins: takes a right answer
 ];
 
 function face(text, bg, fg, w = 128, h = 128, round = true) {
@@ -75,7 +76,13 @@ export class Yen {
       if (!it.g.visible || !near) continue;
       it.spin.rotation.y += dt * (it.K.kind === 'coin' ? 3 : 1.6);
       it.g.position.y += Math.sin(now * 0.003 + it.ph) * dt * 0.3;
-      if (Math.abs(car.x - it.x) < 3 && Math.abs(car.z - it.z) < 3 && Math.abs((car.y || 0) - it.g.position.y) < 4) this.collect(it, now);
+      if (it.asked && Math.hypot(car.x - it.x, car.z - it.z) > 8) it.asked = false; // said "not now": drive away and back to be asked again
+      if (!it.asked && Math.abs(car.x - it.x) < 3 && Math.abs(car.z - it.z) < 3 && Math.abs((car.y || 0) - it.g.position.y) < 4) {
+        if (!it.K.quiz) { this.collect(it, now); continue; }
+        it.asked = true;
+        prizeQuiz(this.game, car, { icon: '💴', title: `A ${it.K.label} note!`, button: '💴 Grab it!', onWin: () => { it.asked = false; this.collect(it, performance.now()); } });
+        return;
+      }
     }
   }
   collect(it, now) {
