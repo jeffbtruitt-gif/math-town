@@ -1,6 +1,6 @@
 {
   "about": "What the kids are learning at school, and whether Math Town covers it. The weekly school newsletter task adds new topics here as \"suggested\" (with where they came from); Jeff picks which ones get built. Statuses: in-game, suggested, building, skipped.",
-  "updated": "2026-12-14",
+  "updated": "2026-12-18",
   "topics": [
     {
       "id": "g1-money-coins",
@@ -121,6 +121,72 @@
       "status": "in-game",
       "where": "Math stations: 'Base-ten blocks' (count tens rods and ones cubes, compare two numbers with >, <, =), plus 'Tens and ones' and 'Bigger or smaller'",
       "added": "2026-12-14"
+    },
+    {
+      "id": "g3-bar-graphs",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "math",
+      "topic": "Analyzing data and creating bar graphs",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-18"
+    },
+    {
+      "id": "g3-area-rectangles",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "math",
+      "topic": "Area of rectangles",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-18"
+    },
+    {
+      "id": "g3-inference-main-idea",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "reading",
+      "topic": "Making inferences about characters; main idea, theme and details",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-18"
+    },
+    {
+      "id": "g3-bones",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "science",
+      "topic": "The human body: bones",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-18"
+    },
+    {
+      "id": "g3-germs",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "health",
+      "topic": "Viruses and bacteria (things you might catch)",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-18"
+    },
+    {
+      "id": "g3-maps",
+      "kid": "Cooper",
+      "grade": 3,
+      "subject": "social studies",
+      "topic": "Where in the World Is Our Community? Maps",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-18"
     }
   ]
 }
