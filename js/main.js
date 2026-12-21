@@ -52,7 +52,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 16 · build 156'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 16 · build 157'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -1048,10 +1048,11 @@ function frame(now) {
       }
     });
     safe('tracks', () => tracks.update(car));
-    safe('snow', () => snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z) }));
+    const offWorld = inSpace() || car.x > MOON.x0 || camera.position.x > MOON.x0; // the Moon and Mars never get snow
+    safe('snow', () => snow.update(dt, { x: camera.position.x, z: camera.position.z, groundY: heightAt(camera.position.x, camera.position.z), space: offWorld }));
     safe('snow cover', () => { // settles over about a minute, melts in about half a minute
-      const target = (weather === 'snow' || snow.wantSnow) && !inSpace() ? 1 : 0; // (not snow.on: the AO pass hides the flakes for a moment each frame)
-      SNOW_LEVEL.value = target > SNOW_LEVEL.value ? Math.min(1, SNOW_LEVEL.value + dt / 50) : Math.max(0, SNOW_LEVEL.value - dt / 25);
+      const target = (weather === 'snow' || snow.wantSnow) && !offWorld ? 1 : 0; // (not snow.on: the AO pass hides the flakes for a moment each frame)
+      SNOW_LEVEL.value = offWorld ? 0 : target > SNOW_LEVEL.value ? Math.min(1, SNOW_LEVEL.value + dt / 50) : Math.max(0, SNOW_LEVEL.value - dt / 25);
       car.snow = SNOW_LEVEL.value;
       if (SNOW_LEVEL.value < 0.3 && snowTracks.mesh.count) { snowTracks.mesh.count = 0; snowTracks.i = 0; }
       snowTracks.update(car);
