@@ -1,6 +1,6 @@
 {
   "about": "What the kids are learning at school, and whether Math Town covers it. The weekly school newsletter task adds new topics here as \"suggested\" (with where they came from); Jeff picks which ones get built. Statuses: in-game, suggested, building, skipped.",
-  "updated": "2026-12-18",
+  "updated": "2026-12-21",
   "topics": [
     {
       "id": "g1-money-coins",
@@ -17,10 +17,10 @@
       "kid": "Tucker",
       "grade": 1,
       "subject": "math",
-      "topic": "Rocket Math: 1-minute addition & subtraction fact sprints, levels A–Z, 21 right to advance",
+      "topic": "Rocket Math: 1-minute addition & subtraction fact sprints, levels A\u2013Z, 21 right to advance",
       "source": "Ms. Morales email, Dec 11 2026",
       "status": "in-game",
-      "where": "🚀 Rocket Math button in every math station (Add & Subtract track)",
+      "where": "\ud83d\ude80 Rocket Math button in every math station (Add & Subtract track)",
       "added": "2026-12-12"
     },
     {
@@ -53,7 +53,7 @@
       "topic": "Multiplication & division facts",
       "source": "3rd grade curriculum; his weakest skill in the report",
       "status": "in-game",
-      "where": "🚀 Rocket Math, Times & Divide track",
+      "where": "\ud83d\ude80 Rocket Math, Times & Divide track",
       "added": "2026-12-12"
     },
     {
@@ -64,7 +64,7 @@
       "topic": "Contractions (do + not = don't)",
       "source": "Ms. McHugh homework, assigned Dec 11, due Dec 18 2026",
       "status": "in-game",
-      "where": "Spelling School: ✍️ Contractions practice set",
+      "where": "Spelling School: \u270d\ufe0f Contractions practice set",
       "added": "2026-12-12"
     },
     {
@@ -117,7 +117,7 @@
       "grade": 1,
       "subject": "math",
       "topic": "Place value (tens and ones) and comparing numbers (>, <, =)",
-      "source": "Ms. Morales newsletter, week of Dec 14 2026 (Math Unit 4, Home Links 4.9–4.11)",
+      "source": "Ms. Morales newsletter, week of Dec 14 2026 (Math Unit 4, Home Links 4.9\u20134.11)",
       "status": "in-game",
       "where": "Math stations: 'Base-ten blocks' (count tens rods and ones cubes, compare two numbers with >, <, =), plus 'Tens and ones' and 'Bigger or smaller'",
       "added": "2026-12-14"
@@ -128,7 +128,7 @@
       "grade": 3,
       "subject": "math",
       "topic": "Analyzing data and creating bar graphs",
-      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 \u2013 Jan 8 2027",
       "status": "suggested",
       "where": "",
       "added": "2026-12-18"
@@ -139,7 +139,7 @@
       "grade": 3,
       "subject": "math",
       "topic": "Area of rectangles",
-      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 \u2013 Jan 8 2027",
       "status": "suggested",
       "where": "",
       "added": "2026-12-18"
@@ -150,7 +150,7 @@
       "grade": 3,
       "subject": "reading",
       "topic": "Making inferences about characters; main idea, theme and details",
-      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 \u2013 Jan 8 2027",
       "status": "suggested",
       "where": "",
       "added": "2026-12-18"
@@ -161,7 +161,7 @@
       "grade": 3,
       "subject": "science",
       "topic": "The human body: bones",
-      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 \u2013 Jan 8 2027",
       "status": "suggested",
       "where": "",
       "added": "2026-12-18"
@@ -172,7 +172,7 @@
       "grade": 3,
       "subject": "health",
       "topic": "Viruses and bacteria (things you might catch)",
-      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 \u2013 Jan 8 2027",
       "status": "suggested",
       "where": "",
       "added": "2026-12-18"
@@ -183,10 +183,27 @@
       "grade": 3,
       "subject": "social studies",
       "topic": "Where in the World Is Our Community? Maps",
-      "source": "Mr. Luhmann newsletter, Dec 21 2026 – Jan 8 2027",
+      "source": "Mr. Luhmann newsletter, Dec 21 2026 \u2013 Jan 8 2027",
       "status": "suggested",
       "where": "",
       "added": "2026-12-18"
+    },
+    {
+      "id": "g1-place-value-add-subtract",
+      "kid": "Tucker",
+      "grade": 1,
+      "subject": "math",
+      "topic": "Using place value to add and subtract two-digit numbers (adding and taking away tens and ones, e.g. 34 + 20, 57 - 3)",
+      "source": "Ms. Morales newsletter, Week of Dec 21 (Math Unit 5 after break)",
+      "status": "suggested",
+      "where": "",
+      "added": "2026-12-21",
+      "material": [
+        "34 = 30 + 4",
+        "add tens to a two-digit number",
+        "subtract ones from a two-digit number",
+        "compare two-digit numbers using place value"
+      ]
     }
   ]
 }
