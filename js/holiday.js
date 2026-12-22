@@ -14,9 +14,11 @@ export class Snow {
     this.pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.35, map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, color: '#ffffff' }));
     this.pts.frustumCulled = false; this.pts.visible = false; scene.add(this.pts);
   }
-  set on(v) { this.pts.visible = v; }
-  get on() { return this.pts.visible; }
+  set on(v) { this.want = v; this.pts.visible = v && !this.away; }
+  get on() { return !!this.want; }
   update(dt, cam) {
+    this.away = !!cam.space; // no snow falls in space (on the Moon or Mars)
+    this.pts.visible = !!this.want && !this.away;
     if (!this.pts.visible) return;
     const p = this.p, B = this.box, t = performance.now() / 1000;
     this.pts.position.set(Math.round(cam.x), 0, Math.round(cam.z));
