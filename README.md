@@ -18,6 +18,7 @@ A 3D browser game where kids solve equations to earn coins, then buy and upgrade
 - Quick Fix: pull into a red 🔧 QUICK FIX garage (7 of them just off the road around the edge of town, shown on the minimap) and your car is fixed instantly. It costs 50% more than the Repair shop but there is no waiting; the price depends on the damage and the car.
 - Grab gold coins on the roads. The minimap is in the bottom-right corner.
 - Look for animals: deer and foxes in the pine forest, bunnies, squirrels and butterflies in the parks, a duck family on the forest lake, sea turtles and crabs on the beach, dolphins out at sea, and birds and geese flying overhead. They run away from cars, so they never get hit.
+- Find the hidden bird bam: a mahjong tile with a bird on it is tucked between the trees in the pine forest. Get a math question right to win 20 coins; five minutes later it hides somewhere new.
 - Stuck against something? Hold the gas for 3 seconds and the game moves you back a bit.
 - **Crashes damage your car.** A damaged car gets slower and smokes, and at 0% condition it breaks down and can only crawl. Fix it in the dealership's **Repair Shop**: it costs coins and takes real time (up to 2 minutes), and you drive a loaner meanwhile. If you're stuck, Menu → **Call a tow truck**.
 
