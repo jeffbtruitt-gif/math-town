@@ -45,6 +45,7 @@ import { DirtPark } from './dirtpark.js';
 import { MPARK, inMpark } from './terrain.js';
 import { TRACK, MP_START, trackPoint, trackAt, MP_FEATURES } from './mpark.js';
 import { Yen } from './yen.js';
+import { BirdBam } from './birdbam.js';
 import { prizeQuiz } from './prizequiz.js';
 import { trackActivity } from './activity.js';
 import { MOON } from './terrain.js';
@@ -52,7 +53,7 @@ import { EQ_LEVELS, levelLabel } from './math/generator.js';
 
 const $ = (s) => document.querySelector(s);
 const broken = {}; // parts of the game that hit an error (see safe() below)
-export const VERSION = 'Dec 16 · build 157'; // shown in the menu so you can tell which version loaded
+export const VERSION = 'Dec 16 · build 158'; // shown in the menu so you can tell which version loaded
 
 // ---------- Renderer & scene ----------
 const canvas = $('#game');
@@ -368,7 +369,8 @@ const inSpace = () => !!((moon && moon.inSpace) || (mars && mars.inSpace));
 colliders = baseColliders.slice(); // (now with the launch pad and the Moon's edges)
 window.__mtMoon = moon; window.__mtMars = mars; // for tests
 const yen = safe('build yen', () => new Yen(scene, game, heightAt));
-window.__mtYen = yen; window.__mtPark = dirtPark; // for tests
+const birdBam = safe('build bird bam', () => new BirdBam(scene, game, world.colliders, world.smalls));
+window.__mtBirdBam = birdBam; window.__mtYen = yen; window.__mtPark = dirtPark; // for tests
 window.addEventListener('keydown', (e) => {
   if (UI.modalOpen()) {
     if (e.key === 'Escape') UI.closeModal();
@@ -1034,6 +1036,7 @@ function frame(now) {
     safe('mars', () => mars && mars.update(dt, now));
     safe('monster truck park', () => dirtPark && dirtPark.update(dt));
     safe('yen', () => yen && yen.update(dt, car, now));
+    safe('bird bam', () => birdBam && !inSpace() && birdBam.update(car, now));
     safe('fireworks', () => fireworks.update(dt, timeOfDay === 'night', { x: 272, y: 2, z: 150 }));
     safe('sky life', () => skyLife.update(dt, now / 1000));
     safe('animals', () => animals.update(dt, now / 1000, car, (a) => UI.toast(a)));

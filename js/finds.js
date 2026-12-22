@@ -28,7 +28,7 @@ function piTex() {
 }
 
 // Is (x, z) a spot the car can actually reach? Not inside (or hugging) something solid, and not on a tree.
-function blocked(x, z, colliders, smalls) {
+export function blocked(x, z, colliders, smalls) {
   const pad = 2.2; // room for the car next to a wall
   for (const b of colliders) {
     if (b.water || b.soft) continue;
